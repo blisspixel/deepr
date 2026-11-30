@@ -162,13 +162,34 @@ The Anthropic deprecations page, fetched 2026-11-03, lists
 `claude-sonnet-4-5-20250929` as deprecated on 2026-09-30 with retirement date
 2026-11-30 and replacement `claude-sonnet-5-5`. `DEPRECATION_REGISTRY` records
 `claude-sonnet-4-5` with that sunset, prefix matching, and
-`auto_migrate=False`. Opus 4.5 (`claude-opus-4-5-20251101`) and Haiku 4.5
-(`claude-haiku-4-5-20251001`) are active on that page. Their tentative dates
-are "not sooner than" floors, so those ids still have no Deepr sunset.
+`auto_migrate=False`. On that 2026-11-03 check, Opus 4.5
+(`claude-opus-4-5-20251101`) and Haiku 4.5 (`claude-haiku-4-5-20251001`)
+were active. Their tentative dates were "not sooner than" floors, so those
+ids had no Deepr sunset then. Opus 4.5 was deprecated on 2026-11-23; see
+the section below.
 
 The reference deploy allowlists name `gpt-5.6-sol` and `gpt-5.6-terra`.
 Recorded shut-down ids receive `model_shut_down` from this registry. The
 handlers remain reference-only and refuse metered execution before parsing.
+
+## Opus 4.5 sunset, recorded 2026-11-30
+
+The Anthropic deprecations page, fetched 2026-11-30, lists
+`claude-opus-4-5-20251101` as deprecated on 2026-11-23 with retirement date
+2027-01-22 and replacement `claude-opus-5-5`. The undated alias
+`claude-opus-4-5` retires with it. Primary source:
+<https://docs.anthropic.com/en/docs/about-claude/model-deprecations>
+(section "2026-11-23: Claude Opus 4.5 model").
+
+`DEPRECATION_REGISTRY` records `claude-opus-4-5` with that sunset, prefix
+matching, and `auto_migrate=False`. Opus 5.5 is $4/$20 and Opus 4.5 is
+$5/$25, so an explicit choice is not rewritten. The registry row is
+`deprecated=True` with successor `anthropic/claude-opus-5-5` and keeps its
+historical token prices. The id stays on the Anthropic supported list until
+the retirement date and is not treated as already retired. Haiku 4.5
+(`claude-haiku-4-5-20251001`) remains active on that page, with a "not
+sooner than" floor, so it still has no Deepr sunset. Opus 4.6, Opus 4.7,
+and Opus 4.8 remain active.
 
 ## Unknowns and limits
 

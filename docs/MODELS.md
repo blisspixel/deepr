@@ -217,7 +217,9 @@ Pricing notes:
 - Deprecated registry entries stay visible only for migration and cost safety.
   A deprecated model must not be promoted as a preferred default.
   Sonnet 4.5 was deprecated on 2026-09-30; its announced retirement is
-  2026-11-30. Its pricing remains available for historical reconciliation.
+  2026-11-30. Opus 4.5 was deprecated on 2026-11-23; its announced retirement
+  is 2027-01-22 and the replacement is `claude-opus-5-5`. Pricing for both
+  remains available for historical reconciliation.
 
 ## Current Deepr Registry Snapshot
 
@@ -233,7 +235,7 @@ The lists below describe the established entries; run the
 offline command above for exact pricing and context values. The web
 Models page counts registry rows that are not deprecated or otherwise
 selection-blocked, not Azure AI Foundry deployments, and not image-generation
-entries. That count is 49, and it still includes preview-only rows.
+entries. That count is 48, and it still includes preview-only rows.
 
 ### OpenAI
 
@@ -423,7 +425,7 @@ Registered IDs:
 - `anthropic/claude-opus-4-8`
 - `anthropic/claude-opus-4-7`
 - `anthropic/claude-opus-4-6`
-- `anthropic/claude-opus-4-5`
+- `anthropic/claude-opus-4-5` (deprecated, retires 2027-01-22; successor `claude-opus-5-5`)
 - `anthropic/claude-sonnet-4-6`
 - `anthropic/claude-sonnet-4-5`
 - `anthropic/claude-haiku-4-5`

@@ -33,7 +33,7 @@ GRANDFATHERED: dict[str, int] = {
     "deepr/experts/curriculum.py": 1339,
     "deepr/cli/commands/run.py": 1301,
     "deepr/experts/memory.py": 1291,
-    "deepr/providers/registry.py": 1279,
+    "deepr/providers/registry.py": 1275,
     "deepr/experts/learner.py": 1245,
     "deepr/observability/costs.py": 1152,
     "deepr/core/settings.py": 1120,
