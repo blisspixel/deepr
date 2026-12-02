@@ -62,7 +62,11 @@ selected the original stance, now annotated with the later corpus fingerprint
 and April 10 supersession. These are valid retrospective annotations. Passing
 either whole row to an as-known-at reader would reveal future information.
 The probe measured returned fields only. It did not establish that the
-consultation prompt delivers those fields.
+consultation prompt delivers those fields. The [replay script](../validation/artifacts/temporal-replay-2026-12-02/replay.py)
+uses a temporary belief store and the existing ledger serializer. From the
+checkout with the locked environment active, run
+`python docs/validation/artifacts/temporal-replay-2026-12-02/replay.py`.
+Compare the two snapshots and cutoff to the retained result.
 
 This supports an incremental engineering decision. Keep the existing stores.
 Use a graph traversal when a named question needs a chain of revision,
