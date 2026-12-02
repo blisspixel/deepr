@@ -45,7 +45,7 @@ def _violation(code: str, detail: str) -> SkillViolation:
     return SkillViolation(code=code, detail=detail)
 
 
-def _frontmatter(text: str) -> tuple[dict[str, Any], str | None]:
+def parse_skill_frontmatter(text: str) -> tuple[dict[str, Any], str | None]:
     if not text.startswith("---\n"):
         return {}, "SKILL.md must start with a YAML frontmatter delimiter"
     closing = text.find("\n---\n", 4)
@@ -117,7 +117,7 @@ def validate_agent_skill(path: Path) -> SkillValidationResult:
         violations.append(_violation("unreadable", str(exc)))
         return SkillValidationResult(path=path, fields={}, violations=tuple(violations))
 
-    fields, parse_error = _frontmatter(text)
+    fields, parse_error = parse_skill_frontmatter(text)
     if parse_error:
         violations.append(_violation("invalid_frontmatter", parse_error))
         return SkillValidationResult(path=path, fields=fields, violations=tuple(violations))
@@ -141,5 +141,6 @@ __all__ = [
     "AGENT_SKILLS_SPEC_URL",
     "SkillValidationResult",
     "SkillViolation",
+    "parse_skill_frontmatter",
     "validate_agent_skill",
 ]

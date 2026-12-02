@@ -24,7 +24,9 @@ can recover job-linked state. Its row schema has no owner column, its lookup
 uses a task ID, and its internal states include pending and paused. The
 [request identity](../../src/deepr/mcp/request_context.py) already represents
 transport authority. The [elicitation manager](../../src/deepr/mcp/state/elicitation.py)
-tracks requests and responses in process. Joining these pieces requires an
+tracks requests and responses in process. In a two-process local check on
+v2.51.14, a fresh process recovered the committed fixture checkpoint and
+could not recover its pending elicitation. Joining these pieces requires an
 explicit durable link and transition semantics. Preserve old rows for their
 existing callers. Require trustworthy provenance before exposing any existing
 row externally. A configurable timeout on a checkpoint has different semantics
@@ -39,7 +41,6 @@ synthetic worker, two principals, an interrupted process and zero provider
 charges. Keep legacy clients and modern clients without Tasks on the existing
 return shape. Reading an artifact, answering an elicitation or resuming a task
 grants no metered dispatch or canonical write. [Harness boundary](agentic-harness-boundary.md)
-
 
 ## Independent read-only skill publication
 

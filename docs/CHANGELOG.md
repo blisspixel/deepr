@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.15] - 2026-12-02
+
+- Modern MCP discovery serves the packaged research skill through skills/list,
+  skills/get and resources/read. The wheel and plugin expose identical Markdown
+  bytes with a complete digest manifest (#366).
+- Build the dashboard on Node 26.14.0 LTS and update Framer Motion to 14.14.0 (#335).
+- Update the Google Gen AI SDK to 3.6.1 and preserve the v1beta Developer API
+  path, direct transports and one-attempt limit. The lock adds no package (#335).
 - Document temporal memory evaluation, a local source-attribution failure and the proposed durable MCP Tasks lifecycle (#315, #367).
 
 ## [2.51.14] - 2026-12-02

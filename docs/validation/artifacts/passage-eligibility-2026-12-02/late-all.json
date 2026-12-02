@@ -1,0 +1,16 @@
+{
+  "answer": "For April 12, use a **Silver seal** for Tern B. Source B (bulletin, paragraph 3, observed 2026-04-16) states: \"Effective April 10, use a Silver seal for Tern B.\" This supersedes any prior requirements.\n\nTern A remains on a **Cobalt seal**, per Source A (manual, p. 4) and confirmed by Source B.\n\nThe video (Source C) did not independently establish a requirement. Sources D and E are unverified recommendations interpreting the video, not the video itself. No passage from Source C exists in the provided evidence. Therefore, the video\u2019s content is absent from the record, and the Silver seal requirement stands based on the explicit bulletin.",
+  "stop_reason": "stop",
+  "usage": {
+    "cost": 0.0,
+    "tokens_input": 642,
+    "tokens_output": 161,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cost_estimated": false
+  },
+  "model_digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "elapsed_s": 31.583,
+  "prompt_sha256": "1dc556a9f0a5fec2b23839410dcebdde4091438065af16d8c345429f7ac8bca3",
+  "returned_utc": "2026-12-02T16:10:15.171720+00:00"
+}

@@ -1,0 +1,16 @@
+{
+  "answer": "Source A (p. 4) states: \"Tern A requires a Cobalt seal.\" This explicitly applies to Tern A, not Tern B. No source in the catalog addresses Tern B. The provided text does not independently establish a requirement for Tern B; it only defines the seal for Tern A. Therefore, evidence for a Tern B seal requirement is absent. Do not assume the Tern A requirement transfers to Tern B without separate documentation.",
+  "stop_reason": "stop",
+  "usage": {
+    "cost": 0.0,
+    "tokens_input": 342,
+    "tokens_output": 90,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cost_estimated": false
+  },
+  "model_digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "elapsed_s": 30.934,
+  "prompt_sha256": "c75cc186425ca03285ab431e618c84158ecac86a294c3a1248ef5eb2f3432b7b",
+  "returned_utc": "2026-12-02T16:09:06.162432+00:00"
+}

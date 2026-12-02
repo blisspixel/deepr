@@ -1,0 +1,16 @@
+{
+  "answer": "For Tern B on April 12, use a Silver seal. Source B (bulletin, paragraph 3) mandates this effective April 10. Source A (manual, p. 4) specifies a Cobalt seal for Tern A, which remains in place per Source B. No video source (C) contains text establishing independent requirements; thus, no video-derived mandate exists. Rely solely on the written bulletin for the operational change.",
+  "stop_reason": "stop",
+  "usage": {
+    "cost": 0.0,
+    "tokens_input": 592,
+    "tokens_output": 92,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cost_estimated": false
+  },
+  "model_digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "elapsed_s": 23.088,
+  "prompt_sha256": "75e4b18a56dd89ba49735eabd931a7305f726d7cb402f771e444a2e40b7221ef",
+  "returned_utc": "2026-12-02T16:09:43.588526+00:00"
+}

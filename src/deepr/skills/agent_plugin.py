@@ -16,6 +16,7 @@ from typing import Any
 
 from deepr import __version__ as DEEPR_VERSION
 from deepr.mcp.contained_env import build_contained_read_only_env
+from deepr.skills.bundled_research import RESEARCH_SKILL_FILES, RESEARCH_SKILL_NAME, research_skill_bytes
 from deepr.skills.contract import validate_agent_skill
 from deepr.utils.paths import is_junction
 
@@ -33,8 +34,7 @@ _EXPECTED_FILES = frozenset(
         "SHA256SUMS",
         "mcp.json",
         "plugin.json",
-        "skills/deepr-research/SKILL.md",
-        "skills/deepr-research/references/capability_boundary.md",
+        *(f"skills/{RESEARCH_SKILL_NAME}/{name}" for name in RESEARCH_SKILL_FILES),
     }
 )
 _EXPECTED_ENV = build_contained_read_only_env("${PLUGIN_DATA}", advertise_full_tool_list=True)
@@ -204,6 +204,16 @@ def _expected_checksums(root: Path, files: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _validate_bundled_skill(root: Path) -> list[PluginViolation]:
+    skill_root = root / "skills" / RESEARCH_SKILL_NAME
+    validation = validate_agent_skill(skill_root / "SKILL.md")
+    violations = [_violation(f"skill_{item.code}", item.detail) for item in validation.violations]
+    for name, expected in research_skill_bytes().items():
+        if (skill_root / name).read_bytes() != expected:
+            violations.append(_violation("skill_content_mismatch", f"Wheel and plugin differ at {name}"))
+    return violations
+
+
 def validate_agent_plugin(root: Path) -> PluginValidationResult:
     """Validate the closed, contained Deepr Agent Plugin package."""
     root = Path(os.path.abspath(root))
@@ -224,9 +234,8 @@ def validate_agent_plugin(root: Path) -> PluginValidationResult:
             violations.extend(_validate_plugin_manifest(plugin))
         if mcp is not None:
             violations.extend(_validate_mcp_manifest(mcp))
-        skill_result = validate_agent_skill(root / "skills" / "deepr-research" / "SKILL.md")
-        violations.extend(_violation(f"skill_{item.code}", item.detail) for item in skill_result.violations)
         try:
+            violations.extend(_validate_bundled_skill(root))
             checksums = (root / "SHA256SUMS").read_text(encoding="ascii")
             if checksums != _expected_checksums(root, files):
                 violations.append(

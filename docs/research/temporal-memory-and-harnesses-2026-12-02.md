@@ -52,6 +52,18 @@ observation and record timestamps alongside any explicit world-valid interval.
   the reader actually sees. Save the packed bytes. An excellent edge that fell
   outside the context window supplied no evidence for that answer.
 
+A [local replay on the released store implementations](../validation/artifacts/temporal-replay-2026-12-02/result.json)
+makes the distinction observable. On April 1 a fixture recorded one source,
+one edge and one position. On April 8 a second source restated that edge and
+the same position. On April 10 the position changed. We queried April 4 both
+before and after the later writes. The edge kept only the April 1 time
+qualifier, but its aggregate provenance then named both sources. The ledger
+selected the original stance, now annotated with the later corpus fingerprint
+and April 10 supersession. These are valid retrospective annotations. Passing
+either whole row to an as-known-at reader would reveal future information.
+The probe measured returned fields only. It did not establish that the
+consultation prompt delivers those fields.
+
 This supports an incremental engineering decision. Keep the existing stores.
 Use a graph traversal when a named question needs a chain of revision,
 dependency or source lineage. Preserve identity, bounded traversal, dangling
@@ -59,6 +71,36 @@ links and source versions in the result. Compare the path to a chronological
 source lookup on the same question before adding another graph backend.
 The [existing S2 contract](../design/persistent-expert-agent.md#temporal-knowledge-graph-contract)
 owns historical fidelity.
+
+## Testing what the graph contributes
+
+Xiang et al. evaluate graph construction, retrieval and generation across
+tasks ranging from local fact lookup to contextual synthesis. Han et al.
+compare graph-based and conventional retrieval across question answering
+and summarization. The choice of task and level of aggregation changes the
+comparison. Neither study evaluates whether a later consultant revises domain
+advice correctly. [GraphRAG-Bench, ICLR 2026](https://proceedings.iclr.cc/paper_files/paper/2026/hash/6c9e01d6cefbbf4cdd265032550e767f-Abstract-Conference.html)
+and [Han et al., November 7 revision](https://arxiv.org/abs/2502.11371v4).
+
+Use three controls on the *same* frozen text chunks and reader. Retrieve
+passages without traversing edges, traverse the qualified graph, then remove
+the revision or derivation edges while retaining nodes and text. Include
+cases that require two hops and cases answerable from one passage. Equalize
+the evidence budget. A gain that survives removal of the relevant edges needs
+an explanation other than path reasoning. Precompute which passages were
+available at each cutoff so an index built from later text cannot leak future
+vocabulary, summaries or entity merges into the earlier arm.
+
+Treat a captured source version as an entity, its extraction as an activity,
+and the publisher or reviewer as an attributed agent. These distinctions can
+be expressed in existing records. Test a same-name pair that must stay
+distinct, two syndicated copies sharing an origin, a cycle, a dangling
+endpoint and two edges whose valid intervals never overlap. Require bounded
+termination and a traceable path for the claimed time. Where identity or
+intervals are unknown, expose that uncertainty. Record rebuild cost and
+whether replaying the same inputs produces the same derived view. This
+uses the W3C provenance vocabulary as a modeling reference. It requires no
+RDF service. [W3C PROV-O](https://www.w3.org/TR/2013/REC-prov-o-20130430/)
 
 ## A falsifiable evaluation for S1, S2 and S4
 
@@ -92,6 +134,7 @@ owns historical fidelity.
 The existing [48-cell pilot](../validation/expert-baseline-2026-10-25.md)
 did not establish practical memory benefit. The [December local diagnostic](../validation/discovery-handoff-2026-12-02.md)
 found a narrower problem: even a source-typed record with a missing transcript
-can prompt an invented attribution. These findings give the next controlled
+can prompt an invented attribution. A four-call follow-up on a new world
+found no action-level gain from withholding recommendation text. These findings give the next controlled
 trial a specific failure to detect. The held-out prepared-advice comparison
 remains the next qualification gate.

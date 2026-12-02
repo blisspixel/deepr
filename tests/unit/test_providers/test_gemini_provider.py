@@ -49,6 +49,20 @@ class TestGeminiProvider:
         assert http_options.async_client_args["trust_env"] is False
         assert http_options.async_client_args["follow_redirects"] is False
 
+    @pytest.mark.parametrize("backend", ["httpx", "httpx2"])
+    def test_sdk_migration_keeps_developer_api_and_direct_transports(self, monkeypatch, backend):
+        monkeypatch.setenv("GOOGLE_GENAI_HTTP_CLIENT", backend)
+        monkeypatch.setenv("GOOGLE_GENAI_API_VERSION", "v1")
+        provider = GeminiProvider(api_key="test-gemini-key")
+        try:
+            api = provider.client._api_client
+            assert api._http_options.api_version == "v1beta"
+            for transport in (api._httpx_client, api._async_httpx_client):
+                assert transport.trust_env is False
+                assert transport.follow_redirects is False
+        finally:
+            provider.client.close()
+
     def test_provider_initialization_no_api_key(self):
         """Test provider fails without API key."""
         with patch.dict(os.environ, {}, clear=True):

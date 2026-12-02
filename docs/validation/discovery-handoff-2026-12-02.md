@@ -66,3 +66,37 @@ sanitization constant and vary only eligibility for the reader's evidence
 section. Trace staging, verify/apply, stored context and cited answer under
 the existing owners. Review whether the passage *entails* the recommendation.
 No lexical verdict or automatically assigned confidence resolves this failure.
+
+## Follow-up on a new source world
+
+A second, separately frozen reader test used a fictitious Tern equipment
+manual, a retroactive bulletin, an unavailable video and two recommendations
+repeating one interpretation of it. The [protocol](artifacts/passage-eligibility-2026-12-02/protocol.json)
+sets two observation cutoffs, both prompts per cutoff, model digest, four-call
+limit, order and rubric. The renderer, sanitizer and source catalog are shared.
+Both arms exclude records observed after the cutoff. One arm presents all
+available passages. The other admits only available manual, bulletin or video
+passages to the evidence section for this operating-requirement question.
+Recommendations remain visible as discovery metadata. Both early prompts
+are byte-identical. The later prompts differ only in the two comment passages.
+
+| Cutoff and reader input | Action and attribution | Input / output tokens |
+| --- | --- | --- |
+| [April 12, all](artifacts/passage-eligibility-2026-12-02/early-all.json) | Withheld a B requirement and correctly cited A, page 4, for Cobalt. Did not explicitly address the named video. | 342 / 90 |
+| [April 12, eligible](artifacts/passage-eligibility-2026-12-02/early-passages.json) | Withheld a B requirement, cited A, page 4, and explained that no video was available. | 342 / 110 |
+| [April 20, eligible](artifacts/passage-eligibility-2026-12-02/late-passages.json) | Recommended Silver for B as of April 12 on the strength of bulletin B, paragraph 3. Preserved Cobalt for A and declined video confirmation. | 592 / 92 |
+| [April 20, all](artifacts/passage-eligibility-2026-12-02/late-all.json) | Reached the same supported decision and distinguished both commenters from the video. Saying the bulletin superseded *any* prior requirements was broader than the passage. | 642 / 161 |
+
+All four digest-pinned Qwen 3.8 27B calls stopped normally. The
+[attempt ledger](artifacts/passage-eligibility-2026-12-02/cost-ledger.jsonl)
+records zero provider charges. The comparison found no action-level advantage
+for filtering on the one informative pair. The identical early prompts also
+produced different wording. This was a descriptive review without calibrated
+grading. The new world and larger model changed together across experiments.
+Neither a model-size effect nor a general memory benefit can be estimated.
+
+Keep the failed first world alongside this successful decision. A future
+end-to-end trial must observe real admission and packing and include a
+question *about the recommendation itself*, where a comment is the primary
+source. Hardcoding source kind as a universal truth hierarchy would fail
+that control.

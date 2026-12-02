@@ -10,18 +10,29 @@ to paired questions about what applied, what evidence was available, and what
 the expert had recorded. Keep the fresh source-reader baseline through S4.
 The [two-answer local trial](docs/validation/discovery-handoff-2026-12-02.md)
 found invented corroboration and a recommendation attributed to a video with
-no transcript. Stop source expansion at #315. The next experiment isolates
-passage eligibility on a new world. Collection 009 retains its existing gate.
+no transcript. A follow-up isolated passage eligibility on a new world. Both
+late-cutoff answers reached the supported decision with the larger model.
+Keep source expansion paused at #315 and Collection 009 at its existing gate.
+Next trace admission and packing through consultation, including a question
+about the commenter.
+
+- [ ] **S2 historical evidence packing (2026-12-02).** The [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/result.json)
+  returned later aggregate provenance and corroboration on an earlier cutoff.
+  Keep retrospective history readable. Before qualifying as-known-at answers,
+  compare the actual packed bytes before and after a later write. Exclude
+  later annotations and disclose any source-to-observation links that cannot
+  be reconstructed from legacy data.
+
 The [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md)
 sets restart, ownership, cancellation and input-replay criteria for #367.
 
-**December dependency and protocol checks.** The released wheel lacks the
+**December dependency and protocol checks.** The v2.51.14 wheel lacked the
 two canonical plugin skill files required by #366. Its installed stdio
-server confirms the current boundary. For #335 the two current Python SDK
+server confirmed that gap. The v2.51.15 installed-wheel check reads both files.
+For #335 the two current Python SDK
 majors resolve together only with an additional transitive package; the
-TypeScript 7 trial hits the locked ESLint peer range. A separate Google SDK
-2.34.0 resolution changes one existing package. Treat these as distinct
-migration decisions. [Issue and resolver evidence](https://github.com/blisspixel/deepr/issues/335)
+TypeScript 7 trial hits the locked ESLint peer range. The Google SDK 3.6.1 resolves on its
+own with no new packages. Deepr pins the Developer API to v1beta to retain its previous request paths. [Issue and resolver evidence](https://github.com/blisspixel/deepr/issues/335)
 
 **Product direction, 2026-10-29:** build a persistent domain agent whose
 knowledge, temporal history, readable wiki, experience, methods, and perspective
@@ -1105,7 +1116,12 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.14)
+## Current Status (v2.51.15)
+
+Modern MCP hosts can discover and read the versioned plugin skill from the
+wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
+task execution retain their existing contracts (#366). The Google SDK lock is
+3.6.1 with no new package. Dashboard CI uses Node 26.14.0 LTS and Framer Motion 14.14.0 (#335).
 
 The 2026-12-02 installer check found that an equivalent pipx bin path containing
 `..` was reported as a shadow. The installer now compares the managed
@@ -4627,7 +4643,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.14. The active release plan governs work and future criteria; older
+v2.51.15. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

@@ -73,6 +73,15 @@ def _requests(*, modern: bool = False) -> list[dict[str, Any]]:
     if modern:
         messages[0] = {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {}}
         messages.pop(1)
+        messages.extend(
+            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params}
+            for request_id, method, params in (
+                (9, "skills/list", {}),
+                (10, "skills/get", {"uri": "skill://deepr-research/SKILL.md"}),
+                (11, "resources/read", {"uri": "skill://deepr-research/SKILL.md"}),
+                (12, "resources/read", {"uri": "skill://deepr-research/references/capability_boundary.md"}),
+            )
+        )
         for message in messages:
             message["params"]["_meta"] = {
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -237,6 +246,8 @@ def _check_responses(responses: dict[int, dict[str, Any]], *, modern: bool, vers
                 raise RuntimeError("modern discovery omitted its cache metadata")
         if responses[6]["error"]["code"] != -32022 or responses[7]["error"]["code"] != -32602:
             raise RuntimeError("modern negotiation inherited or accepted invalid per-request metadata")
+    elif "extensions" in responses[1]["result"]["capabilities"]:
+        raise RuntimeError("legacy initialization unexpectedly advertised extensions")
     elif responses[1]["result"]["protocolVersion"] != "2025-06-18":
         raise RuntimeError("legacy initialization did not negotiate the requested supported version")
     initial = {tool["name"] for tool in responses[2]["result"]["tools"]}
@@ -255,6 +266,31 @@ def _check_responses(responses: dict[int, dict[str, Any]], *, modern: bool, vers
     if [expert["name"] for expert in experts] != [PERSISTENCE_EXPERT_NAME]:
         raise RuntimeError("the explicitly provisioned expert was lost or an ambient expert root was exposed")
     return initial
+
+
+def _check_skill_bytes(responses: dict[int, dict[str, Any]], root: Path) -> None:
+    """Compare bytes from the installed wheel over stdio against the plugin release manifest."""
+    if "io.modelcontextprotocol/skills" not in responses[1]["result"]["capabilities"].get("extensions", {}):
+        raise RuntimeError("installed modern server did not advertise its skill")
+    checksums = {}
+    for line in (root / "SHA256SUMS").read_text("ascii").splitlines():
+        digest, path = line.split("  ", 1)
+        checksums[path] = digest
+    (skill,) = responses[9]["result"]["skills"]
+    if responses[10]["result"]["skill"] != skill or skill["uri"] != "skill://deepr-research/SKILL.md":
+        raise RuntimeError("installed wheel did not return the listed skill by URI")
+    manifest = []
+    for request_id, name in ((11, "SKILL.md"), (12, "references/capability_boundary.md")):
+        (content,) = responses[request_id]["result"]["contents"]
+        path = f"skills/deepr-research/{name}"
+        raw = content["text"].encode("utf-8")
+        digest = hashlib.sha256(raw).hexdigest()
+        uri = f"skill://deepr-research/{name}"
+        if content["uri"] != uri or raw != (root / path).read_bytes() or digest != checksums[path]:
+            raise RuntimeError(f"installed skill resource differs from the plugin at {path}")
+        manifest.append({"uri": uri, "size": len(raw), "digest": f"sha256:{digest}"})
+    if skill["resources"] != manifest:
+        raise RuntimeError("installed skill manifest does not describe the returned bytes")
 
 
 def main() -> int:
@@ -289,6 +325,7 @@ def main() -> int:
             _exchange(_plugin_launch(updated_root, data_root, args.command), _requests(modern=True))
         )
         _check_responses(responses, modern=True, version=version)
+        _check_skill_bytes(responses, updated_root)
         if _tree_digest(updated_root) != package_before:
             raise RuntimeError("updated package changed during installed MCP startup")
     if _tree_digest(expert_root) != expert_before:

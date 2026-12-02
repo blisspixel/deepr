@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.14 current main, 2026-12-02. This document defines what users and host
+Status: v2.51.15 current main, 2026-12-02. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -14,6 +14,13 @@ the dated snapshot `claude-opus-4-5-20251101`. The successor is
 `claude-opus-5-5`. Explicit requests stay on the requested id. From that
 date the API returns `model_shut_down`. Haiku 4.5 has no recorded sunset.
 The v2.51.7 note below records what that release shipped for Sonnet 4.5.
+
+**MCP Skills in v2.51.15.** Modern hosts discover `io.modelcontextprotocol/skills`
+and read one packaged skill. `skills/list` enumerates it and `skills/get`
+accepts `skill://deepr-research/SKILL.md`. Each manifest entry has a digest
+and byte size for the Markdown returned by `resources/read`. The publication
+contains static instructions and the capability reference. Tool execution,
+operator confirmation and spending retain their existing admission paths.
 
 **v2.51.14 MCP confirmation:** operators can preauthorize gated local stdio tools using `DEEPR_MCP_AUTO_APPROVE=1` in a trusted host launch configuration. The default refuses gated calls and refers the caller to the operator.
 
@@ -206,7 +213,7 @@ and public installer acceptance are separate publication requirements.
 supported; development, managed uv installation and single-version CI use 3.15.
 The 3.11 export boundary uses the native mount-point tag without following
 junctions. Native Windows/macOS wheel checks and all three container builds
-join the existing full-suite gates. Node is pinned to 24.22.3 LTS. No provider
+join the existing full-suite gates. Dashboard CI pins Node 26.14.0 LTS. No provider
 eligibility, research, spend or expert-quality gate changes.
 
 **v2.50.37 maintenance:** Explicit local embedding profiles distinguish query
