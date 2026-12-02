@@ -61,7 +61,11 @@ fi
 if [ -n "$MANAGER" ] && command -v "$CLI" >/dev/null 2>&1; then
     if [ "$MANAGER" = uv ]; then MANAGED_BIN=$(uv tool dir --bin)
     else MANAGED_BIN=$("${PIPX[@]}" environment --value PIPX_BIN_DIR); fi
-    if [ -z "$MANAGED_BIN" ] || [ "$(command -v "$CLI")" != "$MANAGED_BIN/$CLI" ]; then
+    VISIBLE_CLI=$(command -v "$CLI")
+    # Compare directories so an equivalent PATH spelling works, while a shadow
+    # elsewhere (even a link to today's executable) stays outside manager ownership.
+    if [[ -z "$MANAGED_BIN" || "$VISIBLE_CLI" != */"$CLI" ]] ||
+       [[ "$VISIBLE_CLI" != "$MANAGED_BIN/$CLI" && ! "${VISIBLE_CLI%/*}" -ef "$MANAGED_BIN" ]]; then
         echo "Error: the visible Deepr command shadows the $MANAGER installation. Resolve PATH or remove that copy explicitly." >&2
         exit 1
     fi

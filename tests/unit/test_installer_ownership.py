@@ -27,7 +27,7 @@ command() {
     if [ "$1" = -v ]; then
         case "$2" in
             uv|pipx) [ "$DEEPR_SHIM_OWNER" != missing ] || return 1; [ "$2:$DEEPR_SHIM_OWNER" != uv:fresh-pipx ] || return 1; [ "$2:$DEEPR_SHIM_OWNER" != pipx:pipx-module ] || return 1; printf '%s\n' "$2"; return ;;
-            deepr) [ "${DEEPR_SHIM_HIDDEN:-0}" = 0 ] || return 1; case "$DEEPR_SHIM_OWNER" in fresh-uv|fresh-pipx|missing) [ "$install_count" -gt 0 ] || return 1 ;; esac; if [ "$DEEPR_SHIM_OWNER" = shadow ]; then printf '/other/deepr\n'; else printf '%s/deepr\n' "$DEEPR_SHIM_BIN"; fi; return ;;
+            deepr) [ "${DEEPR_SHIM_HIDDEN:-0}" = 0 ] || return 1; case "$DEEPR_SHIM_OWNER" in fresh-uv|fresh-pipx|missing) [ "$install_count" -gt 0 ] || return 1 ;; esac; if [ "$DEEPR_SHIM_OWNER" = shadow ]; then printf '/other/deepr\n'; else printf '%s/deepr\n' "${DEEPR_SHIM_VISIBLE_BIN:-$DEEPR_SHIM_BIN}"; fi; return ;;
             python*) [ "$DEEPR_SHIM_OWNER" != uv-no-python ] || return 1; [ "$2" = python3 ] || return 1; printf 'python3\n'; return ;;
         esac
     fi
@@ -477,3 +477,14 @@ def test_bash_release_lookup_diagnoses_failure_before_install(tmp_path, monkeypa
     assert result.returncode != 0
     assert expected in result.stderr
     assert not operations
+
+
+@pytest.mark.parametrize("manager", ["uv", "pipx"])
+def test_bash_installer_recognizes_another_spelling_of_managed_bin(tmp_path, monkeypatch, manager):
+    bin_dir = tmp_path / "bin"
+    (bin_dir / "nested").mkdir(parents=True)
+    monkeypatch.setenv("DEEPR_SHIM_VISIBLE_BIN", f"{bin_dir}/nested/..")
+    result, operations = run_installer(tmp_path, "bash", manager)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "shadows" not in result.stderr
+    assert sum(" install " in op and not op.startswith("uv python") for op in operations) == 1

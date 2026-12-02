@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choices. Historical prices remain available. xAI named no successor for
   Grok Build 0.1 in its [November 19 release notes](https://docs.grok.com/developers/release-notes) (#364).
 - The Bash installer verifies the managed executable when its directory is
-  outside PATH and prints an export command. Release lookup distinguishes
+  outside PATH and prints an export command. Equivalent directory spellings
+  on PATH preserve manager ownership. Release lookup distinguishes
   GitHub API rate limits, denied requests and connection failures (#356, #365).
 - Incomplete local expert formation prints a build command with the selected
   model and limits. Repeating local creation points to the retained profile.

@@ -1088,6 +1088,10 @@ reliable product, not a four-language architecture diagram.
 
 ## Current Status (v2.51.14)
 
+The 2026-12-02 installer check found that an equivalent pipx bin path containing
+`..` was reported as a shadow. The installer now compares the managed
+executable directory by filesystem identity when the spellings differ.
+
 Grok Build 0.1 retirement is recorded with historical pricing (#364, 2026-12-02).
 Gated stdio MCP tools now require the trusted local operator opt-in.
 The December 2 playtest repairs cover discovery limits, budget refusal
