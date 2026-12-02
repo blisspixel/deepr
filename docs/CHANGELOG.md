@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.17] - 2026-12-02
+
+- Distillr staging preserves declared source kinds, keeps discovery previews and
+  failed reads separate from supplied passages, and leaves support unassessed.
+  A search count no longer reports newly ingested sources (#315).
+- The built-in skill inventory describes the topic for search and the optional
+  whole-artifact digest and section for a read.
+- A file absorption rejection now reports the checker's judgment about the
+  supplied evidence. The detail previously claimed independent factual
+  refutation even when extraction and checking used the same local model.
+- Stored-belief consultation preserves a local report filename containing
+  spaces in its compact source references.
+
 ## [2.51.16] - 2026-12-02
 
 - Expert consultation reports fetch dates for sources whose passages fit the

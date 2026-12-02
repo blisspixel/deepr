@@ -126,3 +126,59 @@ label reached the reader. A benefit to semantic judgment remains unmeasured.
 The fixture begins after admission. Distillr staging, review and application
 remain to be tested together, including duplicate recommendations and a
 missing transcript. [Attempt ledger](artifacts/reader-provenance-2026-12-02/cost-ledger.jsonl)
+
+## Following a selected section through admission
+
+A frozen Nacre fixture contains a synthetic workshop excerpt at 00:17 and
+two comments about a different video with no retained transcript. We ran
+Distillr's own search and read functions at commit 58fd4860 on the local
+Markdown, with the network disabled. Search returned two previews. A
+digest-bound read returned the V9 section. Changing the file and presenting
+the old digest returned a conflict. Requesting V10 returned a missing-file
+error. The available V9 text is a fixture inside a derived Markdown artifact.
+Its digest identifies that artifact. [Source world and protocol](artifacts/distillr-staging-2026-12-02/protocol.json)
+and [producer responses](artifacts/distillr-staging-2026-12-02/producer.json).
+
+On the same responses v2.51.16 reported two newly ingested sources and
+assigned both hits paper provenance and 0.72 confidence. The repaired parser
+returns two discovery records, the supplied V9 section as material, and two
+unavailable reads as metadata. The raw range and snapshot fields survive
+staging. [Paired parser outputs](artifacts/distillr-staging-2026-12-02/staging.json).
+Run the deterministic comparison from a v2.51.17 environment:
+
+```console
+python docs/validation/artifacts/distillr-staging-2026-12-02/replay.py
+```
+
+The operator handoff copied only the returned V9 section bytes into
+`V9-selected-section.md`. The existing local file absorption path received
+that file. The search ranking, two comments and producer-side metadata stayed
+outside the file. This tests a manual selection boundary. There is no automatic
+link from a parser record to a canonical write.
+
+| Stage | Observed result |
+| --- | --- |
+| Preview | Local Qwen 3.8 27B proposed two claims. One omitted the indoor-only restriction when read alone. The canonical profile hash stayed unchanged and there was no belief file. |
+| Checked application | A new extraction proposed three claims. The same local model in fresh contexts judged all three unsupported by the supplied evidence. Its recorded reasons included missing fixture identity, an excerpt too short to bind the requirement to R3, and an inference about earlier prototypes. Zero beliefs were admitted. |
+| Consultation | The stored expert offered no valid perspective. The command exited 2, incurred zero synthesis cost, and delivered no reader prompt. It gave no advice about V9 or V10. |
+
+Preview and application are separate extractions. The selected artifact
+contains a clear indoor instruction, but the checker's input is the candidate's
+evidence and its decision concerns the whole proposed claim. The trial kept
+the returned reasons. It did not capture the verbatim checker requests, so it
+cannot separate extraction loss from checker error. The original rejection
+detail overstated both independence and what the verdict established. The
+patch describes the verdict as unsupported by the supplied evidence. The
+frozen run used the earlier wording. Both absorption receipts report zero
+provider cost. The sole path redaction in the recorded command replaces the
+machine-specific consult output directory with `<fixture>`.
+[CLI outputs, model digest observations and state hashes](artifacts/distillr-staging-2026-12-02/trial.json).
+
+A separate deterministic positive control used a fixed extraction and a
+fixed supported verdict, then reopened the real belief store and built the
+reader packet. It exposed a second defect: a valid `report:file:` reference
+disappeared if the basename contained a space. The regression now retains
+that reference. It does not establish that a grounded live-model claim
+will survive or that the original media can be recovered from a filename.
+Source expansion remains paused.
+[Admission and reopen regression](../../tests/unit/test_experts/test_report_absorber.py).

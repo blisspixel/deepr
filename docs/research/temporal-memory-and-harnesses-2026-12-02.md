@@ -164,3 +164,13 @@ would supply a separate opportunity to check the attribution. A graph test
 should preserve these identities across admission and a reader test should
 ask both questions against the same corpus.
 [PROV-DM sections 5.2.3 and 5.2.4, W3C Recommendation](https://www.w3.org/TR/2013/REC-prov-dm-20130430/#term-primary-source)
+
+For a held-out consultation, have the reviewer first restate the answer's
+consequential claim in context. Then show the identified passage and ask
+whether it supports that whole claim, including who said it, the applicable
+version and its time scope. Record ambiguity before judging support. This
+adapts the two-stage AIS annotation method to a temporal reader. The
+[Distillr handoff test](../design/distillr-source-handoff.md) isolates an
+earlier question that a semantic reviewer cannot repair: whether the selected
+passage was available to the reader in the first place.
+[Rashkin et al., *Measuring Attribution in Natural Language Generation Models*](https://aclanthology.org/2023.cl-4.2/).

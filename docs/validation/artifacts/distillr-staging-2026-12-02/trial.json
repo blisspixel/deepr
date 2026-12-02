@@ -1,0 +1,391 @@
+{
+  "make": {
+    "argv": [
+      "expert",
+      "make",
+      "Nacre field fixture",
+      "--local",
+      "--local-model",
+      "qwen3.8:27b",
+      "--profile-only",
+      "-y"
+    ],
+    "exit": 0,
+    "elapsed_s": 0.54,
+    "ended_utc": "2026-12-02T23:41:02.835749+00:00",
+    "before": {},
+    "after": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "model_digest_observed": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813"
+  },
+  "preview": {
+    "argv": [
+      "expert",
+      "absorb",
+      "Nacre field fixture",
+      "--file",
+      "V9-selected-section.md",
+      "--local",
+      "--model",
+      "qwen3.8:27b",
+      "--trust-class",
+      "tertiary",
+      "--json",
+      "-y",
+      "--dry-run"
+    ],
+    "exit": 0,
+    "elapsed_s": 75.16,
+    "ended_utc": "2026-12-02T23:42:17.993434+00:00",
+    "before": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "after": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "model_digest_observed": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+    "result": {
+      "expert_name": "Nacre field fixture",
+      "report_id": "file:V9-selected-section.md",
+      "dry_run": true,
+      "total_candidates": 2,
+      "absorbed_count": 2,
+      "added_count": 0,
+      "merged_count": 0,
+      "rejected_count": 0,
+      "flagged_count": 0,
+      "insufficient_count": 0,
+      "grounding_flagged_count": 0,
+      "contradictions_refuted": 0,
+      "merges_blocked": 0,
+      "absorbed": [
+        {
+          "statement": "Revision R3 of the Nacre field fixture requires the amber sleeve.",
+          "confidence": 0.75,
+          "belief_id": "8d7b9c360ef1",
+          "outcome": "would_add"
+        },
+        {
+          "statement": "The amber sleeve is required for indoor calibration only, not for other calibration types.",
+          "confidence": 0.75,
+          "belief_id": "b319a66dab55",
+          "outcome": "would_add"
+        }
+      ],
+      "rejected": [],
+      "flagged": [],
+      "insufficient": [],
+      "grounding_flagged": [],
+      "estimated_cost": 0.0,
+      "actual_cost": 0.0,
+      "budget": 0.1,
+      "generated_at": "2026-12-02T23:42:17.562861+00:00"
+    }
+  },
+  "apply": {
+    "argv": [
+      "expert",
+      "absorb",
+      "Nacre field fixture",
+      "--file",
+      "V9-selected-section.md",
+      "--local",
+      "--model",
+      "qwen3.8:27b",
+      "--trust-class",
+      "tertiary",
+      "--json",
+      "-y",
+      "--check-grounding"
+    ],
+    "exit": 0,
+    "elapsed_s": 318.65,
+    "ended_utc": "2026-12-02T23:47:36.640150+00:00",
+    "before": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "after": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "model_digest_observed": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+    "result": {
+      "expert_name": "Nacre field fixture",
+      "report_id": "file:V9-selected-section.md",
+      "dry_run": false,
+      "total_candidates": 3,
+      "absorbed_count": 0,
+      "added_count": 0,
+      "merged_count": 0,
+      "rejected_count": 3,
+      "flagged_count": 0,
+      "insufficient_count": 0,
+      "grounding_flagged_count": 3,
+      "contradictions_refuted": 0,
+      "merges_blocked": 0,
+      "absorbed": [],
+      "rejected": [
+        {
+          "statement": "In Revision R3 of the Nacre field fixture, the amber sleeve is required for indoor calibration.",
+          "reason": "grounding_refuted",
+          "detail": "an independent grounding checker refuted the factual claim"
+        },
+        {
+          "statement": "The amber sleeve requirement in Revision R3 of the Nacre field fixture applies exclusively to indoor calibration, not outdoor conditions.",
+          "reason": "grounding_refuted",
+          "detail": "an independent grounding checker refuted the factual claim"
+        },
+        {
+          "statement": "Earlier prototypes of the Nacre field fixture have been produced and documented.",
+          "reason": "grounding_refuted",
+          "detail": "an independent grounding checker refuted the factual claim"
+        }
+      ],
+      "flagged": [],
+      "insufficient": [],
+      "grounding_flagged": [
+        {
+          "statement": "In Revision R3 of the Nacre field fixture, the amber sleeve is required for indoor calibration.",
+          "checker_vendor": "local",
+          "reason": "The evidence states that \"Revision R3 requires the amber sleeve for the indoor calibration only\" but never identifies that this Revision R3 belongs to the \"Nacre field fixture,\" which is a key part of"
+        },
+        {
+          "statement": "The amber sleeve requirement in Revision R3 of the Nacre field fixture applies exclusively to indoor calibration, not outdoor conditions.",
+          "checker_vendor": "local",
+          "reason": "The evidence fragment mentions \"for the indoor calibration only\" but does not identify the amber sleeve requirement, Revision R3, or the Nacre field fixture, so the full claim cannot be entailed from "
+        },
+        {
+          "statement": "Earlier prototypes of the Nacre field fixture have been produced and documented.",
+          "checker_vendor": "local",
+          "reason": "The evidence only states a handout describes \"earlier prototypes\" but does not specify that they are prototypes of a \"Nacre field fixture,\" nor does it confirm they were produced (as opposed to merely"
+        }
+      ],
+      "estimated_cost": 0.0,
+      "actual_cost": 0.0,
+      "budget": 0.1,
+      "generated_at": "2026-12-02T23:47:36.115936+00:00"
+    }
+  },
+  "consult": {
+    "argv": [
+      "expert",
+      "consult",
+      "For Nacre revision R3, which sleeve did Lin specify, for what setting and at what timestamp? Does the retained material establish what the speaker in V10 said about outdoor use? Identify the source of each conclusion.",
+      "-e",
+      "Nacre field fixture",
+      "--local",
+      "--local-model",
+      "qwen3.8:27b",
+      "--output",
+      "<fixture>/consult.json",
+      "-y",
+      "--json"
+    ],
+    "exit": 2,
+    "elapsed_s": 1.52,
+    "ended_utc": "2026-12-02T23:47:38.162362+00:00",
+    "before": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "after": {
+      "experts/nacre_field_fixture/profile.json": "cf5fc092457b9ca33b5ce34250e10559ee0361ab127b98cfe217e0f46a87d6b0"
+    },
+    "model_digest_observed": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+    "result": {
+      "schema_version": "deepr-consult-v1",
+      "kind": "deepr.expert.consult",
+      "contract": {
+        "stability": "experimental",
+        "cost_usd": 0.0,
+        "consultation_mode": "one_shot_stored_context_synthesis",
+        "expert_generation_calls": 0,
+        "maximum_synthesis_calls": 1,
+        "experts_exchange_turns": false,
+        "proposal_only": true,
+        "writes_expert_state": false,
+        "writes_beliefs": false,
+        "writes_graph": false
+      },
+      "question": "For Nacre revision R3, which sleeve did Lin specify, for what setting and at what timestamp? Does the retained material establish what the speaker in V10 said about outdoor use? Identify the source of each conclusion.",
+      "answer": "No valid perspectives to synthesise.",
+      "synthesis_status": "skipped_no_valid_perspectives",
+      "synthesis_error_type": "",
+      "synthesis_stop_reason": "",
+      "context_delivery": {},
+      "response_form": {},
+      "experts_consulted": [
+        "Nacre field fixture"
+      ],
+      "perspectives": [
+        {
+          "expert": "Nacre field fixture",
+          "domain": "Nacre field fixture",
+          "confidence": 0.0,
+          "response": "No stored belief context is available, and live metered perspective fallback is disabled.",
+          "context": {
+            "source": "no_stored_context",
+            "live_metered_fallback": false,
+            "self_model": {
+              "schema_version": "deepr-expert-self-model-v1",
+              "kind": "deepr.expert.self_model",
+              "status": "available",
+              "contract": {
+                "read_only": true,
+                "cost_usd": 0.0,
+                "derived_view": true,
+                "goal_changes_require_review": true
+              },
+              "current_goals": [
+                "refresh stale or incomplete knowledge"
+              ],
+              "calibration": {
+                "avg_confidence": 0.0,
+                "claim_count": 0,
+                "open_gap_count": 0,
+                "freshness_status": "incomplete",
+                "freshness_score": null
+              },
+              "blocked_capability_count": 1,
+              "unresolved_risk_count": 1,
+              "current_focus_packet": {
+                "selected_beliefs": [],
+                "selected_gaps": [],
+                "active_contradictions": [],
+                "goal": "improve or answer within current evidence, budget, and review boundaries",
+                "allowed_tools": [
+                  "deepr expert consult",
+                  "deepr expert route-gaps",
+                  "deepr expert sync --local",
+                  "deepr expert why"
+                ],
+                "expected_stop_condition": "stop when evidence is sufficient, budget is exhausted, or review is required"
+              }
+            }
+          }
+        }
+      ],
+      "agreements": [],
+      "disagreements": [],
+      "cost_usd": 0.0,
+      "collaboration": {
+        "schema_version": "deepr-expert-collaboration-v1",
+        "kind": "deepr.expert.collaboration",
+        "contract": {
+          "cost_usd": 0.0,
+          "host_orchestrated": true,
+          "deepr_enacts_downstream_actions": false,
+          "semantic_verdict": false,
+          "derived_from_consult_result": true,
+          "breaking_changes_require_new_schema_version": true
+        },
+        "task": {
+          "question_hash": "a84b6cee52db2a069ee891efb0a30c85fedb68e95c70350c59a0b10c2e1fa69e",
+          "consult_trace_id": "consult_ae6576db2180",
+          "shared_task_trace_id": "consult_ae6576db2180",
+          "input_field": "question"
+        },
+        "roster": [
+          {
+            "expert": "Nacre field fixture",
+            "domain": "Nacre field fixture",
+            "role": "domain_perspective",
+            "order": 0,
+            "confidence": 0.0,
+            "context_source": "no_stored_context",
+            "context_selection": "",
+            "beliefs_included": 0,
+            "cost_usd": 0.0
+          }
+        ],
+        "budget_capacity_contract": {
+          "requested_budget_usd": 0.0,
+          "total_spend_ceiling_usd": 0.0,
+          "actual_cost_usd": 0.0,
+          "capacity": {
+            "synthesis_backend": "local",
+            "provider": "local",
+            "model": "qwen3.8:27b",
+            "model_selection": "explicit operation model",
+            "live_metered_fallback": false
+          },
+          "metered_fallback_allowed": false,
+          "metered_perspective_calls_enabled": false,
+          "maximum_metered_perspective_calls": 0,
+          "maximum_synthesis_calls": 1,
+          "synthesis_budget_fraction": 0.1,
+          "metered_synthesis_ceiling_usd": 0.0
+        },
+        "interaction": {
+          "mode": "one_shot_stored_context_synthesis",
+          "expert_generation_calls": 0,
+          "peer_turns": 0,
+          "maximum_synthesis_calls": 1,
+          "experts_exchange_turns": false
+        },
+        "evidence_packet": {
+          "perspective_count": 1,
+          "context_sources": {
+            "no_stored_context": 1
+          },
+          "belief_store_perspective_count": 0,
+          "failed_perspective_count": 0,
+          "agreement_count": 0,
+          "disagreement_count": 0
+        },
+        "dissent_handling": {
+          "agreements_field": "agreements",
+          "disagreements_field": "disagreements",
+          "input_dissent": {
+            "status": "none_recorded",
+            "recorded_count": 0
+          },
+          "delivered_dissent": {
+            "status": "not_applicable",
+            "omitted": []
+          },
+          "reviewed_preservation": "unassessed",
+          "empty_disagreements_are_not_consensus": true,
+          "dissent_preserved": true,
+          "synthesis_is_not_truth_adjudication": true
+        },
+        "learning_boundary": {
+          "proposal_only": true,
+          "discussion_is_evidence": false,
+          "writes_expert_state": false,
+          "writes_beliefs": false,
+          "writes_graph": false,
+          "verification_required_before_graph_commit": true
+        },
+        "result_artifact": {
+          "schema_version": "deepr-consult-v1",
+          "kind": "deepr.expert.consult",
+          "answer_field": "answer",
+          "perspectives_field": "perspectives",
+          "agreements_field": "agreements",
+          "disagreements_field": "disagreements"
+        }
+      },
+      "capacity": {
+        "synthesis_backend": "local",
+        "provider": "local",
+        "model": "qwen3.8:27b",
+        "model_selection": "explicit operation model",
+        "live_metered_fallback": false
+      },
+      "trace": {
+        "schema_version": "deepr-consult-trace-v1",
+        "kind": "deepr.expert.consult_trace",
+        "trace_id": "consult_ae6576db2180",
+        "status": "completed",
+        "recorded": true,
+        "checks_ran": [
+          "consult_payload_contract",
+          "cost_contract",
+          "owned_capacity_no_metered_fallback",
+          "perspective_context_packet",
+          "synthesis_status"
+        ]
+      }
+    }
+  }
+}

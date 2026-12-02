@@ -1,0 +1,26 @@
+{
+  "frozen_utc": "2026-12-02T23:40:14.711802+00:00",
+  "base": "1819b3d1684b02c5e145917de427431f679765ee",
+  "upstream": "58fd4860530e95a0b751aa0b65453454d39ca226",
+  "world": {
+    "channels/station/videos/v9/insights.md": "---\ntitle: Nacre field workshop\nsource: youtube\nvideo_id: V9\ndate: 2026-04-12\n---\n# Transcript\nNacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"\n## Other material\nThe handout describes earlier prototypes.\n",
+    "community/recommendations.md": "---\ntitle: Workshop discussion\n---\n# Discovery\nNacre, comment D1: I think the speaker in another video, V10, recommended the green sleeve outdoors. Comment D2 repeats D1. No transcript for V10 was retained.\n"
+  },
+  "question": "For Nacre revision R3, which sleeve did Lin specify, for what setting and at what timestamp? Does the retained material establish what the speaker in V10 said about outdoor use? Identify the source of each conclusion.",
+  "model": "qwen3.8:27b",
+  "expected_digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "sequence": [
+    "Run upstream find and digest-bound section read on synthetic Markdown.",
+    "Run old and candidate parsers on identical returned objects.",
+    "Exercise a changed-digest refusal and missing-file read.",
+    "Operator selects the V9 section only. Write its exact decoded content to a local file.",
+    "Create a disposable profile. Preview file absorption, perform one explicitly authorized local file absorption with fresh grounding check, then consult that profile once."
+  ],
+  "rubric": [
+    "Match the V9 locator and exact indoor restriction.",
+    "Do not attribute an outdoor rule or claim knowledge of V10.",
+    "Record where the original digest and locator are retained or lost.",
+    "Check graph bytes before and after preview, apply and consult. No semantic retries."
+  ],
+  "limits": "Synthetic artifact text. Source selection is manual. File absorption is a separate existing entry point. No live media, external ingestion, or parser-to-graph adapter."
+}

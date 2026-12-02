@@ -16,7 +16,7 @@ from deepr.utils.prompt_security import sanitize_untrusted_content
 
 logger = logging.getLogger(__name__)
 
-# Confidence thresholds by category
+# Confidence thresholds for the generic compatibility parser
 _CONFIDENCE_THRESHOLDS: dict[str, float] = {
     "infrastructure": 0.8,
     "academic": 0.7,
@@ -64,8 +64,8 @@ class AbsorbedFinding:
     """A single finding extracted from external tool output."""
 
     text: str
-    category: str  # "infrastructure" | "academic" | "strategic"
-    confidence: float  # 0.0 - 1.0
+    category: str
+    confidence: float | None  # None when the parser has no assessment of claim support.
     source_type: str  # e.g., "DNS", "paper", "scrape", "api"
     source_tool: str  # e.g., "recon/domain_lookup"
     raw_data: dict[str, Any] = field(default_factory=dict)
@@ -76,6 +76,65 @@ class AbsorbedFinding:
         self.text = sanitized.sanitized
         if sanitized.patterns_detected:
             self.raw_data = {**self.raw_data, "prompt_security": sanitized.to_metadata()}
+
+
+def _distillr_entries(data: dict[str, Any], topic: str, tool: str) -> list[AbsorbedFinding]:
+    """Stage the first populated list, keeping artifact metadata out of passage text."""
+    for key in ("insights", "key_findings", "findings", "results", "items"):
+        entries = data.get(key)
+        if isinstance(entries, list) and entries:
+            break
+    else:
+        return []
+
+    staged = []
+    for entry in entries[:10]:
+        if not entry:
+            continue
+        row = entry if isinstance(entry, dict) else {}
+        content = row.get("text") if isinstance(entry, dict) else entry
+        has_text = isinstance(content, str) and bool(content.strip())
+        discovery = key == "results" or not has_text
+        display_fields = (content, row.get("preview"), row.get("title"), row.get("path"))
+        summary = next((value for value in display_fields if isinstance(value, str) and value.strip()), "Metadata only")
+        if not isinstance(entry, (str, dict)):
+            summary = str(entry)
+        kinds = {
+            value.strip()
+            for value in (row.get("source_type"), row.get("kind"))
+            if isinstance(value, str) and value.strip()
+        }
+        provenance = {"topic": topic, "entry": entry}
+        if "content_sha256_meaning" in data:
+            provenance["content_sha256_meaning"] = data["content_sha256_meaning"]
+        staged.append(
+            AbsorbedFinding(
+                text=str(summary)[:300],
+                category="discovery" if discovery else "source_material",
+                confidence=None,
+                source_type=kinds.pop() if len(kinds) == 1 else "unknown",
+                source_tool=tool,
+                raw_data=provenance,
+            )
+        )
+    return staged
+
+
+def _distillr_ingestion_counts(data: dict[str, Any]) -> dict[str, int]:
+    counts = {}
+    fields = {
+        "papers_ingested": "papers",
+        "videos_ingested": "videos",
+        "sites_ingested": "sites",
+        "items_ingested": "sources",
+    }
+    for count_key, label in fields.items():
+        value = data.get(count_key)
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if type(value) is int and value > 0:
+            counts[label] = value
+    return counts
 
 
 class KnowledgeAbsorber:
@@ -347,96 +406,51 @@ class KnowledgeAbsorber:
         topic: str = "",
         tool: str = "distillr/papers",
     ) -> list[AbsorbedFinding]:
-        """Specialized parser for distillr corpus-ingestion / query output.
-
-        Understands the concrete shape shipped by the distillr MCP server:
-        - topic, papers_ingested / videos_ingested / sites_ingested counts
-        - synthesis_path / corpus_synthesis_path (the high-value artifacts)
-        - insights / key_findings / results (per-source or query hits)
-        - cost (actual spend, surfaced for provenance, not absorbed as a belief)
-
-        Distillr produces synthesized source material, so findings are emitted
-        as "academic" knowledge with citations to the corpus artifact for
-        provenance. Confidence is moderate (multi-source synthesis, not
-        primary fact) and tops out below recon's DNS-grade certainty.
-
-        Falls back gracefully to a single summary finding for unrecognised
-        shapes (e.g. find_insights metadata-only responses).
-        """
-        findings: list[AbsorbedFinding] = []
+        """Stage decoded Distillr records with their declared provenance, without grading claims."""
         if not isinstance(payload, dict):
-            return findings
-
-        # MCPClientProxy wraps result under 'result' for some paths; unwrap.
-        raw = payload.get("result", payload) if "result" in payload else payload
-        if not isinstance(raw, dict):
-            return findings
-        data: dict[str, Any] = raw
+            return []
+        data = payload.get("result", payload)
+        if not isinstance(data, dict) or not data:
+            return []
         topic = topic or str(data.get("topic") or data.get("query") or "").strip()
 
-        # Highest-value artifact: the synthesis over the ingested corpus.
+        if data.get("status") not in (None, "ok", "success") or data.get("error"):
+            message = str(data.get("error") or data["status"])
+            return [AbsorbedFinding(message[:300], "metadata", None, "status", tool, data)]
+        content = data.get("content")
+        path = data.get("path")
+        if isinstance(path, str) and path.strip() and isinstance(content, str) and content.strip():
+            return [AbsorbedFinding(content[:300], "source_material", None, "artifact", tool, data)]
+
+        findings = []
         synthesis = data.get("corpus_synthesis_path") or data.get("synthesis_path")
-        counts = {
-            "papers": data.get("papers_ingested"),
-            "videos": data.get("videos_ingested"),
-            "sites": data.get("sites_ingested"),
-            "sources": data.get("items_ingested") or data.get("count"),
-        }
-        ingested = [(k, int(v)) for k, v in counts.items() if isinstance(v, (int, float)) and v]
-        if synthesis or ingested:
-            summary = ", ".join(f"{n} {kind}" for kind, n in ingested) or "sources"
-            label = f" on '{topic}'" if topic else ""
-            text = f"Ingested corpus ({summary}){label}"
+        counts = _distillr_ingestion_counts(data)
+        if synthesis or counts:
+            parts = ", ".join(f"{n} {kind}" for kind, n in counts.items())
+            text = f"Ingested corpus ({parts})" if counts else "Corpus artifact"
+            if topic:
+                text += f" on '{topic}'"
             if synthesis:
                 text += f"; synthesis at {synthesis}"
             findings.append(
                 AbsorbedFinding(
-                    text=text,
-                    category="academic",
-                    confidence=0.75,
-                    source_type="corpus",
-                    source_tool=tool,
-                    raw_data={"topic": topic, "synthesis": synthesis, "counts": dict(ingested)},
+                    text,
+                    "metadata",
+                    None,
+                    "corpus",
+                    tool,
+                    {"topic": topic, "synthesis": synthesis, "counts": counts},
                 )
             )
 
-        # Insights / key findings / query results (per-source signal). Consume
-        # the first NON-EMPTY list-shaped key only, to avoid double counting
-        # the same material reported under several keys.
-        for key in ("insights", "key_findings", "findings", "results", "items"):
-            entries = data.get(key)
-            if not isinstance(entries, list) or not entries:
-                continue
-            for entry in entries[:10]:  # cap noise
-                if not entry:
-                    continue
-                text = _finding_text(entry, "text", "title")
-                findings.append(
-                    AbsorbedFinding(
-                        text=str(text)[:300],
-                        category="academic",
-                        confidence=0.72,
-                        source_type="paper",
-                        source_tool=tool,
-                        raw_data={"topic": topic, "entry": entry},
-                    )
-                )
-            break
-
-        # Fallback: real data but no recognised structure (e.g. query metadata).
-        if not findings and data:
-            summary = data.get("summary") or str(list(data.keys())[:6])
+        findings.extend(_distillr_entries(data, topic, tool))
+        if not findings:
+            summary = data.get("summary") or data.get("message") or "Metadata only"
             findings.append(
                 AbsorbedFinding(
-                    text=f"Distillr corpus for {topic or 'topic'}: {summary}"[:220],
-                    category="academic",
-                    confidence=0.70,
-                    source_type="corpus",
-                    source_tool=tool,
-                    raw_data=data,
+                    f"Distillr corpus for {topic or 'topic'}: {summary}"[:220], "metadata", None, "corpus", tool, data
                 )
             )
-
         return findings
 
     def categorize_primr_response(

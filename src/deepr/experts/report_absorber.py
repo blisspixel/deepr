@@ -549,7 +549,7 @@ class ReportAbsorber:
                     RejectedClaim(
                         cand.statement,
                         "grounding_refuted",
-                        "an independent grounding checker refuted the factual claim",
+                        "the grounding checker found the claim unsupported by the supplied evidence",
                     )
                 )
                 continue

@@ -2,7 +2,7 @@
 
 Tests the distillr profile loading, auto-discovery, graceful skip when not
 installed, per-call budget capping (distillr spends money, unlike free recon),
-and knowledge absorption of corpus synthesis into academic findings.
+and staging of Distillr responses with their declared provenance.
 
 Feature: first-party-tool-integrations (Phase 2b #2)
 Mirrors tests/integration/test_recon_integration.py.
@@ -188,9 +188,9 @@ class TestDistillrBudgetCapping:
 
 
 class TestKnowledgeAbsorptionFromDistillr:
-    """Corpus synthesis is absorbed as academic knowledge with provenance."""
+    """Distillr responses stage provenance-bearing records for review."""
 
-    def test_synthesis_response_produces_academic_finding(self) -> None:
+    def test_synthesis_receipt_precedes_unassessed_material(self) -> None:
         absorber = KnowledgeAbsorber()
         payload = {
             "topic": "embedded_finance",
@@ -203,8 +203,9 @@ class TestKnowledgeAbsorptionFromDistillr:
         findings = absorber.categorize_distillr_response(payload, tool="distillr/papers")
 
         assert len(findings) >= 3  # synthesis summary + 2 insights
-        assert all(f.category == "academic" for f in findings)
-        assert all(f.confidence >= 0.7 for f in findings)
+        assert findings[0].category == "metadata"
+        assert all(f.category == "source_material" for f in findings[1:])
+        assert all(f.confidence is None for f in findings)
         # The headline finding cites the synthesis artifact for provenance.
         headline = findings[0]
         assert "embedded_finance" in headline.text
@@ -224,15 +225,15 @@ class TestKnowledgeAbsorptionFromDistillr:
             {"summary": "No matching corpus topics found"}, topic="quantum_widgets"
         )
         assert len(findings) == 1
-        assert findings[0].category == "academic"
-        assert findings[0].confidence >= 0.7
+        assert findings[0].category == "metadata"
+        assert findings[0].confidence is None
 
     def test_result_unwrapped_from_proxy_wrapper(self) -> None:
         absorber = KnowledgeAbsorber()
         payload = {"result": {"topic": "x", "papers_ingested": 1, "synthesis_path": "s.md"}}
         findings = absorber.categorize_distillr_response(payload)
         assert findings
-        assert findings[0].category == "academic"
+        assert findings[0].category == "metadata"
 
     def test_non_dict_payload_returns_empty(self) -> None:
         absorber = KnowledgeAbsorber()

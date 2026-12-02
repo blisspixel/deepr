@@ -13,8 +13,22 @@ found invented corroboration and a recommendation attributed to a video with
 no transcript. A follow-up isolated passage eligibility on a new world. Both
 late-cutoff answers reached the supported decision with the larger model.
 Keep source expansion paused at #315 and Collection 009 at its existing gate.
-The next admission test should trace one candidate through staging, review,
-application and consultation, including a question about the commenter.
+The [Nacre handoff trial](docs/validation/discovery-handoff-2026-12-02.md#following-a-selected-section-through-admission)
+traced real upstream search and a digest-bound section read through local
+admission and consultation. Preview proposed two claims. A separate checked
+extraction proposed three and admitted none. A scripted positive control
+confirmed that a written belief can carry its local file reference to the
+reader. The live model trial supplied no positive evidence for that path.
+
+- [x] **Distillr staging and review diagnostics (2026-12-02, v2.51.17).**
+  Preserve declared source kinds and whole-artifact identity at staging.
+  Distinguish search counts from ingestion counts. Correct the same-model
+  rejection detail and retain filenames with spaces in the stored reader.
+- [ ] **Admission and attribution (#315).** In a fresh fixture, capture the
+  exact candidate and checker evidence alongside the full section. Test which
+  propositions keep their speaker, conditions and locator through a supported
+  admission. Compare against a fresh reader with the same passage. The local
+  file reference alone cannot recover the Distillr snapshot or video.
 
 - [x] **Delivered source provenance (2026-12-02, v2.51.16).** The fetch-date
   summary follows the passage hashes that fit. The report also respects its
@@ -1121,7 +1135,7 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.16)
+## Current Status (v2.51.17)
 
 Modern MCP hosts can discover and read the versioned plugin skill from the
 wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
@@ -4648,7 +4662,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.16. The active release plan governs work and future criteria; older
+v2.51.17. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

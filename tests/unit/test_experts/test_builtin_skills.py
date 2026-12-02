@@ -39,3 +39,20 @@ def test_every_builtin_skill_tool_is_well_formed() -> None:
         assert skill.tools, f"{skill.name} has no tools"
         for tool in skill.tools:
             assert tool.name, f"{skill.name} has a nameless tool"
+
+
+def test_distillr_read_inventory_describes_snapshot_bound_requests():
+    from jsonschema import Draft202012Validator
+
+    skill = SkillManager(expert_name="builtin-skill-test").get_skill("distillr")
+    assert skill is not None
+    schemas = {tool.name: tool.to_openai_tool_def(skill.name)["function"]["parameters"] for tool in skill.tools}
+    find = Draft202012Validator(schemas["find_insights"])
+    read = Draft202012Validator(schemas["read_insight"])
+    assert find.is_valid({"topic": "nacre", "query": "sleeve", "limit": 2})
+    assert not find.is_valid({"query": "sleeve"})
+    assert not find.is_valid({"topic": "nacre", "query": "sleeve", "limit": 51})
+    assert read.is_valid(
+        {"path": "topics/nacre/insights.md", "section": "Transcript", "expected_content_sha256": "a" * 64}
+    )
+    assert not read.is_valid({"path": "topics/nacre/insights.md", "expected_content_sha256": "bad"})
