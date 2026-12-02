@@ -68,5 +68,26 @@
     "observed_utc": "2026-12-02T15:43:24Z",
     "sha256": "96f67eeafcf8cd7461d2926b36b53d5968db4ce3f28df0b03c05e7adc88792c5",
     "bytes": 15240
+  },
+  {
+    "name": "graph-bench",
+    "url": "https://proceedings.iclr.cc/paper_files/paper/2026/hash/6c9e01d6cefbbf4cdd265032550e767f-Abstract-Conference.html",
+    "observed_utc": "2026-12-02T16:03:24Z",
+    "sha256": "8f261e4716f9788359659bc4ca93870ae1ad73ca05bf713a91c34d9b8059e5e7",
+    "bytes": 9977
+  },
+  {
+    "name": "graph-ablation",
+    "url": "https://arxiv.org/abs/2502.11371v4",
+    "observed_utc": "2026-12-02T16:03:25Z",
+    "sha256": "8edec14b678a75077e1e26ea4cb97cb94378e5824847a8386fb0b7367f4130d5",
+    "bytes": 43680
+  },
+  {
+    "name": "prov-o",
+    "url": "https://www.w3.org/TR/2013/REC-prov-o-20130430/",
+    "observed_utc": "2026-12-02T16:03:26Z",
+    "sha256": "6b96671ab84faf12ce3f041aca12c3f93a6df2ed242348810743179a68e69555",
+    "bytes": 464179
   }
 ]

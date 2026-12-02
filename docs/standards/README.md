@@ -1,6 +1,6 @@
 # External standards pins
 
-Last reviewed: 2026-09-04.
+Skills and Tasks extension review: 2026-12-02. Base standards review: 2026-09-04.
 
 Deepr validates external interoperability contracts offline. The pin registry
 records the upstream version, immutable revision, canonical byte length, and
@@ -23,3 +23,6 @@ upstream head moved.
 These standards define installation and transport boundaries. They do not
 replace Deepr's authoritative runs, tasks, beliefs, evidence, budgets,
 credentials, approvals, or audit records.
+
+The pinned Skills beta supplies the static research-skill wire contract. The
+Tasks pin records a design dependency pending lifecycle conformance.

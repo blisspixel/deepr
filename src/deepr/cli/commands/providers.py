@@ -388,6 +388,7 @@ def benchmark(quick: bool, target_provider: str | None, iterations: int, history
                         client = genai.Client(
                             vertexai=False,
                             http_options={
+                                "api_version": "v1beta",
                                 "base_url": default_paid_endpoint("gemini"),
                                 "retry_options": {"attempts": 1},
                                 "client_args": {"trust_env": False, "follow_redirects": False},

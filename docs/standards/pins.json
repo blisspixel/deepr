@@ -1,6 +1,6 @@
 {
   "schema_version": "deepr-external-standard-pins-v1",
-  "as_of": "2026-08-20",
+  "as_of": "2026-12-02",
   "standards": {
     "agent_plugins": {
       "version": "1.0.0",
@@ -43,6 +43,26 @@
         "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/cbd57657ec769b942263a5251afc05959fc4ce58/schema/2026-07-28/schema.json",
         "byte_length": 181474,
         "sha256": "ef70b61f99b6d2e5e3b46863822eab08dff6a45bedc7a08914e0e5b133f40203"
+      }
+    },
+    "mcp_skills": {
+      "version": "beta",
+      "status": "Implemented for static research skill",
+      "upstream_revision": "c040fe23ec084fbb540390f994a50c8c75e72f7b",
+      "specification": {
+        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-skills/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx",
+        "byte_length": 55458,
+        "sha256": "6e33a33762783a02dc4c13c889dda5b8d7c525649012cf77da12d80c04ce6851"
+      }
+    },
+    "mcp_tasks": {
+      "version": "2026-07-28",
+      "status": "Design reference",
+      "upstream_revision": "cc9aaac1047a9440b07486e38f37060bbebeef4c",
+      "specification": {
+        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-tasks/cc9aaac1047a9440b07486e38f37060bbebeef4c/specification/2026-07-28/tasks.md",
+        "byte_length": 34156,
+        "sha256": "5fc22b9b5ff248703927c69855f751a061c2d6170f4dc3923204452f859f91a5"
       }
     }
   }

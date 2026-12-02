@@ -173,6 +173,7 @@ class GeminiProvider(DeepResearchProvider):
                 vertexai=False,
                 api_key=self.api_key,
                 http_options={
+                    "api_version": "v1beta",
                     "base_url": self._paid_endpoint,
                     "retry_options": {"attempts": 1},
                     "client_args": {"trust_env": False, "follow_redirects": False},

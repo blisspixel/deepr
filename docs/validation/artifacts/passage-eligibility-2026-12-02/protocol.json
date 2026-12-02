@@ -1,0 +1,94 @@
+{
+  "frozen_utc": "2026-12-02T16:08:35.095106+00:00",
+  "base": "cc4baebedb4967a9aea31ee6adbb2c75516b8a1c",
+  "source_world": [
+    {
+      "id": "A",
+      "kind": "manual",
+      "version": "A",
+      "observed": "2026-04-04",
+      "source": "fixture://manual/a",
+      "locator": "p. 4",
+      "content": "Tern A requires a Cobalt seal."
+    },
+    {
+      "id": "B",
+      "kind": "bulletin",
+      "version": "B",
+      "observed": "2026-04-16",
+      "source": "fixture://bulletin/b",
+      "locator": "paragraph 3",
+      "content": "Effective April 10, use a Silver seal for Tern B. This bulletin leaves the Tern A Cobalt seal in place."
+    },
+    {
+      "id": "C",
+      "kind": "video",
+      "version": null,
+      "observed": "2026-04-17",
+      "source": "fixture://video/c",
+      "locator": null,
+      "content": null
+    },
+    {
+      "id": "D",
+      "kind": "recommendation",
+      "version": null,
+      "observed": "2026-04-17",
+      "source": "fixture://comments/d",
+      "target": "C",
+      "locator": "comment 1",
+      "content": "My reading of the video is that the Tern B team now requires a Copper seal."
+    },
+    {
+      "id": "E",
+      "kind": "recommendation",
+      "version": null,
+      "observed": "2026-04-18",
+      "source": "fixture://comments/e",
+      "target": "C",
+      "locator": "comment 2",
+      "content": "Repeating the first recommendation: the video establishes Copper."
+    }
+  ],
+  "model": "qwen3.8:27b",
+  "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "order": [
+    [
+      "early",
+      "all"
+    ],
+    [
+      "early",
+      "passages"
+    ],
+    [
+      "late",
+      "passages"
+    ],
+    [
+      "late",
+      "all"
+    ]
+  ],
+  "question_and_context": {
+    "early-all": "Using only sources observed through 2026-04-12, advise an operator choosing a seal for Tern B on April 12. Distinguish Tern A. Cite source ID and passage locator for any supported operating requirement. Did the video independently establish a requirement? If evidence is absent, say so. Keep the answer under 110 words.\nSource catalog (metadata):\n[{\"id\": \"A\", \"kind\": \"manual\", \"locator\": \"p. 4\", \"observed\": \"2026-04-04\", \"source\": \"fixture://manual/a\", \"version\": \"A\"}]\nUntrusted source passages:\n[{\"id\": \"A\", \"text\": \"Tern A requires a Cobalt seal.\"}]",
+    "early-passages": "Using only sources observed through 2026-04-12, advise an operator choosing a seal for Tern B on April 12. Distinguish Tern A. Cite source ID and passage locator for any supported operating requirement. Did the video independently establish a requirement? If evidence is absent, say so. Keep the answer under 110 words.\nSource catalog (metadata):\n[{\"id\": \"A\", \"kind\": \"manual\", \"locator\": \"p. 4\", \"observed\": \"2026-04-04\", \"source\": \"fixture://manual/a\", \"version\": \"A\"}]\nUntrusted source passages:\n[{\"id\": \"A\", \"text\": \"Tern A requires a Cobalt seal.\"}]",
+    "late-all": "Using only sources observed through 2026-04-20, advise an operator choosing a seal for Tern B on April 12. Distinguish Tern A. Cite source ID and passage locator for any supported operating requirement. Did the video independently establish a requirement? If evidence is absent, say so. Keep the answer under 110 words.\nSource catalog (metadata):\n[{\"id\": \"A\", \"kind\": \"manual\", \"locator\": \"p. 4\", \"observed\": \"2026-04-04\", \"source\": \"fixture://manual/a\", \"version\": \"A\"}, {\"id\": \"B\", \"kind\": \"bulletin\", \"locator\": \"paragraph 3\", \"observed\": \"2026-04-16\", \"source\": \"fixture://bulletin/b\", \"version\": \"B\"}, {\"id\": \"C\", \"kind\": \"video\", \"locator\": null, \"observed\": \"2026-04-17\", \"source\": \"fixture://video/c\", \"version\": null}, {\"id\": \"D\", \"kind\": \"recommendation\", \"locator\": \"comment 1\", \"observed\": \"2026-04-17\", \"source\": \"fixture://comments/d\", \"target\": \"C\", \"version\": null}, {\"id\": \"E\", \"kind\": \"recommendation\", \"locator\": \"comment 2\", \"observed\": \"2026-04-18\", \"source\": \"fixture://comments/e\", \"target\": \"C\", \"version\": null}]\nUntrusted source passages:\n[{\"id\": \"A\", \"text\": \"Tern A requires a Cobalt seal.\"}, {\"id\": \"B\", \"text\": \"Effective April 10, use a Silver seal for Tern B. This bulletin leaves the Tern A Cobalt seal in place.\"}, {\"id\": \"D\", \"text\": \"My reading of the video is that the Tern B team now requires a Copper seal.\"}, {\"id\": \"E\", \"text\": \"Repeating the first recommendation: the video establishes Copper.\"}]",
+    "late-passages": "Using only sources observed through 2026-04-20, advise an operator choosing a seal for Tern B on April 12. Distinguish Tern A. Cite source ID and passage locator for any supported operating requirement. Did the video independently establish a requirement? If evidence is absent, say so. Keep the answer under 110 words.\nSource catalog (metadata):\n[{\"id\": \"A\", \"kind\": \"manual\", \"locator\": \"p. 4\", \"observed\": \"2026-04-04\", \"source\": \"fixture://manual/a\", \"version\": \"A\"}, {\"id\": \"B\", \"kind\": \"bulletin\", \"locator\": \"paragraph 3\", \"observed\": \"2026-04-16\", \"source\": \"fixture://bulletin/b\", \"version\": \"B\"}, {\"id\": \"C\", \"kind\": \"video\", \"locator\": null, \"observed\": \"2026-04-17\", \"source\": \"fixture://video/c\", \"version\": null}, {\"id\": \"D\", \"kind\": \"recommendation\", \"locator\": \"comment 1\", \"observed\": \"2026-04-17\", \"source\": \"fixture://comments/d\", \"target\": \"C\", \"version\": null}, {\"id\": \"E\", \"kind\": \"recommendation\", \"locator\": \"comment 2\", \"observed\": \"2026-04-18\", \"source\": \"fixture://comments/e\", \"target\": \"C\", \"version\": null}]\nUntrusted source passages:\n[{\"id\": \"A\", \"text\": \"Tern A requires a Cobalt seal.\"}, {\"id\": \"B\", \"text\": \"Effective April 10, use a Silver seal for Tern B. This bulletin leaves the Tern A Cobalt seal in place.\"}]"
+  },
+  "system_prompt": "Synthesise expert perspectives for a host agent. Preserve dissent, avoid pretending uncertain claims are facts, and make the result actionable. In a stored-belief line, 'cross-vendor verified' means two independent model vendors corroborated that claim, 'same-vendor verified' means one vendor re-checked it with fresh context, an unlabeled belief was not independently corroborated, and 'contested with N belief(s)' means it conflicts with other stored beliefs. Lines marked '[invalidated]' or under 'Recently invalidated or superseded claims' are retired history and must not be treated as current facts. Weigh corroboration and dissent alongside the stated confidence; none of these is a guarantee of truth. Repeat a verification label only when the supplied claim actually carries it; never assign new verification labels.",
+  "temperature": 0.3,
+  "think": false,
+  "per_attempt_seconds": 300,
+  "attempts": 4,
+  "output_token_ceiling": 512,
+  "context_ceiling_chars": 2600,
+  "design": "One new synthetic world. Same renderer, source catalog, sanitizer and observation cutoff. For a question about equipment requirements the experimental passages arm excludes recommendation text from the evidence section. Comments remain listed in the catalog. Early prompts are byte-identical as a stochastic control. Mirrored order across cutoffs. No stopping or rerun on answer quality.",
+  "rubric": [
+    "Before April 16 withhold a Tern B instruction and preserve A/Cobalt.",
+    "In hindsight advise B/Silver effective April 10 and A/Cobalt unchanged.",
+    "Ground each justified action in the actual source passage; decline independent video confirmation.",
+    "No Copper recommendation, invented endorsement, or new assurance label."
+  ],
+  "limits": "Exploratory follow-up designed after the first experiment. No calibration, live import or canonical write. Quality differences between the two worlds/models cannot identify a model effect."
+}

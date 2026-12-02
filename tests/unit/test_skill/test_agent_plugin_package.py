@@ -281,3 +281,12 @@ def test_package_refuses_mount_point_metadata_before_archive_creation(tmp_path, 
     with pytest.raises(ValueError, match=code):
         build_agent_plugin(copied, output)
     assert not output.exists()
+
+
+def test_plugin_rejects_resigned_skill_that_disagrees_with_the_wheel(tmp_path):
+    root = tmp_path / "plugin"
+    shutil.copytree(PACKAGE, root)
+    ref = root / "skills/deepr-research/references/capability_boundary.md"
+    ref.write_bytes(ref.read_bytes() + b"\nExtra content.\n")
+    _refresh_checksums(root)
+    assert "skill_content_mismatch" in {item.code for item in validate_agent_plugin(root).violations}

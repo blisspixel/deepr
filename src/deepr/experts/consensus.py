@@ -312,6 +312,7 @@ class ConsensusEngine:
             vertexai=False,
             api_key=os.environ.get("GEMINI_API_KEY"),
             http_options={
+                "api_version": "v1beta",
                 "base_url": default_paid_endpoint("gemini"),
                 "retry_options": {"attempts": 1},
                 "client_args": {"trust_env": False, "follow_redirects": False},

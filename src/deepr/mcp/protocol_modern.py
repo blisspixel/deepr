@@ -21,6 +21,7 @@ from typing import Any
 
 from deepr import __version__ as SERVER_VERSION
 
+SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
 MODERN_PROTOCOL_VERSION = "2026-07-28"
 LEGACY_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-06-18", "2025-03-26", "2024-11-05")
 LATEST_LEGACY_PROTOCOL_VERSION = "2025-06-18"
@@ -144,8 +145,7 @@ def server_capabilities() -> dict[str, Any]:
 
     ``logging`` is intentionally absent: no ``logging/setLevel`` handler or
     ``notifications/message`` emitter exists, so advertising it (as pre-2.41
-    releases did) was an over-claim. There is no ``extensions`` entry: Deepr
-    does not ship or claim the background Tasks extension.
+    releases did) was an over-claim. Modern discovery adds its supported extensions separately.
     """
     return {
         "tools": {"listChanged": False},
@@ -173,6 +173,8 @@ def negotiate_legacy_initialize_version(requested: Any) -> str:
 # so they carry short private TTLs.
 _CACHEABLE_METHOD_POLICY: dict[str, tuple[int, str]] = {
     "server/discover": (3_600_000, "public"),
+    "skills/list": (3_600_000, "public"),
+    "skills/get": (3_600_000, "public"),
     "tools/list": (3_600_000, "public"),
     "prompts/list": (3_600_000, "public"),
     "resources/list": (30_000, "private"),
@@ -202,11 +204,14 @@ def finalize_modern_result(method: str, result: dict[str, Any]) -> dict[str, Any
     return stamped
 
 
-def discover_result() -> dict[str, Any]:
+def discover_result(*, include_extensions: bool = True) -> dict[str, Any]:
     """Result body for the mandatory ``server/discover`` RPC (pre-stamp)."""
+    capabilities = server_capabilities()
+    if include_extensions:
+        capabilities["extensions"] = {SKILLS_EXTENSION: {}}
     return {
         "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
-        "capabilities": server_capabilities(),
+        "capabilities": capabilities,
         "instructions": DISCOVER_INSTRUCTIONS,
     }
 

@@ -217,3 +217,13 @@ Expected:
 For docs-only interop guidance, the unit suite can be reused from the current
 release validation when no runtime contract changed. A release tag or note still
 needs a green GitHub CI run on `main`.
+
+## Packaged research skill
+
+Modern discovery advertises the pinned Skills extension. List the skill, get
+it by its SKILL.md URI, and compare each Markdown resource's UTF-8 bytes and
+size to the static manifest and the plugin SHA256SUMS. Check unknown URIs and
+legacy method refusals. The installed-wheel stdio smoke runs this sequence
+from a contained host directory. Treat the instructions as descriptive
+content. Loading them grants no tool, write or spending authority. The Tasks
+extension remains gated by the [lifecycle design](design/mcp-research-task-lifecycle.md).

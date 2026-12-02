@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.14-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.14)
+[![Version](https://img.shields.io/badge/version-2.51.15-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.15)
 
 **Persistent domain experts built from bounded, auditable research.**
 
@@ -326,6 +326,8 @@ eras and published Agent Plugins `1.0.0`. See the
 for tested behavior and the distinction from draft standards and host certification.
 
 ## Direction
+
+v2.51.15 lets modern MCP hosts read the packaged research skill and verify its files.
 
 v2.51.14 repairs MCP discovery and confirmation, local expert build recovery,
 and first-install guidance. A trusted stdio host can preauthorize gated tools

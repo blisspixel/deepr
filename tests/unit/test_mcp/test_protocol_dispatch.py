@@ -79,6 +79,7 @@ class TestServerDiscover:
         # its era; the probe must not require modern _meta to succeed.
         result = await dispatch_protocol_method(MagicMock(), "server/discover", {})
         assert result["supportedVersions"][0] == pm.MODERN_PROTOCOL_VERSION
+        assert "extensions" not in result["capabilities"]
         assert "resultType" not in result  # legacy-shaped response, no stamp
 
 

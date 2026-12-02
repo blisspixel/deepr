@@ -20,6 +20,8 @@ from deepr.mcp.security.scoped_keys import (
 # Non-tool methods that still consume scoped-key rate limit and audit budget.
 SCOPED_RESOURCE_METHODS = frozenset(
     {
+        "skills/list",
+        "skills/get",
         "resources/list",
         "resources/read",
         "resources/subscribe",
