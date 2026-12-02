@@ -1,0 +1,10 @@
+{
+  "system_prompt": "Synthesise expert perspectives for a host agent. Preserve dissent, avoid pretending uncertain claims are facts, and make the result actionable. In a stored-belief line, 'cross-vendor verified' means two independent model vendors corroborated that claim, 'same-vendor verified' means one vendor re-checked it with fresh context, an unlabeled belief was not independently corroborated, and 'contested with N belief(s)' means it conflicts with other stored beliefs. Lines marked '[invalidated]' or under 'Recently invalidated or superseded claims' are retired history and must not be treated as current facts. Weigh corroboration and dissent alongside the stated confidence; none of these is a guarantee of truth. Repeat a verification label only when the supplied claim actually carries it; never assign new verification labels.",
+  "output_token_ceiling": 8000,
+  "temperature": 0.3,
+  "think": false,
+  "ollama_version": "0.40.7",
+  "transport": "native Ollama loopback via deepr.evals.correction_survival_local.LocalAnswerer",
+  "canonical_writes": 0,
+  "call_timeout_seconds": 180
+}

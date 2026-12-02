@@ -1,0 +1,72 @@
+[
+  {
+    "name": "zep",
+    "url": "https://arxiv.org/html/2501.13956v1",
+    "observed_utc": "2026-12-02T15:43:23Z",
+    "sha256": "8a16259db129b4109331df4aa17c404115eceb1d7f2df40d06bc34def7c27049",
+    "bytes": 137854
+  },
+  {
+    "name": "ledger",
+    "url": "https://arxiv.org/html/2611.20927v1",
+    "observed_utc": "2026-12-02T15:43:23Z",
+    "sha256": "299a0306ff9e9e405491287e349caf874963523bc56c86f6df541f61f7ef01c6",
+    "bytes": 283041
+  },
+  {
+    "name": "substrates",
+    "url": "https://arxiv.org/html/2608.15008v2",
+    "observed_utc": "2026-12-02T15:43:35Z",
+    "sha256": "fd0579b894cd1a0057f333e52018ec63660e10ffb6a3956957a54b875352df36",
+    "bytes": 1482410
+  },
+  {
+    "name": "home",
+    "url": "https://arxiv.org/html/2611.34624v1",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "7bfacf9335656edc3cb1db82eb846a19d92b0fc2e182c035e34e844b5b659aaa",
+    "bytes": 514375
+  },
+  {
+    "name": "recurrence",
+    "url": "https://ijcai.org/proceedings/2024/444",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "1c09f06632409556824383aa1aae5cf025a01f7e0c5617954fb00e6e6f7bba8f",
+    "bytes": 100012
+  },
+  {
+    "name": "cost",
+    "url": "https://arxiv.org/abs/2608.11879",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "716bda814c352638b257c98c9e301ccbff0f0e5772ada2897ab86a09f9a6a146",
+    "bytes": 41030
+  },
+  {
+    "name": "cross",
+    "url": "https://aclanthology.org/2026.aacl-long.211/",
+    "observed_utc": "2026-12-02T15:43:26Z",
+    "sha256": "592409137fe401fcda3624e1c84bdd284f59b6683c2df05610c16be3596ededa",
+    "bytes": 47285
+  },
+  {
+    "name": "skills",
+    "url": "https://skills.extensions.modelcontextprotocol.io/specification/beta/skills",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "f51ad87f878acecc6f2a0a8ab831e4f656ad58a96f5d51ded39a8eb513b12866",
+    "bytes": 175432
+  },
+  {
+    "name": "tasks",
+    "url": "https://modelcontextprotocol.io/extensions/tasks/overview",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "2f4765599119d37e8d8f864c30bd2b7f1f78bf2a9ccbe47ea1c68418e2ff8014",
+    "bytes": 199989
+  },
+  {
+    "name": "hackertube",
+    "url": "https://karpathy.bearblog.dev/hacker-tube/",
+    "observed_utc": "2026-12-02T15:43:24Z",
+    "sha256": "96f67eeafcf8cd7461d2926b36b53d5968db4ce3f28df0b03c05e7adc88792c5",
+    "bytes": 15240
+  }
+]

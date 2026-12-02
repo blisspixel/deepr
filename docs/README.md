@@ -63,6 +63,7 @@ The reasoning behind contract-spanning choices, kept versioned with the code.
 - **[design/multi-device-expert-continuity.md](design/multi-device-expert-continuity.md)** -
   the current sequential-device portability contract and staged path to
   device-partitioned, mergeable expert events.
+- [Temporal memory and harness research, December 2026](research/temporal-memory-and-harnesses-2026-12-02.md) connects the three clocks, source lineage, matched baselines and a local attribution failure to the expertise gates.
 - **[design/expert-event-memory-v2.md](design/expert-event-memory-v2.md)** -
   the proposed bitemporal event authority, deterministic replay, selective
   forgetting, and replica-convergence sequence.

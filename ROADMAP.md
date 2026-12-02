@@ -4,6 +4,25 @@
 
 ## Next round
 
+**2026-12-02 research and validation.** The [temporal memory and harness
+review](docs/research/temporal-memory-and-harnesses-2026-12-02.md) ties S1/S2
+to paired questions about what applied, what evidence was available, and what
+the expert had recorded. Keep the fresh source-reader baseline through S4.
+The [two-answer local trial](docs/validation/discovery-handoff-2026-12-02.md)
+found invented corroboration and a recommendation attributed to a video with
+no transcript. Stop source expansion at #315. The next experiment isolates
+passage eligibility on a new world. Collection 009 retains its existing gate.
+The [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md)
+sets restart, ownership, cancellation and input-replay criteria for #367.
+
+**December dependency and protocol checks.** The released wheel lacks the
+two canonical plugin skill files required by #366. Its installed stdio
+server confirms the current boundary. For #335 the two current Python SDK
+majors resolve together only with an additional transitive package; the
+TypeScript 7 trial hits the locked ESLint peer range. A separate Google SDK
+2.34.0 resolution changes one existing package. Treat these as distinct
+migration decisions. [Issue and resolver evidence](https://github.com/blisspixel/deepr/issues/335)
+
 **Product direction, 2026-10-29:** build a persistent domain agent whose
 knowledge, temporal history, readable wiki, experience, methods, and perspective
 work together in a bounded research session. The next complete development

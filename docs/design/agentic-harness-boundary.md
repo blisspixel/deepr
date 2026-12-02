@@ -53,6 +53,8 @@ admission. Imported observations retain executor/source identity and limits.
 Failed and cancelled attempts remain visible. Existing skill execution and
 production plan adapters remain blocked as documented.
 
+The [MCP Tasks lifecycle decision](mcp-research-task-lifecycle.md) defines the proposed durable interface for a reconnecting host. The current server exposes its existing job tools.
+
 ## Delivery rule
 
 A behavior can belong in Deepr across calls when it serves a named domain
