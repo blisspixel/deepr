@@ -58,8 +58,8 @@ def render_expert_inventory(payload: dict[str, Any], console: Console) -> None:
             lines.append(f"    Research: {row['research_jobs']} jobs (${row['research_cost_usd']:.2f})")
         created, updated = row["created_at"].split("T")[0], row["updated_at"].split("T")[0]
         lines.append(f"    Created: {created}" + (f", Updated: {updated}" if created != updated else ""))
-        lines.append(f"    Knowledge: {row['knowledge_status']}")
-        console.print("\n".join(lines) + "\n", markup=False)
+        console.print("\n".join(lines), markup=False)
+        console.print(f"    Knowledge: {row['knowledge_status']}\n", markup=True)
     console.print('Usage:\n  deepr expert consult "your question" --expert "<name>" --local')
     console.print(
         "Claims are the belief-store inventory, not an expertise grade. Documents: 0 with Claims > 0 is normal after absorb --file."

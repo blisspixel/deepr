@@ -83,6 +83,11 @@ installation when GitHub is unreachable or the latest release
 does not contain a supported wheel. If the CLI still fails after the automatic
 repair attempt, the installer exits with a failure status and recovery guidance.
 
+On macOS and Linux, a working executable outside PATH counts as a successful
+install. Use the printed export command to run Deepr by name. If the GitHub
+release lookup hits its API rate limit, retry after the reported reset or
+install the downloaded release wheel with your existing tool manager.
+
 An existing pipx environment must itself run stable CPython 3.11, 3.12, 3.13, 3.14 or 3.15;
 a supported Python elsewhere on PATH does not repair its interpreter. An
 unsupported or unreadable environment stops before any package changes and

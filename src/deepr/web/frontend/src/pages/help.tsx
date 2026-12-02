@@ -55,8 +55,8 @@ const API_KEYS: ProviderKey[] = [
     provider: 'xAI (Grok)',
     envVar: 'XAI_API_KEY',
     url: 'https://console.x.ai/',
-    description: 'Grok 4.7 frontier, Grok 4.3 cost-sensitive text, and Grok Build coding',
-    models: ['grok-4.7', 'grok-4.3', 'grok-build-0.1'],
+    description: 'Grok 4.7 frontier and Grok 4.3 cost-sensitive text',
+    models: ['grok-4.7', 'grok-4.3'],
     free: false,
   },
 ]

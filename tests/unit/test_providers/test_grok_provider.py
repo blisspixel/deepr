@@ -30,6 +30,28 @@ class TestGrokProvider:
             with pytest.raises(ValueError, match="xAI API key is required"):
                 GrokProvider(api_key=None)
 
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "grok-build-0.1",
+            "grok-build-0-1",
+            "grok-build",
+            "grok-code-fast",
+            "grok-code-fast-1",
+            "grok-code-fast-1-0825",
+        ],
+    )
+    def test_retired_coding_models_refused_before_job_creation(self, provider, model):
+        from deepr.providers.base import ProviderError
+        from deepr.providers.registry import is_auto_selectable
+        from deepr.routing.deprecation import migrate_model
+
+        with pytest.raises(ProviderError, match="2026-11-19"):
+            provider.get_model_name(model)
+        assert provider.jobs == {}
+        assert not is_auto_selectable("xai", model)
+        assert migrate_model(model)[0] == model
+
     def test_model_name_mapping(self, provider):
         """Test model name mapping for Grok 4.20 and 4.1 Fast."""
         # Grok 4.20 flagship models
@@ -43,8 +65,6 @@ class TestGrokProvider:
         assert provider.get_model_name("grok-4-1-fast-reasoning") == "grok-4-1-fast-reasoning"
 
         assert provider.get_model_name("grok-4-6") == "grok-4.6"
-        assert provider.get_model_name("grok-build-0-1") == "grok-build-0.1"
-        assert provider.get_model_name("grok-code-fast-1") == "grok-build-0.1"
 
         # Grok 4 full reasoning model
         assert provider.get_model_name("grok-4") == "grok-4"

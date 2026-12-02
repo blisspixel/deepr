@@ -8,7 +8,7 @@ import click
 
 from deepr.cli.colors import console
 from deepr.cli.commands.semantic.experts import expert
-from deepr.cli.commands.semantic.local_expert import local_formation_options
+from deepr.cli.commands.semantic.local_expert import build_command, local_formation_options
 from deepr.cli.commands.semantic.study_backend import build_study_backend
 from deepr.cli.companion import companion_work, print_companion
 from deepr.experts.formation import FormationLimits, form_expert, read_formation_state
@@ -48,7 +48,16 @@ def build_local_expert(
     click.echo(f"Formation: {result['status']}")
     if result["status"] != "research_complete":
         print_companion("error", "Formation incomplete", console=console)
-        raise click.ClickException(f"{result['progress']}. Completed evidence was retained for inspection.")
+        command = build_command(
+            profile.name,
+            selected,
+            discover=discover,
+            max_minutes=limits.max_elapsed_seconds // 60,
+            max_corpus_chars=limits.max_corpus_chars,
+        )
+        raise click.ClickException(
+            f"{result['progress'].rstrip('.')}. Completed evidence was retained for inspection.\nResume with: {command}"
+        )
     click.echo(f"Knowledge: {result['knowledge_index']}")
     click.echo("Research foundation built. Practical advice and currentness still require review.")
     return result

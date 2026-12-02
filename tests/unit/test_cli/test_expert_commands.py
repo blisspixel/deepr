@@ -161,6 +161,33 @@ class TestExpertMakeCommand:
         assert build.call_args.args[0].name == "Developing Expert"
         assert build.call_args.kwargs["discover"] is True
 
+    def test_incomplete_local_make_provides_resume_command(self, runner):
+        with (
+            patch("deepr.cli.commands.semantic.expert_build.build_study_backend"),
+            patch(
+                "deepr.cli.commands.semantic.expert_build.form_expert",
+                new=AsyncMock(return_value={"status": "incomplete", "progress": "Configure owned Ollama."}),
+            ),
+        ):
+            result = runner.invoke(
+                cli,
+                [
+                    "expert",
+                    "make",
+                    "Bloom Filters",
+                    "--local",
+                    "--local-model",
+                    "fixture",
+                    "--no-discovery",
+                    "--max-minutes",
+                    "2",
+                ],
+            )
+        assert result.exit_code == 1
+        assert "Configure owned Ollama." in result.output and "Ollama.." not in result.output
+        assert "deepr expert build" in result.output and "--no-discovery" in result.output
+        assert "--max-minutes 2" in result.output
+
     def test_expert_make_local_creates_profile_without_provider(self, runner, monkeypatch):
         """Local creation must not call provider vector store setup."""
         from deepr.experts.profile import ExpertStore
@@ -210,11 +237,23 @@ class TestExpertMakeCommand:
         monkeypatch.setenv("DEEPR_LOCAL_MODEL", "replacement-model")
         second = runner.invoke(
             cli,
-            ["expert", "make", "Existing Local Expert", "--local", "--profile-only", "-d", "Replacement domain"],
+            [
+                "expert",
+                "make",
+                "Existing Local Expert",
+                "--local",
+                "--no-discovery",
+                "--max-minutes",
+                "2",
+                "-d",
+                "Replacement domain",
+            ],
         )
 
         assert second.exit_code != 0
         assert "expert already exists" in second.output.lower()
+        assert "deepr expert build" in second.output and "Existing Local Expert" in second.output
+        assert "--no-discovery" in second.output and "--max-minutes 2" in second.output
         profile = ExpertStore().load("Existing Local Expert")
         assert profile is not None
         assert profile.description == "Original domain"
@@ -418,7 +457,8 @@ class TestExpertListCommand:
             assert "Claims: 0" in output
             assert "5" in output  # Documents count
             assert "10" in output  # Conversations count
-            assert "incomplete - no claims or verified documents yet" in output
+            assert "Knowledge: incomplete - no claims or verified documents yet" in output
+            assert "[/yellow]" not in output
             assert 'deepr expert consult "your question" --expert "<name>" --local' in output
 
     def test_expert_list_shows_claims_when_documents_zero(self, runner):

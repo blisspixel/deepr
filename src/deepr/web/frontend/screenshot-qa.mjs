@@ -210,7 +210,8 @@ async function main() {
       await page.locator('main').waitFor({ state: 'visible' });
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate((theme) => document.documentElement.classList.contains(theme), THEME), true);
-      assert.ok((await page.locator('main').innerText()).trim(), `${pg.name}: empty route content`);
+      // The layout mounts before a lazy route paints its content.
+      await page.waitForFunction(() => document.querySelector('main')?.innerText.trim(), undefined, { timeout: 10000 });
 
       // Extra wait for React Query, lazy-loaded charts, and route-level data.
       await page.waitForTimeout(2500);

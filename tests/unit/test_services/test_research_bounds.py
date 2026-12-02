@@ -219,7 +219,12 @@ def test_tiered_research_reservation_covers_maximum_settlement(
         max_provider_requests=max_provider_requests,
     )
 
-    estimate = bounded_research_cost_estimate(request=request, provider=provider)
+    historical = model == "grok-build-0.1"
+    if historical:
+        with pytest.raises(ResearchRequestBoundsError) as refused:
+            bounded_research_cost_estimate(request=request, provider=provider)
+        assert refused.value.code == "research_model_deprecated"
+    estimate = bounded_research_cost_estimate(request=request, provider=provider, allow_preview_only=historical)
     maximum_settlement = (
         UsageStats.calculate_cost_with_cached_input(
             max_input_tokens,

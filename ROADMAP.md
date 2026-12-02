@@ -1086,7 +1086,17 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.13)
+## Current Status (v2.51.14)
+
+The 2026-12-02 installer check found that an equivalent pipx bin path containing
+`..` was reported as a shadow. The installer now compares the managed
+executable directory by filesystem identity when the spellings differ.
+
+Grok Build 0.1 retirement is recorded with historical pricing (#364, 2026-12-02).
+Gated stdio MCP tools now require the trusted local operator opt-in.
+The December 2 playtest repairs cover discovery limits, budget refusal
+guidance, local build recovery, knowledge display, and Bash installer
+diagnostics (#352 to #356, #365). See the [release notes](docs/CHANGELOG.md#25114---2026-12-02).
 
 `claude-opus-4-5` retires on 2027-01-22, including the dated snapshot
 `claude-opus-4-5-20251101`. The successor is `anthropic/claude-opus-5-5`.
@@ -4363,6 +4373,12 @@ A mock panel (business buyer, indie hacker, enterprise AI architect, research sc
 
 ### Backlog (Not in Active Sequence)
 
+- [x] **Live-validation finding (2026-11-17, v2.51.12 MCP playtest, #351):**
+  an empty `deepr_tool_search` query and `deepr_install_skill` for a
+  missing expert returned `isError` false with a bare `error` string.
+  Those failures now use the `error_code` envelope, so a host that checks
+  `isError` does not treat them as success. The same behavior was present
+  on v2.51.7.
 - [x] **Live-validation finding (2026-11-17, v2.51.12 MCP playtest, #350):**
   every MCP tool error reported `category: internal`, including
   not-found lookups, budget refusals, invalid budgets, and missing
@@ -4592,7 +4608,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.13. The active release plan governs work and future criteria; older
+v2.51.14. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

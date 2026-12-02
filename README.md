@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.13-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.13)
+[![Version](https://img.shields.io/badge/version-2.51.14-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.14)
 
 **Persistent domain experts built from bounded, auditable research.**
 
@@ -326,6 +326,10 @@ eras and published Agent Plugins `1.0.0`. See the
 for tested behavior and the distinction from draft standards and host certification.
 
 ## Direction
+
+v2.51.14 repairs MCP discovery and confirmation, local expert build recovery,
+and first-install guidance. A trusted stdio host can preauthorize gated tools
+through its launch configuration. See the [release notes](docs/CHANGELOG.md#25114---2026-12-02).
 
 `claude-opus-4-5` retires on 2027-01-22, including
 `claude-opus-4-5-20251101`. The successor is `claude-opus-5-5`. Explicit

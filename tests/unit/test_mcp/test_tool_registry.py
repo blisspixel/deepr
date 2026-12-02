@@ -211,21 +211,19 @@ class TestGatewayTool:
 
         result = gateway.search("")
 
-        assert "error" in result
-        assert result["tools"] == []
+        assert result["error_code"] == "INVALID_PARAMS"
+        assert result["category"] == "validation"
+        assert result["message"] == "Query cannot be empty"
+        assert "tools" not in result
 
-    def test_gateway_search_limit_clamped(self):
-        """Gateway should clamp limit to valid range."""
-        registry = create_default_registry()
-        gateway = GatewayTool(registry)
+        blank = gateway.search("   ")
+        assert blank["error_code"] == "INVALID_PARAMS"
 
-        # Too high
-        result = gateway.search("tool", limit=100)
-        assert result["count"] <= 10
-
-        # Too low
-        result = gateway.search("tool", limit=0)
-        assert result["count"] >= 0
+    def test_gateway_search_accepts_limit_boundaries(self):
+        gateway = GatewayTool(create_default_registry())
+        for limit in (1, 10):
+            result = gateway.search("research", limit=limit)
+            assert 0 < result["count"] <= limit
 
 
 class TestContextReduction:
