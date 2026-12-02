@@ -316,6 +316,56 @@ class TestToolsCall:
         assert result["isError"] is False
 
     @pytest.mark.asyncio
+    async def test_empty_tool_search_is_an_error_envelope(self, mock_server):
+        for arguments in ({"query": ""}, {}, {"query": "   "}):
+            result = await _handle_tools_call(
+                mock_server,
+                {"name": "deepr_tool_search", "arguments": arguments},
+            )
+            assert result["isError"] is True
+            data = json.loads(result["content"][0]["text"])
+            assert data["error_code"] == "INVALID_PARAMS"
+            assert data["category"] == "validation"
+            assert data["message"] == "Query cannot be empty"
+            assert "tools" not in data
+            assert result["structuredContent"]["error_code"] == "INVALID_PARAMS"
+
+    @pytest.mark.parametrize("limit", [0, -5, 11, True, "lots", 3.5, None])
+    @pytest.mark.asyncio
+    async def test_tool_search_rejects_invalid_limit(self, mock_server, limit):
+        result = await _handle_tools_call(
+            mock_server, {"name": "deepr_tool_search", "arguments": {"query": "research", "limit": limit}}
+        )
+        assert result["isError"]
+        error = result["structuredContent"]
+        assert error["error_code"] == "INVALID_PARAMS"
+        assert "limit" in error["message"] and "1" in error["message"] and "10" in error["message"]
+
+    @pytest.mark.asyncio
+    async def test_install_skill_missing_expert_is_an_error_envelope(self, mock_server):
+        from deepr.mcp.request_context import trusted_stdio_request
+
+        with (
+            trusted_stdio_request(),
+            patch.dict("os.environ", {"DEEPR_MCP_AUTO_APPROVE": "1"}),
+            patch("deepr.mcp.server.ExpertStore") as store_cls,
+        ):
+            store_cls.return_value.load.return_value = None
+            result = await _handle_tools_call(
+                mock_server,
+                {
+                    "name": "deepr_install_skill",
+                    "arguments": {"expert_name": "Nobody", "skill_name": "x", "_approved": True},
+                },
+            )
+        assert result["isError"] is True
+        data = json.loads(result["content"][0]["text"])
+        assert data["error_code"] == "EXPERT_NOT_FOUND"
+        assert data["category"] == "not_found"
+        assert data["message"] == "Expert not found: Nobody"
+        assert "error" not in data
+
+    @pytest.mark.asyncio
     async def test_call_deepr_cancel_nonexistent(self, mock_server):
         from deepr.mcp.request_context import trusted_stdio_request
 

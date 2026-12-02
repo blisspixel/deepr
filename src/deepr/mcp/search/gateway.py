@@ -7,6 +7,7 @@ enabling ~85% context reduction by loading tool schemas on demand.
 
 from typing import Any
 
+from ..tool_errors import make_tool_error
 from .registry import ToolRegistry, ToolSchema
 
 
@@ -70,16 +71,17 @@ class GatewayTool:
         Returns:
             Dict with tools array and metadata
         """
+        if not isinstance(query, str) or not query.strip():
+            return make_tool_error("INVALID_PARAMS", "Query cannot be empty")
+
+        if type(limit) is not int or not 1 <= limit <= 10:
+            return make_tool_error("INVALID_PARAMS", "limit must be an integer from 1 to 10")
+
         available_count = (
             self._registry.count()
             if allowed_names is None
             else sum(tool.name in allowed_names for tool in self._registry.all_tools())
         )
-        if not query or not query.strip():
-            return {"error": "Query cannot be empty", "tools": [], "total_available": available_count}
-
-        # Clamp limit
-        limit = max(1, min(10, limit))
 
         # Search registry
         search_limit = self._registry.count() if allowed_names is not None else limit

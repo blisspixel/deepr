@@ -651,7 +651,6 @@ DEFAULT_MODELS = [
     # xAI flagship
     "xai/grok-4.7",  # Current xAI frontier model
     "xai/grok-4-3",  # Lower-cost xAI reasoning model ($0.05/query)
-    "xai/grok-build-0-1",  # Current xAI coding model
     "xai/grok-4-20-reasoning",  # xAI multi-agent workhorse ($0.10/query)
     "xai/grok-4-20-non-reasoning",  # xAI flagship non-reasoning ($0.08/query)
     # Budget models

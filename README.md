@@ -327,6 +327,10 @@ for tested behavior and the distinction from draft standards and host certificat
 
 ## Direction
 
+v2.51.14 repairs MCP discovery and confirmation, local expert build recovery,
+and first-install guidance. A trusted stdio host can preauthorize gated tools
+through its launch configuration. See the [release notes](docs/CHANGELOG.md#25114---2026-12-02).
+
 `claude-opus-4-5` retires on 2027-01-22, including
 `claude-opus-4-5-20251101`. The successor is `claude-opus-5-5`. Explicit
 requests stay on the requested id until that date. Haiku 4.5 stays undated.
@@ -473,7 +477,7 @@ both themes against isolated `$0` synthetic state. See the
 v2.50.38 supports maintained CPython 3.11 through 3.15, with 3.15 as the
 development and managed-install default. CI covers all five minors, native
 Windows/macOS installation and the three locked container builds. Node uses
-24.22.3 LTS. See the [runtime decision](docs/design/maintained-runtime-support.md).
+24.22.1 LTS. See the [runtime decision](docs/design/maintained-runtime-support.md).
 
 v2.50.37 adds explicit local embedding roles and profile/dimension compatibility
 checks. A frozen published-label comparison leaves defaults unchanged; all

@@ -235,7 +235,7 @@ The lists below describe the established entries; run the
 offline command above for exact pricing and context values. The web
 Models page counts registry rows that are not deprecated or otherwise
 selection-blocked, not Azure AI Foundry deployments, and not image-generation
-entries. That count is 48, and it still includes preview-only rows.
+entries. That count is 47, and it still includes preview-only rows.
 
 ### OpenAI
 
@@ -370,7 +370,7 @@ Registered IDs:
 - `xai/grok-4-6`
 - `xai/grok-4-5`
 - `xai/grok-4-3`
-- `xai/grok-build-0-1`
+- `xai/grok-build-0-1` (retired 2026-11-19)
 - `xai/grok-4-20-reasoning`
 - `xai/grok-4-20-non-reasoning`
 - `xai/grok-4-20-multi-agent`
@@ -390,7 +390,7 @@ Default posture:
 - Generic `grok`, `grok-flagship`, and `grok-reasoning` aliases resolve to
   `grok-4.7`. Explicit `grok-4.6` still resolves to `grok-4.6`. Quick and
   fact-check routing retains Grok 4.3 because it is cheaper.
-- Grok Build 0.1 is the current coding-specific entry. The documented
+- Grok Build 0.1 retired on 2026-11-19. xAI named no successor. Historical
   `grok-code-fast`, `grok-code-fast-1`, and dated alias settle against the same
   $1/$2 standard rate and $0.20 cached-input rate.
 - Grok 4.20 multi-agent dispatch is gated because its fan-out is not yet

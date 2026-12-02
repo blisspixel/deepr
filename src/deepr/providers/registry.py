@@ -560,7 +560,8 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         latency_ms=1300,
         context_window=256_000,
         specializations=["coding", "reasoning", "agentic", "developer_workflows"],
-        strengths=["Current xAI coding model", "Function calling and structured outputs"],
+        strengths=["Historical coding and structured outputs"],
+        deprecated=True,
         weaknesses=["Coding-specific rather than general-purpose", "Long-context rates apply at 200K prompt tokens"],
         input_cost_per_1m=1.00,
         output_cost_per_1m=2.00,
@@ -574,12 +575,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         context_window=256_000,
         specializations=["coding", "speed", "cost", "developer_workflows"],
         strengths=["Documented API alias for Grok Build 0.1"],
-        weaknesses=["Prefer the canonical grok-build-0.1 ID for new requests"],
+        weaknesses=["Former redirect target retired on 2026-11-19"],
         input_cost_per_1m=1.00,
         output_cost_per_1m=2.00,
         cached_input_cost_per_1m=0.20,
         deprecated=True,
-        successor="xai/grok-build-0-1",
     ),
     # Grok legacy models (DEPRECATED: retire May 15, 2026)
     "xai/grok-4-fast-reasoning": ModelCapability(

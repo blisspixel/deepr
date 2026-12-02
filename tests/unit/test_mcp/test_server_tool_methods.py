@@ -415,13 +415,14 @@ class TestAgenticResearch:
     @pytest.mark.asyncio
     async def test_blocked_by_cost_safety(self, mock_server):
         cost_safety = MagicMock()
-        cost_safety.check_operation.return_value = (False, "blown", None)
-        cost_safety.get_spending_summary.return_value = {
-            "daily": {"spent": 50, "remaining": 0},
-        }
+        cost_safety.check_operation.return_value = (False, "Estimated cost $1.00 exceeds absolute per-op ceiling $0.00", None)
         with patch("deepr.experts.cost_safety.get_cost_safety_manager", return_value=cost_safety):
             out = await mock_server.deepr_agentic_research(goal="g", expert_name="e", budget=1.0)
         assert out["error_code"] == "BUDGET_EXCEEDED"
+        assert out["retryable"] is False
+        assert "absolute per-op ceiling" in out["message"]
+        assert "daily" not in out.get("retry_hint", "").lower()
+        assert "local" in out["fallback_suggestion"]
 
     @pytest.mark.asyncio
     async def test_agentic_research_is_gated_before_job_or_chat_session(self, mock_server):

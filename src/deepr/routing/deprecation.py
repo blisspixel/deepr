@@ -180,12 +180,22 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
         warning="Grok 4 (0709) retires May 15, 2026. Successor: Grok 4.3.",
         auto_migrate=True,
     ),
+    # https://docs.grok.com/developers/release-notes (2026-11-19).
+    "grok-build-0.1": DeprecationEntry(
+        old_model="grok-build-0.1",
+        new_model="",
+        sunset_date="2026-11-19",
+        warning="Grok Build 0.1 retired on 2026-11-19. xAI names no replacement.",
+        auto_migrate=False,
+        match_prefix=False,
+    ),
     "grok-code-fast-1": DeprecationEntry(
         old_model="grok-code-fast-1",
-        new_model="xai/grok-build-0.1",
+        new_model="",
         sunset_date="2026-05-15",
-        warning="Grok Code Fast 1 retires May 15, 2026. Successor: Grok Build 0.1.",
-        auto_migrate=True,
+        warning="The former Grok Code Fast 1 redirect to Grok Build 0.1 retired on 2026-11-19.",
+        auto_migrate=False,
+        match_prefix=False,
     ),
     "grok-3": DeprecationEntry(
         old_model="grok-3",
@@ -338,6 +348,10 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
 DEPRECATION_REGISTRY.update(
     {f"{model}-2025-08-07": DEPRECATION_REGISTRY[model] for model in ("gpt-5", "gpt-5-mini", "gpt-5-nano")}
 )
+for alias in ("grok-build", "grok-build-0-1"):
+    DEPRECATION_REGISTRY[alias] = DEPRECATION_REGISTRY["grok-build-0.1"]
+for alias in ("grok-code-fast", "grok-code-fast-1-0825"):
+    DEPRECATION_REGISTRY[alias] = DEPRECATION_REGISTRY["grok-code-fast-1"]
 DEPRECATION_REGISTRY["o3-2025-04-16"] = DEPRECATION_REGISTRY["o3"]
 
 

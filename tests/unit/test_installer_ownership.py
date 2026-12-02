@@ -27,7 +27,7 @@ command() {
     if [ "$1" = -v ]; then
         case "$2" in
             uv|pipx) [ "$DEEPR_SHIM_OWNER" != missing ] || return 1; [ "$2:$DEEPR_SHIM_OWNER" != uv:fresh-pipx ] || return 1; [ "$2:$DEEPR_SHIM_OWNER" != pipx:pipx-module ] || return 1; printf '%s\n' "$2"; return ;;
-            deepr) case "$DEEPR_SHIM_OWNER" in fresh-uv|fresh-pipx|missing) [ "$install_count" -gt 0 ] || return 1 ;; esac; if [ "$DEEPR_SHIM_OWNER" = shadow ]; then printf '/other/deepr\n'; else printf '%s/deepr\n' "$DEEPR_SHIM_BIN"; fi; return ;;
+            deepr) [ "${DEEPR_SHIM_HIDDEN:-0}" = 0 ] || return 1; case "$DEEPR_SHIM_OWNER" in fresh-uv|fresh-pipx|missing) [ "$install_count" -gt 0 ] || return 1 ;; esac; if [ "$DEEPR_SHIM_OWNER" = shadow ]; then printf '/other/deepr\n'; else printf '%s/deepr\n' "$DEEPR_SHIM_BIN"; fi; return ;;
             python*) [ "$DEEPR_SHIM_OWNER" != uv-no-python ] || return 1; [ "$2" = python3 ] || return 1; printf 'python3\n'; return ;;
         esac
     fi
@@ -93,7 +93,15 @@ fake_sys = SimpleNamespace(executable="/owned/python", _base_executable="owned-b
 exec(sys.argv[1].replace("import sys;", "", 1).replace("import sys", "", 1).strip(), {"sys": fake_sys})
 ' "$2" "$DEEPR_SHIM_OWNED_PYTHON"
 }
-curl() { printf 'release\n' >> "$DEEPR_SHIM_REQUEST_LOG"; printf '%s' "$DEEPR_SHIM_RELEASE"; }
+curl() {
+    printf 'release\n' >> "$DEEPR_SHIM_REQUEST_LOG"
+    if [ -n "${DEEPR_SHIM_CURL_STATUS:-}" ]; then
+        while [ "$1" != "--dump-header" ]; do shift || return 22; done
+        printf '%s' "$DEEPR_SHIM_HEADERS" > "$2"
+        return "$DEEPR_SHIM_CURL_STATUS"
+    fi
+    printf '%s' "$DEEPR_SHIM_RELEASE"
+}
 deepr() {
     printf '%s\n' "${PYYAML_FORCE_LIBYAML-unset}" >> "$DEEPR_SHIM_RUNTIME_LOG"
     if [ "$DEEPR_SHIM_REPAIR" = true ] && [ "$install_count" -lt 2 ]; then return 7; fi
@@ -435,3 +443,37 @@ def test_outdated_uv_can_still_uninstall_without_download(tmp_path, family):
     assert result.returncode == 0
     assert operations == ["uv tool uninstall deepr-research"]
     assert not (tmp_path / "release-requests.txt").exists()
+
+
+@pytest.mark.parametrize("owner", ["fresh-uv", "fresh-pipx"])
+def test_bash_installer_verifies_healthy_cli_outside_path(tmp_path, monkeypatch, owner):
+    executable = tmp_path / "bin" / "deepr"
+    executable.parent.mkdir()
+    executable.write_text("#!/usr/bin/env bash\necho 'deepr, version 9.9.9'\n", newline="\n")
+    executable.chmod(0o755)
+    monkeypatch.setenv("DEEPR_SHIM_HIDDEN", "1")
+    result, operations = run_installer(tmp_path, "bash", owner)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "export PATH=" in result.stdout
+    assert "deepr, version 9.9.9" in result.stdout
+    assert sum(" install " in op and not op.startswith("uv python") for op in operations) == 1
+    assert not any("uninstall" in op for op in operations)
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "expected"),
+    [
+        (22, "HTTP/2 403\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: 1800000000\r\n", "1800000000"),
+        (22, "HTTP/2 429\r\n", "API rate limit reached"),
+        (22, "HTTP/2 403\r\n", "denied access (HTTP 403)"),
+        (22, "HTTP/2 503\r\n", "HTTP 503"),
+        (6, "", "could not reach GitHub Releases"),
+    ],
+)
+def test_bash_release_lookup_diagnoses_failure_before_install(tmp_path, monkeypatch, status, headers, expected):
+    monkeypatch.setenv("DEEPR_SHIM_CURL_STATUS", str(status))
+    monkeypatch.setenv("DEEPR_SHIM_HEADERS", headers)
+    result, operations = run_installer(tmp_path, "bash", "fresh-uv")
+    assert result.returncode != 0
+    assert expected in result.stderr
+    assert not operations

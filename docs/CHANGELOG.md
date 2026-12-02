@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Retired xAI coding models leave automatic routing and dashboard and benchmark
+  choices. Historical prices remain available. xAI named no successor for
+  Grok Build 0.1 in its [November 19 release notes](https://docs.grok.com/developers/release-notes) (#364).
+- The Bash installer verifies the managed executable when its directory is
+  outside PATH and prints an export command. Release lookup distinguishes
+  GitHub API rate limits, denied requests and connection failures (#356, #365).
+- Incomplete local expert formation prints a build command with the selected
+  model and limits. Repeating local creation points to the retained profile.
+  Expert listings render knowledge status with terminal styling (#354, #355).
+- MCP discovery validates the advertised integer range of 1 through 10 before
+  searching. A budget refusal reports the actual blocker and points to local
+  consultation at $0 (#352, #353).
+- The dashboard locks cross-spawn 7.1.2, React Router 8.5.3 and ws 8.23.1
+  to address the December dependency audit.
+
 - Record `claude-opus-4-5` sunset 2027-01-22, checked on the Anthropic
   deprecations page on 2026-11-30
   (https://docs.anthropic.com/en/docs/about-claude/model-deprecations).
@@ -18,12 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `anthropic/claude-opus-5-5`. Explicit requests stay on the requested id
   because Opus 5.5 is priced at $4/$20 and Opus 4.5 at $5/$25. The id stays
   supported until the retirement date. Haiku 4.5 stays undated.
-/^>>>>>>> fix/operator-authority-for-gated-tools$/d
+
 - Build and validate the dashboard with Node.js 24.22.3 LTS and npm 12.2.2.
 - Application container builds exclude the dashboard's local npm dependencies and use the packaged dashboard. Dashboard builds use Vite 8.3.8 and TypeScript ESLint 8.73.0.
 - Gated MCP tools require trusted local operator configuration. Clients receive an operator handoff when confirmation is required.
 
->>>>>>> fix/operator-authority-for-gated-tools
 - `deepr mcp serve` in stdio mode keeps stdout for JSON-RPC only. The
   startup banner, and a startup interrupt or error, go to stderr. HTTP
   serve banners stay on stdout (#348).
@@ -36,6 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `not_found`, invalid arguments use `validation`, budget refusals use
   `budget`, and a missing confirmation uses `confirmation`. An unexpected
   tool failure stays `internal`. An explicit category is kept (#350).
+- An empty `deepr_tool_search` query, and `deepr_install_skill` for a
+  missing expert or skill, return `isError` true with the `error_code`
+  envelope. They no longer look like an empty catalog or a completed
+  install (#351).
 
 ## [2.51.13] - 2026-11-17
 

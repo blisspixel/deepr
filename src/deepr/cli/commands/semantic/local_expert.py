@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import click
 
 from deepr.backends.local import default_local_model
+from deepr.experts.expert_layout import hold_current_path
 from deepr.experts.profile import ExpertProfile, ExpertStore, get_expert_system_message
 from deepr.utils.security import sanitize_name
 
@@ -40,6 +44,28 @@ def local_creation_options(command: Any) -> Any:
     return click.option("--local-model", default=None, help="Installed local model for formation and maintenance")(
         command
     )
+
+
+def build_command(
+    name: str,
+    model: str | None = None,
+    *,
+    discover: bool = True,
+    max_minutes: int = 45,
+    max_corpus_chars: int = 120_000,
+) -> str:
+    """Render a retry with the same local model and operator bounds."""
+    args = ["deepr", "expert", "build"]
+    if model and model != "ollama":
+        args.extend(["--local-model", model])
+    if not discover:
+        args.append("--no-discovery")
+    if max_minutes != 45:
+        args.extend(["--max-minutes", str(max_minutes)])
+    if max_corpus_chars != 120_000:
+        args.extend(["--max-corpus-chars", str(max_corpus_chars)])
+    args.extend(["--", name])
+    return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 
 
 def make_local_expert_profile(
@@ -88,9 +114,10 @@ def make_local_expert_profile(
             profile, model=local_model, discover=discover, limits=limits, fresh_default=local_model is None
         )
     except (OSError, ValueError) as exc:
-        raise click.ClickException(
-            f'{exc}. Profile retained; resume with: deepr expert build "{profile.name}"'
-        ) from exc
+        command = build_command(
+            profile.name, local_model, discover=discover, max_minutes=max_minutes, max_corpus_chars=max_corpus_chars
+        )
+        raise click.ClickException(f"{str(exc).rstrip('.')}. Profile retained. Resume with: {command}") from exc
     return profile
 
 
@@ -103,8 +130,12 @@ def create_local_expert_profile(
 ) -> ExpertProfile:
     """Create a provider-free expert profile and copy optional seed documents."""
     store = ExpertStore()
-    if store.load(name) is not None:
-        raise ValueError(f"expert already exists: {name}")
+    existing = store.load(name)
+    if existing is not None:
+        message = f"expert already exists: {name}"
+        if existing.provider == "local" and not hold_current_path(existing.name).exists():
+            message += f"\nLocal formation is incomplete. Resume with: {build_command(existing.name)}"
+        raise ValueError(message)
     model = local_model or default_local_model() or "ollama"
 
     profile = ExpertProfile(

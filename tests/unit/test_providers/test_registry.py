@@ -151,6 +151,7 @@ class TestModelCapabilities:
 
         grok_build = get_model_capability("xai", "grok-build-0-1")
         assert grok_build is not None
+        assert grok_build.deprecated and not grok_build.successor
         assert grok_build.context_window == 256_000
         assert (grok_build.input_cost_per_1m, grok_build.cached_input_cost_per_1m, grok_build.output_cost_per_1m) == (
             1.00,

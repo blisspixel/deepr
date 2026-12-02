@@ -146,11 +146,37 @@ if [ "$MANAGER" = pipx ]; then
 fi
 
 # --- Resolve the latest versioned wheel from GitHub Releases ---------------
-if ! RELEASE_JSON=$(curl -fsSL --connect-timeout 10 --max-time 30 \
+RELEASE_HEADERS=$(mktemp)
+trap 'rm -f "$RELEASE_HEADERS"' EXIT
+if RELEASE_JSON=$(curl -fsSL --dump-header "$RELEASE_HEADERS" --connect-timeout 10 --max-time 30 \
     -H "Accept: application/vnd.github+json" \
     -H "User-Agent: deepr-installer" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
     "$RELEASE_API"); then
+    rm -f "$RELEASE_HEADERS"
+    trap - EXIT
+else
+    curl_status=$?
+    if [ "$curl_status" -eq 22 ]; then
+        # Keep only the last response after redirects or a proxy handshake.
+        read -r status remaining reset < <(awk '
+            { sub(/\r$/, "") }
+            /^HTTP\// { code=$2; remaining="-"; reset="-" }
+            tolower($1) == "x-ratelimit-remaining:" { remaining=$2 }
+            tolower($1) == "x-ratelimit-reset:" { reset=$2 }
+            END { print code, remaining, reset }
+        ' "$RELEASE_HEADERS")
+        if [ "$status" = 429 ] || { [ "$status" = 403 ] && [ "$remaining" = 0 ]; }; then
+            echo "Error: GitHub API rate limit reached (HTTP $status)." >&2
+            if [[ "$reset" =~ ^[0-9]+$ ]]; then echo "Rate limit reset (Unix time): $reset" >&2; fi
+            echo "Retry after the limit resets, or install the downloaded release wheel with $MANAGER." >&2
+        elif [ "$status" = 403 ]; then
+            echo "Error: GitHub Releases denied access (HTTP 403). Check access or retry after any API rate limit resets." >&2
+        else
+            echo "Error: GitHub Releases returned HTTP $status. Check the release and retry." >&2
+        fi
+        exit 1
+    fi
     echo "Error: could not reach GitHub Releases. No Deepr installation changes were made." >&2
     echo "Check your connection or try again after GitHub is reachable." >&2
     exit 1
@@ -219,7 +245,14 @@ if ! PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" --force "$
     PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" "$WHEEL_URL"
 fi
 
-deepr_works() { command -v "$CLI" >/dev/null 2>&1 && "$CLI" --version >/dev/null 2>&1; }
+CLI_PATH="$CLI"
+if ! command -v "$CLI" >/dev/null 2>&1; then
+    if [ "$MANAGER" = uv ]; then MANAGED_BIN=$(uv tool dir --bin)
+    else MANAGED_BIN=$("${PIPX[@]}" environment --value PIPX_BIN_DIR); fi
+    if [ -z "$MANAGED_BIN" ]; then echo "Error: could not locate the $MANAGER executable directory." >&2; exit 1; fi
+    CLI_PATH="$MANAGED_BIN/$CLI"
+fi
+deepr_works() { "$CLI_PATH" --version >/dev/null 2>&1; }
 if ! deepr_works; then
     step "$CLI did not run cleanly; attempting one clean reinstall via $MANAGER ..."
     "${REMOVE[@]}" "$PACKAGE" || true
@@ -229,14 +262,15 @@ if ! deepr_works; then
     echo "Install completed but '$CLI' still does not run. Check PATH or rerun this installer to repair via $MANAGER." >&2
     exit 1
 fi
-"$CLI" --version
-shown_version=true
+"$CLI_PATH" --version
+if [ "$CLI_PATH" != "$CLI" ]; then
+    printf 'Installed successfully. Add the executable directory to PATH:\n  export PATH=%q:"$PATH"\n' "$MANAGED_BIN"
+fi
 
 echo ""
 echo "==> Done."
 echo ""
 echo "Next steps:"
-[ "$shown_version" = true ] || echo "  0. Open a new terminal (so PATH picks up $CLI)"
 echo "  1. $CLI init"
 echo "  2. $CLI doctor"
 echo "  3. Configure owned-local Ollama or a safety-eligible plan CLI"

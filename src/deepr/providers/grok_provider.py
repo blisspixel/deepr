@@ -110,13 +110,6 @@ class GrokProvider(DeepResearchProvider):
             "grok-4.5": "grok-4.5",
             "grok-4-3": "grok-4.3",
             "grok-4.3": "grok-4.3",
-            # Current coding model and documented aliases
-            "grok-build": "grok-build-0.1",
-            "grok-build-0-1": "grok-build-0.1",
-            "grok-build-0.1": "grok-build-0.1",
-            "grok-code-fast": "grok-build-0.1",
-            "grok-code-fast-1": "grok-build-0.1",
-            "grok-code-fast-1-0825": "grok-build-0.1",
             # Legacy / other
             "grok-3": "grok-3",
             "grok-3-mini": "grok-3-mini",
@@ -197,6 +190,11 @@ class GrokProvider(DeepResearchProvider):
 
     def get_model_name(self, model: str) -> str:
         """Map user-friendly model names to xAI model IDs."""
+        from deepr.routing.deprecation import check_deprecation
+
+        retirement = check_deprecation(model, provider="xai")
+        if retirement and not retirement.new_model:
+            raise ProviderError(retirement.warning, provider="grok")
         return self.model_mappings.get(model, model)
 
     def _get_reasoning_effort(self, request: ResearchRequest, model: str) -> str | None:
