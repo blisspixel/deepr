@@ -7,6 +7,8 @@
 > and S2 define remaining historical fidelity and evidence-use work. Keep the
 > existing stores; Event Memory V2 is not a prerequisite migration.
 
+See the [December research and evaluation review](../research/temporal-memory-and-harnesses-2026-12-02.md) for the distinction between valid time, observation and recorded position.
+
 Target: v2.14. Roadmap: Phase 4 "Graph-structured expert memory".
 Status: design. The query contracts shipped first (`what_changed`,
 `contested` in v2.13.1) deliberately, to fix the external surface before the

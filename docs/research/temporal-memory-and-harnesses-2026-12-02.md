@@ -1,0 +1,97 @@
+# When should a domain expert rely on memory?
+
+Evidence review, 2026-12-02, against Deepr v2.51.14. The decision is whether
+maintained graph state improves a later consequential answer over rereading the
+same available sources. A second decision is whether a caller can inspect why
+the answer changed. These require different experiments.
+
+## What recent work changes
+
+| Primary evidence | Result and boundary | Consequence for Deepr |
+| --- | --- | --- |
+| [Rasmussen et al., Zep, 2025](https://arxiv.org/html/2501.13956v1) | Graphiti separates event chronology from ingestion chronology and retains historical relationships. The authors evaluate their service on conversational recall. | Model a correction discovered today that applies to last month. Ask separately what applied then and what could have been known then. A recall score cannot qualify expert advice. |
+| [Gastinger et al., IJCAI 2024](https://ijcai.org/proceedings/2024/444) | A recurrence baseline ranked first or third on three of five temporal link forecasting datasets. Repetition can account for apparent gains. | Include a last-known applicable statement as a cheap baseline. Forecasting future links has a different target from reconstructing a past recommendation. Separate repeated from genuinely revised claims. |
+| [Huang et al., November 2026 revision](https://arxiv.org/html/2608.15008v2) | Eleven memory methods in one harness, three backbones, four benchmark suites. More retrieval could help factual QA and harm sequential decisions. The common harness excludes some systems with distinctive controllers. | Compare storage policies inside a fixed harness, then separately compare complete systems. Measure the action taken after recall. Attribute construction, maintenance and read costs separately. |
+| [Islam et al., LEDGER, November 16 preprint](https://arxiv.org/html/2611.20927v1) | Evaluates evidence delivered as well as answers. The synthetic task and its authority policy were designed together. On the LongMemEval subset the best differences lie within uncertainty. | Inspect which evidence crossed the cutoff and which evidence the answer used. Include credible disagreement where a universal source-priority rule would give the wrong conclusion. |
+| [Xu et al., HoMe, November 25 preprint](https://arxiv.org/html/2611.34624v1) | Session versions and execution traces locate failures during harness optimization on ReMe and two benchmarks. Adaptive reuse of evaluated cases makes subsequent measurements dependent. | Save the first failing stage, expose development cases explicitly, and use untouched worlds after a change. Keep the evaluator, fixtures and promotion decision outside the editable harness. |
+| [Cross-scenario diagnostics, AACL 2026](https://aclanthology.org/2026.aacl-long.211/) and [serving-cost study, August 2026](https://arxiv.org/abs/2608.11879) | Raw-text search is competitive in some settings. Repeated conversation also incurs construction and serving costs. Results depend on retrieval access, answer model and workload length. | Give the fresh reader access to the same bytes and search allowance. Report total work over repeated questions and the number of consultations needed to recover any upfront indexing cost. |
+
+These are selected primary studies located through targeted searches for
+temporal graph evaluation, memory under change and memory-harness comparisons.
+The review includes proceedings and explicitly identified preprints. It is a
+decision review, without a systematic-literature coverage or replication claim.
+The [observation manifest](../validation/artifacts/discovery-handoff-2026-12-02/sources.json)
+identifies the retrieved source bytes and observation times.
+
+## Three clocks and the graph Deepr has
+
+Suppose a release note published September 4 says a change applied from
+September 1. An expert retrieves it September 6 and admits a revised position
+September 8. A retrospective answer about September 2 may cite the note.
+An account of what the expert could justify on September 2 must exclude it.
+On September 7 the expert could have inspected the note even though its
+last recorded position still said something else. Preserve publication,
+observation and record timestamps alongside any explicit world-valid interval.
+
+- [Temporal edge reads](../../src/deepr/experts/perspective.py) filter qualifiers
+  on a relationship by validity and observation time. Missing validity endpoints
+  are unbounded for filtering. An open interval alone cannot establish that a
+  source is current. Edge endpoints in this view refer to the loaded store.
+- [Position history](../../src/deepr/experts/position_ledger.py) reconstructs
+  positions by record time. Migrated undated versions can appear across the
+  available history. Report unknown historical support when the original
+  observation or version is missing.
+- [Corpus storage](../../src/deepr/experts/corpus_store.py) retains source
+  material. A support path should terminate in a retained version and a passage
+  locator. Two recommendations, two chunks of the same paper, and a summary
+  derived from either all share an origin. Count derivation roots and surface
+  conflicting passages. Determining whether independent roots corroborate a
+  particular claim still requires judgment.
+- [Consultation context](../../src/deepr/experts/consult_context.py) and the
+  [prompt builder](../../src/deepr/experts/consult_prompt.py) determine what
+  the reader actually sees. Save the packed bytes. An excellent edge that fell
+  outside the context window supplied no evidence for that answer.
+
+This supports an incremental engineering decision. Keep the existing stores.
+Use a graph traversal when a named question needs a chain of revision,
+dependency or source lineage. Preserve identity, bounded traversal, dangling
+links and source versions in the result. Compare the path to a chronological
+source lookup on the same question before adding another graph backend.
+The [existing S2 contract](../design/persistent-expert-agent.md#temporal-knowledge-graph-contract)
+owns historical fidelity.
+
+## A falsifiable evaluation for S1, S2 and S4
+
+1. Before collection, freeze independent source worlds, decisions and rubrics.
+   Within each world pair a question before a correction, hindsight about the
+   same date, and a current recommendation. Include a version that stays valid,
+   a retraction, duplicated recommendations, a genuinely unresolved dispute
+   and a missing primary passage. Keep one fresh world for confirmation.
+2. Compare a fresh source reader, a last-applicable-record lookup, and the
+   maintained expert. Supply the same eligible source snapshot, question,
+   answer model, context allowance and tool budget. Give the fresh reader a
+   way to search. In a separate diagnostic supply the exact supporting spans
+   to estimate what a reader can do when retrieval succeeds.
+3. Bind source bytes, lineage, stage outputs, prompt, model digest, answer and
+   reviewer rationale. Attribute a failure to source availability, admission,
+   retrieval, packing, interpretation or action only where receipts distinguish
+   those stages. Check that replay at an earlier cutoff excludes later records
+   even when the same claim text reappears.
+4. Score decision support, warranted abstention, retained qualifications,
+   attribution, harmful recommendations and correct revision separately.
+   Report paired wins, ties, losses and failures per **independent world**.
+   Keep repeated variants in the same cluster. With enough worlds, use paired
+   uncertainty intervals resampling worlds. With few, publish the individual
+   cases. Count all attempted cases and report reviewer disagreement.
+5. Preserve latency, tokens, auxiliary calls, failures and resource budgets
+   across writing, maintenance and reading. A faster read can still cost more
+   over a short-lived expert. Count both cold and warm starts. A critical
+   unsupported action or leakage of later evidence blocks promotion even if
+   average recall improves.
+
+The existing [48-cell pilot](../validation/expert-baseline-2026-10-25.md)
+did not establish practical memory benefit. The [December local diagnostic](../validation/discovery-handoff-2026-12-02.md)
+found a narrower problem: even a source-typed record with a missing transcript
+can prompt an invented attribution. These findings give the next controlled
+trial a specific failure to detect. The held-out prepared-advice comparison
+remains the next qualification gate.
