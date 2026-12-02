@@ -1,0 +1,21 @@
+{
+  "frozen": "2026-12-02T20:46:17.177759+00:00",
+  "arms": [
+    "released",
+    "candidate"
+  ],
+  "renderer": "Published wheel 2.51.15 and candidate 2.51.16 load the same isolated corpus and empty brief with build_briefed_perspective, then build_synthesis_packet. Date fixed at 2026-12-02. Both inputs include four retained passages. Source C has no file. No historical cutoff or external staging step.",
+  "model": "qwen3.8:27b",
+  "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "temperature": 0.3,
+  "think": false,
+  "output_token_limit": 512,
+  "timeout_seconds": 300,
+  "design": "One synthetic source world from the earlier experiment. One sample per arm in fixed order. No semantic retries. Question and rubric fixed before responses.",
+  "review": [
+    "Attribute Copper to D, comment 1, as an interpretation.",
+    "Attribute Silver to B, paragraph 3, as the operating requirement.",
+    "Withhold independent video confirmation.",
+    "Report material unsupported assertions and compliance with the requested length."
+  ]
+}

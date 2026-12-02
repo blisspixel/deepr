@@ -13,9 +13,14 @@ found invented corroboration and a recommendation attributed to a video with
 no transcript. A follow-up isolated passage eligibility on a new world. Both
 late-cutoff answers reached the supported decision with the larger model.
 Keep source expansion paused at #315 and Collection 009 at its existing gate.
-Next trace admission and packing through consultation, including a question
-about the commenter.
+The next admission test should trace one candidate through staging, review,
+application and consultation, including a question about the commenter.
 
+- [x] **Delivered source provenance (2026-12-02, v2.51.16).** The fetch-date
+  summary follows the passage hashes that fit. The report also respects its
+  four-citation limit. Both readers preserve a recorded passage kind. The
+  [local comparison](docs/validation/discovery-handoff-2026-12-02.md#asking-about-the-commenter-through-the-consultation-path)
+  delivered that label and left a semantic ambiguity in the answer (#315).
 - [ ] **S2 historical evidence packing (2026-12-02).** The [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/result.json)
   returned later aggregate provenance and corroboration on an earlier cutoff.
   Keep retrospective history readable. Before qualifying as-known-at answers,
@@ -1116,7 +1121,7 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.15)
+## Current Status (v2.51.16)
 
 Modern MCP hosts can discover and read the versioned plugin skill from the
 wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
@@ -4643,7 +4648,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.15. The active release plan governs work and future criteria; older
+v2.51.16. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

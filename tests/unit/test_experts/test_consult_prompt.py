@@ -429,3 +429,65 @@ def test_uncited_reference_passage_cannot_crowd_out_a_position():
     assert "Stored research only." in text
     assert manifest["omitted_keys"] == ["reference:abc"]
     assert manifest["positions"][0]["status"] == "no_cited_support"
+
+
+@pytest.mark.parametrize("budget,delivered", [(700, ["manual"]), (520, [])])
+def test_fetch_window_only_describes_passages_in_final_prompt(budget, delivered):
+    from deepr.experts.consult_prompt import pack_blocks
+
+    context = ConsultContext(
+        expert_name="Fixture",
+        reference_passages=[("manual", "one", "A" * 140), ("comment", "two", "B" * 1200)],
+        source_observed={
+            "manual": {"fetched_at": "2026-04-04", "publisher": "manual"},
+            "comment": {"fetched_at": "2026-04-17", "publisher": "reader"},
+        },
+    )
+    prompt, manifest = pack_blocks(brief_synthesis_blocks(context), budget)
+    assert manifest["passages_delivered"] == delivered
+    assert "2026-04-17" not in prompt
+    assert ("retained copies fetched 2026-04-04" in prompt) == bool(delivered)
+    assert "Stored research only" in prompt and len(prompt) <= budget
+
+
+def test_rendered_packet_uses_only_visible_source_observations():
+    sources = [(str(i), "fixture", "passage") for i in range(5)]
+    context = ConsultContext(
+        expert_name="Fixture",
+        sources=sources,
+        source_observed={str(i): {"fetched_at": f"2026-04-0{i + 1}"} for i in range(5)},
+    )
+    text = render_consult_packet(context)
+    assert "2026-04-05" not in text
+    assert "retained copies fetched 2026-04-01 to 2026-04-04" in text
+
+
+def test_final_passage_includes_the_declared_source_kind(tmp_path):
+    from deepr.experts.consult_context import build_consult_context
+    from deepr.experts.consult_prompt import pack_blocks
+    from deepr.experts.corpus_store import CorpusStore
+
+    corpus = CorpusStore("Fixture", storage_dir=tmp_path)
+    entry, _ = corpus.add("The commenter recommends Copper.", origin_key="D", kind="recommendation")
+    context = build_consult_context(
+        expert_name="Fixture", question="What did the commenter recommend?", brief=None, result=None, corpus=corpus
+    )
+    prompt, manifest = pack_blocks(brief_synthesis_blocks(context), 3000)
+    assert manifest["passages_delivered"] == [entry.sha256]
+    assert 'source kind: "recommendation"' in prompt
+    assert 'source kind: "recommendation"' in render_consult_packet(context)
+
+
+def test_partly_recorded_metadata_counts_distinct_delivered_sources():
+    from deepr.experts.consult_prompt import pack_blocks
+
+    context = ConsultContext(
+        expert_name="Fixture",
+        sources=[("known", "one", "source one"), ("unknown", "two", "source two")],
+        reference_passages=[("known", "one", "source one"), ("unknown", "two", "source two")],
+        source_observed={"known": {"fetched_at": "2026-04-04"}},
+    )
+    prompt, manifest = pack_blocks(brief_synthesis_blocks(context), 3000)
+    assert manifest["passages_delivered"] == ["known", "unknown"]
+    for text in (prompt, render_consult_packet(context)):
+        assert "retained copies fetched 2026-04-04 (unrecorded for 1 of 2)" in text

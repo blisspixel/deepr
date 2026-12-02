@@ -100,3 +100,29 @@ end-to-end trial must observe real admission and packing and include a
 question *about the recommendation itself*, where a comment is the primary
 source. Hardcoding source kind as a universal truth hierarchy would fail
 that control.
+
+## Asking about the commenter through the consultation path
+
+We seeded an isolated Deepr corpus with the four available Tern passages and
+an empty brief. The original source bytes and synthetic fetch dates came from
+the preceding trial. The origin keys carry the source ID and passage locator.
+The video has no retained bytes. The published v2.51.15 wheel and the
+v2.51.16 candidate loaded the same brief, searched the same corpus and packed
+the same four hashes. Removing the four new source-kind labels makes the
+two user prompts byte-identical. The question asks what D said, what the
+bulletin requires and whether the video confirms D.
+[Corpus and source identities](artifacts/reader-provenance-2026-12-02/corpus.json)
+and [frozen protocol](artifacts/reader-provenance-2026-12-02/protocol.json).
+
+| Reader input and answer | Review against the passages |
+| --- | --- |
+| [v2.51.15 prompt](artifacts/reader-provenance-2026-12-02/released-packet.json) and [answer](artifacts/reader-provenance-2026-12-02/released-answer.json) | Located D's Copper interpretation at comment 1, cited B paragraph 3 for Silver from April 10, and declined independent verification. Correctly identified E as repeating D. The pronoun in its claim about what contradicts the bulletin makes the attribution ambiguous. |
+| [v2.51.16 prompt](artifacts/reader-provenance-2026-12-02/candidate-packet.json) and [answer](artifacts/reader-provenance-2026-12-02/candidate-answer.json) | Cited the same passages, identified D as a recommendation, and acknowledged the missing video. Saying the text contradicts D is too broad. B contradicts the proposed operating requirement. It cannot resolve what the speaker actually said. |
+
+Both local answers finished within the requested 100 words and the two
+attempts incurred zero provider charges. This is one exposed synthetic case
+with a fixed order and one sample per version. It establishes that the
+label reached the reader. A benefit to semantic judgment remains unmeasured.
+The fixture begins after admission. Distillr staging, review and application
+remain to be tested together, including duplicate recommendations and a
+missing transcript. [Attempt ledger](artifacts/reader-provenance-2026-12-02/cost-ledger.jsonl)

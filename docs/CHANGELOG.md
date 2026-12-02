@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.16] - 2026-12-02
+
+- Expert consultation reports fetch dates for sources whose passages fit the
+  reader packet. A discarded passage can no longer extend the reported span.
+- Passage headings preserve the source kind recorded in the retained corpus,
+  including a commenter's recommendation (#315).
+
 ## [2.51.15] - 2026-12-02
 
 - Modern MCP discovery serves the packaged research skill through skills/list,

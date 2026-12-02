@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -368,7 +369,7 @@ def gather_reference_passages(question: str, corpus: CorpusStore) -> list[tuple[
 
 
 def gather_source_observations(context: ConsultContext, corpus: CorpusStore) -> dict[str, dict[str, str]]:
-    """Recorded fetch time and publisher for every delivered passage, verbatim.
+    """Recorded fetch time, publisher and declared kind for each assembled passage.
 
     This copies index metadata. It does not infer a date from source text or
     a publisher from an origin key, and it says nothing about currentness.
@@ -381,6 +382,9 @@ def gather_source_observations(context: ConsultContext, corpus: CorpusStore) -> 
             "fetched_at": str(getattr(entry, "fetched_at", "") or "").strip(),
             "publisher": str(getattr(entry, "publisher", "") or "").strip(),
         }
+        kind = getattr(entry, "kind", "")
+        if isinstance(kind, str) and kind.strip():
+            observed[sha]["kind"] = kind.strip()
     return observed
 
 
@@ -393,9 +397,11 @@ def observation_label(context: ConsultContext, sha: str) -> str:
 
 
 def passage_heading(context: ConsultContext, sha: str, origin: str) -> str:
-    """``origin; publisher; fetched ...`` once observations were captured, else ``origin``."""
+    """Origin and recorded provenance for a passage, including its declared kind when available."""
     label = observation_label(context, sha)
-    return f"{origin}; {label}" if label else origin
+    heading = f"{origin}; {label}" if label else origin
+    kind = (context.source_observed.get(sha) or {}).get("kind")
+    return f"{heading}; source kind: {json.dumps(kind, ensure_ascii=False)}" if kind else heading
 
 
 def _fetch_day(value: str) -> str:
@@ -405,7 +411,15 @@ def _fetch_day(value: str) -> str:
         return ""
 
 
-def observation_window(context: ConsultContext) -> str:
+def observation_window(context: ConsultContext, *, shown: set[str] | None = None) -> str:
+    """Observation span for the full context, or the distinct sources visible in a projection."""
+    if not context.source_observed:
+        return ""
+    sources = context.source_observed.keys() if shown is None else shown
+    return format_observation_window(context.source_observed.get(sha, {}).get("fetched_at", "") for sha in sources)
+
+
+def format_observation_window(fetch_times: Iterable[str]) -> str:
     """The span of recorded fetch dates of the stored expert sources delivered.
 
     Scoped to stored copies: a recorded fetch time is when bytes were
@@ -413,10 +427,11 @@ def observation_window(context: ConsultContext) -> str:
     observations made elsewhere in the same operation. Unrecorded or
     unparseable times are counted, never guessed.
     """
-    if not context.source_observed:
+    dates = list(fetch_times)
+    if not dates:
         return ""
-    days = sorted(day for item in context.source_observed.values() if (day := _fetch_day(item.get("fetched_at", ""))))
-    total = len(context.source_observed)
+    days = sorted(day for value in dates if (day := _fetch_day(value)))
+    total = len(dates)
     missing = total - len(days)
     if not days:
         span = f"retained-copy fetch time unrecorded for all {total}"
@@ -572,7 +587,8 @@ def render_consult_packet(context: ConsultContext) -> str:
         blocks.append("\n".join(lines))
 
     if context.sources:
-        window = observation_window(context)
+        shown = {sha for sha, _, _ in (*context.reference_passages, *context.sources[:4])}
+        window = observation_window(context, shown=shown)
         lines = ["Passages, so you can check rather than take my word:", *([window] if window else []), ""]
         for sha, origin, passage in context.sources[:4]:
             anchors = [

@@ -1,0 +1,35 @@
+{
+  "source_protocol": "../passage-eligibility-2026-12-02/protocol.json",
+  "source_protocol_sha256": "b0d9eee55c336c24c77a41ee027c752bc458c5840a0f42e6c0fcaaa644d87e2b",
+  "retained": [
+    {
+      "id": "A",
+      "origin": "A (p. 4)",
+      "kind": "manual",
+      "fetched_at": "2026-04-04",
+      "sha256": "d538fc0dcfed20fa79fc15e70909f96c94faa13b0e270931f7674f538cf04ae5"
+    },
+    {
+      "id": "B",
+      "origin": "B (paragraph 3)",
+      "kind": "bulletin",
+      "fetched_at": "2026-04-16",
+      "sha256": "20354364e44aa50d5365859328fd6ea5ce36e8d0c1fbac9eb1f89c186b604b6c"
+    },
+    {
+      "id": "D",
+      "origin": "D (comment 1)",
+      "kind": "recommendation",
+      "fetched_at": "2026-04-17",
+      "sha256": "5d0eb39ae204ea77b152590486dbe2ac91efdfc09e0069878e482eb1fd87617e"
+    },
+    {
+      "id": "E",
+      "origin": "E (comment 2)",
+      "kind": "recommendation",
+      "fetched_at": "2026-04-18",
+      "sha256": "07db4193e8e06d6beba0729f37cf5bbcb405088e515b2d191aa39d038ffff1eb"
+    }
+  ],
+  "missing": "C has no transcript or retained bytes."
+}

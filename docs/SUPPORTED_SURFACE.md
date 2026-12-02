@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.15 current main, 2026-12-02. This document defines what users and host
+Status: v2.51.16 current main, 2026-12-02. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -14,6 +14,12 @@ the dated snapshot `claude-opus-4-5-20251101`. The successor is
 `claude-opus-5-5`. Explicit requests stay on the requested id. From that
 date the API returns `model_shut_down`. Haiku 4.5 has no recorded sunset.
 The v2.51.7 note below records what that release shipped for Sonnet 4.5.
+
+**Consultation provenance in v2.51.16.** Stored passage headings include the
+source kind when the corpus records one. The fetch-date summary covers the
+distinct retained sources shown in the bounded reader packet. A fetch date
+records when Deepr observed a copy. Historical applicability and the support
+for a particular statement still need evidence.
 
 **MCP Skills in v2.51.15.** Modern hosts discover `io.modelcontextprotocol/skills`
 and read one packaged skill. `skills/list` enumerates it and `skills/get`
