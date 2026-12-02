@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.14] - 2026-12-02
+
 ### Fixed
 
 - Record `claude-opus-4-5` sunset 2027-01-22, checked on the Anthropic
@@ -16,6 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `anthropic/claude-opus-5-5`. Explicit requests stay on the requested id
   because Opus 5.5 is priced at $4/$20 and Opus 4.5 at $5/$25. The id stays
   supported until the retirement date. Haiku 4.5 stays undated.
+/^>>>>>>> fix/operator-authority-for-gated-tools$/d
+- Build and validate the dashboard with Node.js 24.22.3 LTS and npm 12.2.2.
+- Application container builds exclude the dashboard's local npm dependencies and use the packaged dashboard. Dashboard builds use Vite 8.3.8 and TypeScript ESLint 8.73.0.
+- Gated MCP tools require trusted local operator configuration. Clients receive an operator handoff when confirmation is required.
+
+>>>>>>> fix/operator-authority-for-gated-tools
 - `deepr mcp serve` in stdio mode keeps stdout for JSON-RPC only. The
   startup banner, and a startup interrupt or error, go to stderr. HTTP
   serve banners stay on stdout (#348).
