@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
-from deepr.experts.consult_context import ConsultContext, _source_passage, observation_window, passage_heading
+from deepr.experts.consult_context import ConsultContext, _source_passage, format_observation_window, passage_heading
 from deepr.experts.consult_response import response_form_contract, response_form_instruction
 from deepr.experts.consult_support import recorded_statement
 
@@ -31,6 +31,24 @@ _MAX_NAMED_MISSING = 6
 
 
 @dataclass(frozen=True)
+class _SourceNotice:
+    intro: str
+    fetch_times: dict[str, str]
+    prepared: bool
+
+    def render(self, passages: set[str]) -> str:
+        window = format_observation_window(self.fetch_times.get(sha, "") for sha in passages)
+        if not window:
+            return self.intro
+        scope = (
+            " This line covers stored sources only; prepared observations state their own times."
+            if self.prepared
+            else ""
+        )
+        return f"{self.intro}\n{window}{scope}"
+
+
+@dataclass(frozen=True)
 class PacketBlock:
     """One whole unit of synthesis context and what it depends on.
 
@@ -50,6 +68,7 @@ class PacketBlock:
     bundle_windows: tuple[str, ...] = ()
     bundle_missing_bytes: tuple[str, ...] = ()
     bundle_not_selected: tuple[str, ...] = ()
+    source_notice: _SourceNotice | None = None
 
 
 _INSTRUCTIONS = (
@@ -241,18 +260,13 @@ def _finding_block(
     return PacketBlock("\n".join(lines), key=key)
 
 
-def _notice(context: ConsultContext) -> str:
-    """Freshness notice: the stored-only statement plus recorded fetch dates, never inferred ones.
-
-    With a prepared layer, the stored line is explicitly scoped so it cannot
-    read as a claim about the operation-local observations.
-    """
-    window = observation_window(context)
-    if context.preparation_notice:
-        scope = " This line covers stored sources only; prepared observations state their own times."
-        return f"{context.preparation_notice}\n{window}{scope}" if window else context.preparation_notice
-    notice = "Stored research only; no live check was performed for this answer."
-    return f"{notice}\n{window}" if window else notice
+def _notice(context: ConsultContext) -> PacketBlock:
+    intro = context.preparation_notice or "Stored research only; no live check was performed for this answer."
+    if not context.source_observed:
+        return PacketBlock(intro, key="notice")
+    dates = {sha: row.get("fetched_at", "") for sha, row in context.source_observed.items()}
+    notice = _SourceNotice(intro, dates, bool(context.preparation_notice))
+    return PacketBlock(notice.render(set(dates)), key="notice", source_notice=notice)
 
 
 def brief_synthesis_blocks(context: ConsultContext) -> list[PacketBlock]:
@@ -268,7 +282,7 @@ def brief_synthesis_blocks(context: ConsultContext) -> list[PacketBlock]:
         for finding in context.findings
     }
     windows = {finding.finding_id: _window_blocks(context, finding, sources) for finding in context.findings}
-    blocks = [PacketBlock(_notice(context), key="notice")]
+    blocks = [_notice(context)]
     blocks.extend(_caveat_blocks(context))
     blocks.extend(
         PacketBlock(
@@ -352,6 +366,7 @@ class _Packer:
         self.blocks = blocks
         self.remaining = budget - _OMISSION_RESERVE
         self.selected: list[str] = []
+        self.packed_notice: tuple[int, _SourceNotice] | None = None
         self.omitted: list[PacketBlock] = []
         self.delivered: set[str] = set()
         self.considered: set[str] = set()
@@ -368,6 +383,8 @@ class _Packer:
         if self._cost(body) > self.remaining:
             return False
         self.remaining -= self._cost(body)
+        if block.source_notice is not None:
+            self.packed_notice = (len(self.selected), block.source_notice)
         self.selected.append(body)
         if block.key:
             self.delivered.add(block.key)
@@ -471,6 +488,13 @@ class _Packer:
             self._record(block, available, unavailable, status="omitted")
         order = {block.key: index for index, block in enumerate(self.blocks)}
         self.positions.sort(key=lambda item: order.get(str(item["key"]), 0))
+        if self.packed_notice is not None:
+            index, notice = self.packed_notice
+            text = notice.render(self._delivered_passages())
+            # A subset with missing dates can need a longer label. Keep the hard
+            # limit and the individual passage labels when that summary cannot fit.
+            room = len(self.selected[index]) + self.remaining
+            self.selected[index] = text if len(text) <= room else notice.intro
         if self.omitted:
             self.selected.append(_omission_notice(self.omitted))
         return "\n\n".join(self.selected)
@@ -498,13 +522,16 @@ class _Packer:
             "not_selected": list(block.bundle_not_selected),
         }
 
+    def _delivered_passages(self) -> set[str]:
+        return {sha for block in self.blocks if block.key in self.delivered for sha in block.passages}
+
     def manifest(self) -> dict[str, object]:
         delivered = [block for block in self.blocks if block.key in self.delivered]
         return {
             "positions": self.positions,
             "findings_delivered": [b.key.split(":", 1)[1] for b in delivered if b.key.startswith("finding:")],
             "findings_omitted": [b.key.split(":", 1)[1] for b in self.omitted if b.key.startswith("finding:")],
-            "passages_delivered": sorted({sha for block in delivered for sha in block.passages}),
+            "passages_delivered": sorted(self._delivered_passages()),
             "source_bundles": [row for block in self.blocks if (row := self._bundle_row(block)) is not None],
             "blocks_omitted": len(self.omitted),
             "omitted_keys": [block.key for block in self.omitted if block.key],

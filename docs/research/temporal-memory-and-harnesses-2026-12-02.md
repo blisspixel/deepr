@@ -142,3 +142,25 @@ can prompt an invented attribution. A four-call follow-up on a new world
 found no action-level gain from withholding recommendation text. These findings give the next controlled
 trial a specific failure to detect. The held-out prepared-advice comparison
 remains the next qualification gate.
+
+### Delivery decision
+
+For a bounded reader, derive a fetch-date span from the distinct source hashes
+whose passages survived packing. A source selected at assembly can later lose
+its place to a position or its supporting evidence. Preserve the original
+assembly and the prepared capture. Recomputing the summary from the delivered
+hashes keeps those two records independently inspectable. Carry an explicitly
+recorded source kind beside a passage so a reader can distinguish commentary
+from a manual. The label supplies attribution context and conveys no judgment
+about authority. Filtering by keywords in the question would neither bind a
+historical snapshot nor decide which passage supports a particular claim.
+
+The W3C provenance model treats primary-source status as a relationship.
+That distinction gives #315 a concrete test. For a question about what D
+recommended, D's comment is direct evidence. For a question about what the
+speaker said, the same comment records D's interpretation. A second comment
+repeating D adds a derivation to trace. The video passage, if later recovered,
+would supply a separate opportunity to check the attribution. A graph test
+should preserve these identities across admission and a reader test should
+ask both questions against the same corpus.
+[PROV-DM sections 5.2.3 and 5.2.4, W3C Recommendation](https://www.w3.org/TR/2013/REC-prov-dm-20130430/#term-primary-source)

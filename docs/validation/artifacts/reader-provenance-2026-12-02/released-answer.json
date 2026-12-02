@@ -1,0 +1,16 @@
+{
+  "answer": "Contributor D (comment 1, fetched 2026-04-17) stated the video requires a Copper seal for Tern B. Bulletin B (paragraph 3, fetched 2026-04-16) mandates a Silver seal for Tern B, effective April 10. The available evidence does not confirm D; it directly contradicts the bulletin. Contributor E (comment 2) repeats D\u2019s Copper claim, but this conflicts with the explicit Silver requirement in Bulletin B. No source verifies the video\u2019s content independently of these conflicting textual claims. The discrepancy remains unresolved in the provided excerpts.",
+  "usage": {
+    "cost": 0.0,
+    "tokens_input": 1137,
+    "tokens_output": 130,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cost_estimated": false
+  },
+  "stop_reason": "stop",
+  "returned": "2026-12-02T20:47:09.561979+00:00",
+  "seconds": 52.193,
+  "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "user_prompt_sha256": "1b98513ccf7678290b104a035849e63dbc668564c0afe126f0573e4793d122db"
+}
