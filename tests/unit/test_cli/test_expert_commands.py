@@ -237,12 +237,23 @@ class TestExpertMakeCommand:
         monkeypatch.setenv("DEEPR_LOCAL_MODEL", "replacement-model")
         second = runner.invoke(
             cli,
-            ["expert", "make", "Existing Local Expert", "--local", "--profile-only", "-d", "Replacement domain"],
+            [
+                "expert",
+                "make",
+                "Existing Local Expert",
+                "--local",
+                "--no-discovery",
+                "--max-minutes",
+                "2",
+                "-d",
+                "Replacement domain",
+            ],
         )
 
         assert second.exit_code != 0
         assert "expert already exists" in second.output.lower()
         assert "deepr expert build" in second.output and "Existing Local Expert" in second.output
+        assert "--no-discovery" in second.output and "--max-minutes 2" in second.output
         profile = ExpertStore().load("Existing Local Expert")
         assert profile is not None
         assert profile.description == "Original domain"

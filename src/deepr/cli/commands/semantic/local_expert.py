@@ -90,6 +90,9 @@ def make_local_expert_profile(
     limits = FormationLimits(max_elapsed_seconds=max_minutes * 60, max_corpus_chars=max_corpus_chars)
     limits.validate()
 
+    resume_command = build_command(
+        name, local_model, discover=discover, max_minutes=max_minutes, max_corpus_chars=max_corpus_chars
+    )
     click.echo(f"Creating local expert: {name}...")
     try:
         profile = create_local_expert_profile(
@@ -97,6 +100,7 @@ def make_local_expert_profile(
             files=files,
             description=description,
             local_model=local_model,
+            resume_command=resume_command,
         )
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
@@ -114,10 +118,7 @@ def make_local_expert_profile(
             profile, model=local_model, discover=discover, limits=limits, fresh_default=local_model is None
         )
     except (OSError, ValueError) as exc:
-        command = build_command(
-            profile.name, local_model, discover=discover, max_minutes=max_minutes, max_corpus_chars=max_corpus_chars
-        )
-        raise click.ClickException(f"{str(exc).rstrip('.')}. Profile retained. Resume with: {command}") from exc
+        raise click.ClickException(f"{str(exc).rstrip('.')}. Profile retained. Resume with: {resume_command}") from exc
     return profile
 
 
@@ -127,6 +128,7 @@ def create_local_expert_profile(
     files: tuple[str, ...],
     description: str | None,
     local_model: str | None,
+    resume_command: str | None = None,
 ) -> ExpertProfile:
     """Create a provider-free expert profile and copy optional seed documents."""
     store = ExpertStore()
@@ -134,7 +136,7 @@ def create_local_expert_profile(
     if existing is not None:
         message = f"expert already exists: {name}"
         if existing.provider == "local" and not hold_current_path(existing.name).exists():
-            message += f"\nLocal formation is incomplete. Resume with: {build_command(existing.name)}"
+            message += f"\nLocal formation is incomplete. Resume with: {resume_command or build_command(existing.name)}"
         raise ValueError(message)
     model = local_model or default_local_model() or "ollama"
 
