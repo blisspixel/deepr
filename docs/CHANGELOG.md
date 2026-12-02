@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Record `claude-opus-4-5` sunset 2027-01-22, checked on the Anthropic
+  deprecations page on 2026-11-30
+  (https://docs.anthropic.com/en/docs/about-claude/model-deprecations).
+  Prefix matching covers `claude-opus-4-5-20251101`. The successor is
+  `anthropic/claude-opus-5-5`. Explicit requests stay on the requested id
+  because Opus 5.5 is priced at $4/$20 and Opus 4.5 at $5/$25. The id stays
+  supported until the retirement date. Haiku 4.5 stays undated.
 - `deepr mcp serve` in stdio mode keeps stdout for JSON-RPC only. The
   startup banner, and a startup interrupt or error, go to stderr. HTTP
   serve banners stay on stdout (#348).

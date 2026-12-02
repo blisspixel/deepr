@@ -270,10 +270,11 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
         auto_migrate=False,
     ),
     # Anthropic deprecations page, checked 2026-11-03:
+    # https://docs.anthropic.com/en/docs/about-claude/model-deprecations
     # claude-sonnet-4-5-20250929 retires 2026-11-30. Successor is
     # claude-sonnet-5-5. Prefix matching covers the dated snapshot.
-    # claude-sonnet-4-6 stays on its own row. Opus 4.5 and Haiku 4.5 are
-    # active, with "not sooner than" floors, so they have no entry.
+    # claude-sonnet-4-6 stays on its own row. Haiku 4.5 is active, with a
+    # "not sooner than" floor, so it has no entry. Opus 4.5 is recorded below.
     # auto_migrate stays false: Sonnet 5.5 is $2/$10 and Sonnet 4.5 is $3/$15.
     "claude-sonnet-4-5": DeprecationEntry(
         old_model="claude-sonnet-4-5",
@@ -282,6 +283,21 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
         warning=(
             "claude-sonnet-4-5 and claude-sonnet-4-5-20250929 retire on 2026-11-30. "
             "Successor: anthropic/claude-sonnet-5-5. Explicit selection is unchanged."
+        ),
+        auto_migrate=False,
+    ),
+    # Same page, checked 2026-11-30. claude-opus-4-5-20251101 was deprecated
+    # on 2026-11-23 and retires 2027-01-22, including the undated alias
+    # claude-opus-4-5. Anthropic's replacement is claude-opus-5-5.
+    # Prefix matching covers the dated snapshot. Opus 4.6, 4.7, and 4.8 stay
+    # active. auto_migrate stays false: Opus 5.5 is $4/$20 and Opus 4.5 is $5/$25.
+    "claude-opus-4-5": DeprecationEntry(
+        old_model="claude-opus-4-5",
+        new_model="anthropic/claude-opus-5-5",
+        sunset_date="2027-01-22",
+        warning=(
+            "claude-opus-4-5 and claude-opus-4-5-20251101 retire on 2027-01-22. "
+            "Successor: anthropic/claude-opus-5-5. Explicit selection is unchanged."
         ),
         auto_migrate=False,
     ),

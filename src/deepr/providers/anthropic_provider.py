@@ -73,7 +73,7 @@ class AnthropicProvider(DeepResearchProvider):
         "claude-opus-4-8",  # Previous Opus flagship - $5/$25 per MTok (adaptive thinking only)
         "claude-opus-4-7",  # Previous flagship - $5/$25 per MTok (adaptive thinking only)
         "claude-opus-4-6",  # $5/$25 per MTok (adaptive thinking recommended)
-        "claude-opus-4-5",  # $5/$25 per MTok
+        "claude-opus-4-5",  # Deprecated, retires 2027-01-22 - $5/$25 per MTok
         "claude-sonnet-4-6",  # Best value - $3/$15 per MTok (adaptive thinking recommended)
         "claude-sonnet-4-5",  # Deprecated, retires 2026-11-30 - $3/$15 per MTok
         "claude-haiku-4-5",  # Fast/cheap - $1/$5 per MTok (no Extended Thinking)
@@ -665,7 +665,9 @@ ANTHROPIC_PRICING = {
     },
     # Claude 4.5 series
     "claude-opus-4-5": {
-        "input": 5.00,  # per MTok - 66% cheaper than Opus 4!
+        # Deprecated 2026-11-23; retires 2027-01-22. Replacement: claude-opus-5-5.
+        # Rates stay so historical usage can still be priced. Settlement uses the registry.
+        "input": 5.00,  # per MTok
         "output": 25.00,
         "thinking": 25.00,
     },
@@ -733,6 +735,7 @@ ANTHROPIC_CACHE_PRICING = {
         "cache_read": 0.30,
     },
     "claude-opus-4-5": {
+        # Same 2027-01-22 retirement as the token row. Rates stay for historical pricing.
         "cache_write": 6.25,  # per MTok to write to cache
         "cache_read": 0.50,  # per MTok to read from cache (90% savings!)
     },

@@ -324,8 +324,10 @@ def test_claude_sonnet_4_5_sunset_covers_the_dated_snapshot():
     assert warning
     for untouched in (
         "claude-sonnet-4-6",
-        "claude-opus-4-5",
-        "claude-opus-4-5-20251101",
+        "claude-opus-4-6",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-opus-5-5",
         "claude-haiku-4-5",
         "claude-haiku-4-5-20251001",
     ):
@@ -334,6 +336,58 @@ def test_claude_sonnet_4_5_sunset_covers_the_dated_snapshot():
         "claude-sonnet-4-5-20250929",
         ("gpt-5.6-sol",),
         today=date(2026, 11, 30),
+    )
+    assert refusal is not None
+    assert refusal["error_code"] == "model_shut_down"
+
+
+def test_claude_opus_4_5_sunset_covers_the_dated_snapshot():
+    """Anthropic retires claude-opus-4-5 and claude-opus-4-5-20251101 on 2027-01-22.
+
+    Support stays until that date. Explicit selection is not rewritten to the
+    differently priced successor.
+    """
+    from datetime import date
+
+    from deepr.providers.anthropic_provider import AnthropicProvider
+    from deepr.providers.registry import get_model_capability, get_token_pricing, is_auto_selectable
+    from deepr.routing.deprecation import is_shutdown, model_submission_error
+
+    entry = check_deprecation("claude-opus-4-5-20251101")
+    assert entry is not None
+    assert entry.old_model == "claude-opus-4-5"
+    assert entry.sunset_date == "2027-01-22"
+    assert entry.new_model == "anthropic/claude-opus-5-5"
+    assert entry.auto_migrate is False
+    assert not is_shutdown("claude-opus-4-5", today=date(2027, 1, 21))
+    assert not is_shutdown("claude-opus-4-5-20251101", today=date(2027, 1, 21))
+    assert is_shutdown("claude-opus-4-5", today=date(2027, 1, 22))
+    assert is_shutdown("claude-opus-4-5-20251101", today=date(2027, 1, 22))
+    kept, _, warning = migrate_model("claude-opus-4-5-20251101")
+    assert kept == "claude-opus-4-5-20251101"
+    assert warning
+    assert "2027-01-22" in warning
+    assert "claude-opus-5-5" in warning
+    assert "claude-opus-4-5" in AnthropicProvider.SUPPORTED_MODELS
+    assert "claude-opus-4-5" not in AnthropicProvider.RETIRED_MODELS
+    capability = get_model_capability("anthropic", "claude-opus-4-5")
+    assert capability is not None
+    assert capability.deprecated is True
+    assert capability.successor == "anthropic/claude-opus-5-5"
+    assert "claude-opus-5-5" in " ".join(capability.weaknesses)
+    assert "claude-opus-4-8" not in " ".join(capability.weaknesses)
+    assert get_token_pricing("claude-opus-4-5") == {"input": 5.0, "output": 25.0}
+    assert is_auto_selectable("anthropic", "claude-opus-4-5") is False
+    before = model_submission_error(
+        "claude-opus-4-5-20251101",
+        ("claude-opus-5-5",),
+        today=date(2027, 1, 21),
+    )
+    assert before == {"error": "Invalid model. Valid options: claude-opus-5-5"}
+    refusal = model_submission_error(
+        "claude-opus-4-5-20251101",
+        ("claude-opus-5-5",),
+        today=date(2027, 1, 22),
     )
     assert refusal is not None
     assert refusal["error_code"] == "model_shut_down"

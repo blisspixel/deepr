@@ -1088,6 +1088,11 @@ reliable product, not a four-language architecture diagram.
 
 ## Current Status (v2.51.13)
 
+`claude-opus-4-5` retires on 2027-01-22, including the dated snapshot
+`claude-opus-4-5-20251101`. The successor is `anthropic/claude-opus-5-5`.
+Explicit requests keep the requested id. Haiku 4.5 stays undated. The
+v2.51.7 note below records the earlier Sonnet sunset.
+
 v2.51.13 delivers each selected window for a consult finding that
 cites more than one retained source, or names the window that did
 not fit. One read passage still resolves the citation. Source-bundle

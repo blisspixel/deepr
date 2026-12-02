@@ -116,6 +116,17 @@ def test_deprecated_sonnet_retains_historical_pricing_without_provisional_promot
     assert all(model != capability.model for rows in rankings.values() for _, model, _, _ in rows)
 
 
+def test_deprecated_opus_4_5_retains_historical_pricing_without_provisional_promotion():
+    capability = get_model_capability("anthropic", "claude-opus-4-5")
+    assert capability is not None
+    assert capability.deprecated
+    assert capability.successor == "anthropic/claude-opus-5-5"
+    assert get_token_pricing(capability.model) == {"input": 5.0, "output": 25.0}
+    rankings = _enrich_with_provisional(None)
+    assert rankings is not None
+    assert all(model != capability.model for rows in rankings.values() for _, model, _, _ in rows)
+
+
 def test_deprecated_entries_cannot_win_direct_selectors(monkeypatch):
     from dataclasses import replace
 

@@ -327,6 +327,10 @@ for tested behavior and the distinction from draft standards and host certificat
 
 ## Direction
 
+`claude-opus-4-5` retires on 2027-01-22, including
+`claude-opus-4-5-20251101`. The successor is `claude-opus-5-5`. Explicit
+requests stay on the requested id until that date. Haiku 4.5 stays undated.
+
 v2.51.11 records the Gemini 2.5 Pro and Flash shutdown on 2026-12-01
 and explains that Anthropic research is registered, not admitted.
 

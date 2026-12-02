@@ -9,6 +9,12 @@ provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
 
+**Opus 4.5 retirement:** `claude-opus-4-5` retires on 2027-01-22, including
+the dated snapshot `claude-opus-4-5-20251101`. The successor is
+`claude-opus-5-5`. Explicit requests stay on the requested id. From that
+date the API returns `model_shut_down`. Haiku 4.5 has no recorded sunset.
+The v2.51.7 note below records what that release shipped for Sonnet 4.5.
+
 **v2.51.13 source-bundle coverage:** a consult finding that cites more
 than one retained source delivers each selected window, or names the
 window that did not fit. One read passage still resolves the citation.
