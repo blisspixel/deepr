@@ -182,3 +182,40 @@ that reference. It does not establish that a grounded live-model claim
 will survive or that the original media can be recovered from a filename.
 Source expansion remains paused.
 [Admission and reopen regression](../../tests/unit/test_experts/test_report_absorber.py).
+
+## Retaining the transcript before study, 2026-12-03
+
+The Oriel question asks for a rule, its speaker and timestamp, and whether
+a missing workshop supports another attribution. In the file-absorption trial
+one checked belief preserved the K6 Linen rule for indoor samples only. Its
+stored quotation omitted Mira and 03:12. The actual reader request included
+the filename. The fresh reader with the excerpt identified both Mira and
+03:12 and declined to attribute anything to W5. These are different inputs
+to the same local model. [Original inputs, requests and answers](https://github.com/blisspixel/deepr/issues/315#issuecomment-7362799042).
+
+On the published v2.51.17 CLI we created a new disposable profile, explicitly
+retained the identical 138 UTF-8 bytes and built with discovery disabled.
+The retention hash matched the frozen source. The first two study passes
+checkpointed five synopsis findings and two mechanism findings with matching
+anchors. The third call timed out after 240 seconds. The study output reported
+a parse failure with zero failed chunks. The call record showed a ReadTimeout
+and no returned answer. The incomplete build published no current brief, and
+consultation exited 2 before synthesis. Matched anchors alone could not answer
+the attribution question. [Frozen protocol and first attempt](artifacts/retained-workshop-2026-12-03/first-run.json).
+
+The patch preserves the execution error type and failed chunk count on that
+path. A model that returns malformed data still produces a parse failure.
+First retention can also carry a caller-declared source kind, such as
+`transcript`. The earlier release left that field empty when retaining a file
+from the CLI. The label describes the copy in hand. It cannot authenticate
+the original recording or recover a missing locator.
+
+A separately recorded recovery increased the local call timeout to 1,200
+seconds and the build budget to 30 minutes. With the same source and model,
+the resumed study reused both completed chunks. The remaining pass returned
+two findings after 532 seconds, one with a matched anchor. The brief call
+timed out after 1,201 seconds. The build stayed incomplete and the subsequent
+consult again skipped synthesis. Neither attempt incurred an API charge.
+Recovery demonstrated checkpoint reuse and source retention. It produced no
+retained-source answer to compare with the absorption and fresh-reader answers.
+The two runs used different time budgets on a shared machine. [Recovery protocol, call outcomes and consultation](artifacts/retained-workshop-2026-12-03/recovery.json).

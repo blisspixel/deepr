@@ -4,6 +4,16 @@
 
 ## Next round
 
+**2026-12-03 retained-source check (#315).** A checked Oriel belief carried
+the K6 rule and its filename into consultation, but lost the speaker and
+timestamp. In a separate run the public CLI retained the identical passage
+and checkpointed two study passes. A third call timed out. The call ledger
+and study summary disagreed on the stage of failure. v2.51.18 corrects that
+diagnostic and lets the operator declare the source kind on first retention.
+Recovery reused both checkpoints and finished study. The subsequent brief
+timed out, leaving the retained-source answer comparison open.
+[Comparison, checkpoints and limits](docs/validation/discovery-handoff-2026-12-02.md#retaining-the-transcript-before-study-2026-12-03).
+
 **2026-12-02 research and validation.** The [temporal memory and harness
 review](docs/research/temporal-memory-and-harnesses-2026-12-02.md) ties S1/S2
 to paired questions about what applied, what evidence was available, and what
@@ -24,8 +34,8 @@ reader. The live model trial supplied no positive evidence for that path.
   Preserve declared source kinds and whole-artifact identity at staging.
   Distinguish search counts from ingestion counts. Correct the same-model
   rejection detail and retain filenames with spaces in the stored reader.
-- [ ] **Admission and attribution (#315).** In a fresh fixture, capture the
-  exact candidate and checker evidence alongside the full section. Test which
+- [ ] **Admission and attribution (#315).** Capture the exact candidate and checker evidence alongside the full
+  section in a new fixture. The Oriel case established live admission while losing its locator. Test which
   propositions keep their speaker, conditions and locator through a supported
   admission. Compare against a fresh reader with the same passage. The local
   file reference alone cannot recover the Distillr snapshot or video.
@@ -1135,7 +1145,7 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.17)
+## Current Status (v2.51.18)
 
 Modern MCP hosts can discover and read the versioned plugin skill from the
 wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
@@ -4662,7 +4672,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.17. The active release plan governs work and future criteria; older
+v2.51.18. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

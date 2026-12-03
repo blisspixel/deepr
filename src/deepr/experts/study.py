@@ -33,6 +33,7 @@ import json
 import re
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -589,7 +590,7 @@ async def run_study(
 
     if not material:
         result.limitations.append(
-            "Corpus is empty. Retain sources with `expert absorb` before studying; "
+            "Corpus is empty. Retain sources with `expert retain` before studying; "
             "a study pass over nothing produces nothing."
         )
         result.elapsed_s = time.monotonic() - started
@@ -724,10 +725,11 @@ async def _run_lens_over_chunks(
 
     A chunk that fails does not discard the chunks that succeeded: partial
     findings from a large corpus beat none. The outcome is ``ok`` only when
-    every chunk completed; failures produce partial or parse-failed outcomes.
+    every chunk completed. Preserve whether a failed call returned any output.
     """
     findings: list[StudyFinding] = []
     failures: list[str] = []
+    failure_types: set[str] = set()
     successful = 0
 
     for index, chunk in enumerate(chunks, 1):
@@ -741,7 +743,7 @@ async def _run_lens_over_chunks(
         prompt = build_study_prompt(lens, chunk, max_output_tokens=max_output_tokens)
         started = time.monotonic()
         try:
-            parsed, error = await _read_study_chunk(completion, prompt, lens)
+            parsed = await _read_study_chunk(completion, prompt, lens)
         except OwnedLocalCapacityRefused as exc:
             return LensOutcome(
                 lens=lens.key,
@@ -752,8 +754,9 @@ async def _run_lens_over_chunks(
                 chunks_total=len(chunks),
                 chunks_failed=len(failures) + 1,
             )
-        if parsed is None:
-            failures.append(f"chunk {index}: {error}")
+        if isinstance(parsed, _ChunkFailure):
+            failure_types.add(parsed.status)
+            failures.append(f"chunk {index}: {parsed.detail}")
             continue
 
         # Ground against the chunk the lens was actually shown, not the whole
@@ -787,27 +790,35 @@ async def _run_lens_over_chunks(
     return LensOutcome(
         lens=lens.key,
         axis=lens.axis,
-        status="parse_failed",
+        status="model_error" if "model_error" in failure_types else "parse_failed",
         detail="; ".join(failures[:3]),
+        chunks_total=len(chunks),
+        chunks_failed=len(failures),
     )
+
+
+@dataclass(frozen=True)
+class _ChunkFailure:
+    status: str
+    detail: str
 
 
 async def _read_study_chunk(
     completion: StudyCompletion, prompt: str, lens: StudyLens
-) -> tuple[dict[str, Any] | None, str]:
-    """Separate recoverable model answers from hard execution boundaries."""
+) -> dict[str, Any] | _ChunkFailure:
+    """Distinguish a failed call from an invalid answer; propagate execution boundaries."""
     try:
         raw = await completion(prompt)
-    except Exception as error:
-        if isinstance(error, (OwnedLocalCapacityRefused, StudyExecutionStopped)) or _is_capacity_failure(error):
+    except Exception as exc:
+        if isinstance(exc, (OwnedLocalCapacityRefused, StudyExecutionStopped)) or _is_capacity_failure(exc):
             raise
-        return None, str(error)[:160]
+        return _ChunkFailure("model_error", f"{type(exc).__name__} {str(exc)[:160]}".rstrip())
     parsed, error = extract_json_object(raw)
     if parsed is None:
         snippet = " ".join((raw or "").split())[:160]
-        return None, f"{error}. Began: {snippet!r}" if snippet else error
+        return _ChunkFailure("parse_failed", f"{error}. Began: {snippet!r}" if snippet else error)
     try:
         response_items(parsed, lens.output_field)
-    except ValueError as error:
-        return None, str(error)
-    return parsed, ""
+    except ValueError as exc:
+        return _ChunkFailure("parse_failed", str(exc))
+    return parsed

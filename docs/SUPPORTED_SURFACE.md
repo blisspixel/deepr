@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.17 current main, 2026-12-02. This document defines what users and host
+Status: v2.51.18 current main, 2026-12-03. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -14,6 +14,11 @@ the dated snapshot `claude-opus-4-5-20251101`. The successor is
 `claude-opus-5-5`. Explicit requests stay on the requested id. From that
 date the API returns `model_shut_down`. Haiku 4.5 has no recorded sunset.
 The v2.51.7 note below records what that release shipped for Sonnet 4.5.
+
+**Retained source kinds in v2.51.18.** `expert retain --kind transcript`
+records a caller-supplied label on the first retention of a file. The corpus
+receipt exposes the recorded value. Source kind, trust class, and a passage's
+support for a particular statement remain distinct. [Walkthrough](QUICK_START.md#retain-a-passage-for-attribution).
 
 **Distillr handoffs in v2.51.17.** The in-memory parser distinguishes search
 previews, supplied source material and operation metadata. It preserves declared

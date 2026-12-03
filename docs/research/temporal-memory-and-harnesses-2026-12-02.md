@@ -174,3 +174,25 @@ adapts the two-stage AIS annotation method to a temporal reader. The
 earlier question that a semantic reviewer cannot repair: whether the selected
 passage was available to the reader in the first place.
 [Rashkin et al., *Measuring Attribution in Natural Language Generation Models*](https://aclanthology.org/2023.cl-4.2/).
+
+### Separating access to evidence from interpretation, 2026-12-03
+
+Wu et al. evaluate reading strategies after supplying only the evidence
+sessions. This holds the retrieved material fixed while varying what the
+reader does with it. Their task concerns conversational memory. For Deepr,
+the analogous control gives a fresh reader the exact retained passage and
+question. A second comparison gives both readers the *same packed context*
+to isolate reading behavior. Mixing these comparisons would attribute
+information lost during admission to the model that later answered.
+[LongMemEval, Figure 6](https://proceedings.iclr.cc/paper_files/paper/2025/file/d813d324dbf0598bbdc9c8e79740ed01-Paper-Conference.pdf)
+and [observed source identity](../validation/artifacts/retained-workshop-2026-12-03/source.json).
+
+The Oriel case illustrates the difference. The evidence sufficient to
+support a labeling rule omitted the speaker and timestamp that a later
+question needed. The fresh reader received them in the excerpt. Treat the
+interrupted retained-source build as an attempted case and report what its
+recovery cost. Scoring only successful answers would hide the cost of
+constructing a consultable expert. In a held-out comparison, record both
+the fraction of attempted cases that produced an answer within budget and
+the attribution judgment on the answers that arrived.
+[Observed Oriel handoff](../validation/discovery-handoff-2026-12-02.md#retaining-the-transcript-before-study-2026-12-03).

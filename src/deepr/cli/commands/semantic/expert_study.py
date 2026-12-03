@@ -223,6 +223,7 @@ def _default_origin_key(url: str, path: Path) -> str:
 @click.option("--publisher", default="", help="Publisher label for the sources table")
 @click.option("--title", default="", help="Human title for this source")
 @click.option("--origin-key", default="", help="Override the derived origin key")
+@click.option("--kind", default="", help="Declared source kind, such as transcript or commentary, on first retention")
 @click.option(
     "--trust-class",
     type=click.Choice(["primary", "secondary", "tertiary"]),
@@ -237,6 +238,7 @@ def expert_retain(
     publisher: str,
     title: str,
     origin_key: str,
+    kind: str,
     trust_class: str,
     as_json: bool,
 ) -> None:
@@ -278,6 +280,7 @@ def expert_retain(
             title=title or path.stem,
             url=url,
             publisher=publisher,
+            kind=kind,
             trust_class=trust_class,
         )
     except ValueError as exc:
