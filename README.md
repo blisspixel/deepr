@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.17-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.17)
+[![Version](https://img.shields.io/badge/version-2.51.18-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.18)
 
 **Persistent domain experts built from bounded, auditable research.**
 
@@ -228,7 +228,7 @@ curl -fsSL https://raw.githubusercontent.com/blisspixel/deepr/main/scripts/insta
 ```
 
 Installers use the latest verified GitHub Release wheel and preserve an existing
-uv or pipx installation. Fresh installs prefer uv with managed CPython 3.15.0;
+uv or pipx installation. Fresh installs prefer uv with the managed CPython patch pinned in [.python-version](.python-version);
 pipx requires an explicitly selected stable CPython 3.11, 3.12, 3.13, 3.14 or 3.15.
 Install uv or pipx first using its official instructions. The scripts do not bootstrap
 pip into a user site or system Python, and refuse conflicting managed copies.
@@ -326,6 +326,11 @@ eras and published Agent Plugins `1.0.0`. See the
 for tested behavior and the distinction from draft standards and host certification.
 
 ## Direction
+
+v2.51.18 lets you record a source kind when you first retain a file. For a
+question about a speaker or timestamp, retain the transcript excerpt with its
+locator and build from those bytes. File absorption alone can preserve the
+rule while dropping who said it and when. [Retained-source workflow](docs/QUICK_START.md#retain-a-passage-for-attribution).
 
 v2.51.17 distinguishes Distillr search previews, ingestion metadata and read
 passages during staging. [Source handoff](docs/design/distillr-source-handoff.md).

@@ -1,0 +1,9 @@
+{
+  "title": "LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory",
+  "venue": "ICLR 2025",
+  "url": "https://proceedings.iclr.cc/paper_files/paper/2025/file/d813d324dbf0598bbdc9c8e79740ed01-Paper-Conference.pdf",
+  "observed_utc": "2026-12-03T13:45:09.121236+00:00",
+  "sha256": "c6c6d75072d316d7b040dbbbb9caf7607821e6dd34d986e6f6c7e3e1721179f7",
+  "bytes": 588956,
+  "location": "Figure 6, oracle retrieval experiment"
+}

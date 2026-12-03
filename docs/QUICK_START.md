@@ -3,15 +3,14 @@
 Set up local capacity, build one consultable expert from a source you trust,
 and optionally preview a bounded provider request without dispatch.
 
-This guide follows v2.50.38. Release installers include default research
-formation, `expert build`, and `expert knowledge`. Research completion does
-not certify practical guidance; review retained evidence and answers.
+The release includes local expert formation, `expert build`, and `expert knowledge`.
+Review the retained evidence and the answers before relying on an expert.
 
 ---
 
 ## Prerequisites
 
-- uv or pipx for release installation; fresh uv manages CPython 3.15.0, while
+- uv or pipx for release installation; fresh uv uses the [managed CPython pin](../.python-version), while
   pipx requires installed stable CPython 3.11, 3.12, 3.13, 3.14 or 3.15
 - Python 3.11 or higher for an explicit source environment
 - Owned local Ollama with an installed model and cloud execution disabled
@@ -204,6 +203,26 @@ Save a UTF-8 source you are allowed to use as `source.md` first. Retention is
 content-addressed. `--no-discovery` suppresses new search; it does not imply
 that retained material is current. For explicit later maintenance, the separate
 `expert study --local` and `expert brief --local` commands remain available.
+
+#### Retain a passage for attribution
+
+Keep the speaker, recording identifier and timestamp in the UTF-8 source file
+when they matter to the decision. In a local expert profile, retain the file
+before the first build. For example:
+
+```bash
+deepr expert make "Workshop Notes" --local --profile-only
+deepr expert retain "Workshop Notes" ./excerpt.md --kind transcript --trust-class tertiary --json
+deepr expert build "Workshop Notes" --no-discovery
+deepr expert consult "What did the speaker recommend, for which version, and at which timestamp?" -e "Workshop Notes" --local
+```
+
+The retention receipt gives the logical text hash and the declared source
+kind. The kind describes the supplied material. Repeating the command with
+identical text returns the first record, including its original kind. File
+absorption extracts candidate beliefs separately. A checked belief can retain
+the rule after its evidence quotation has lost the speaker or time. Compare
+the answer with the original passage before relying on its attribution.
 
 ### Recover An Incomplete Build
 

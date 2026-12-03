@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.18] - 2026-12-03
+
+- `expert retain --kind` carries a declared source kind into the canonical
+  corpus on first retention. Identical content returns its existing label.
+- A study that receives no answer after a model transport error now records
+  the exception type and the failed chunk count. Invalid returned output still
+  reports a parse failure. Empty-corpus guidance points to the retention command.
+- The quick start explains how to retain a passage with its attribution before
+  study. The README and quick start now point to the managed runtime pin.
+
 ## [2.51.17] - 2026-12-02
 
 - Distillr staging preserves declared source kinds, keeps discovery previews and

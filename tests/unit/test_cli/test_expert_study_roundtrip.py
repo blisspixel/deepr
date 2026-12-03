@@ -372,6 +372,34 @@ class TestBriefRefusesEmptyResult:
         assert called == []
 
 
+def test_retain_records_declared_kind_once_and_keeps_untyped_sources_untyped(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from deepr.cli.main import cli
+    from deepr.experts.corpus_store import CorpusStore
+    from deepr.experts.profile import ExpertProfile, ExpertStore
+
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+    ExpertStore().save(ExpertProfile(name="Subject", vector_store_id="local", provider="local", model="fixture"))
+    source = tmp_path / "W4 transcript.md"
+    source.write_text("W4 03:12: indoor only.", encoding="utf-8")
+    args = ["expert", "retain", "Subject", str(source), "--trust-class", "tertiary", "--json"]
+    runner = CliRunner()
+
+    def retain(*extra):
+        result = runner.invoke(cli, [*args, *extra])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    first = retain("--kind", "transcript excerpt")
+    assert first["was_new"] and first["kind"] == "transcript excerpt" and first["trust_class"] == "tertiary"
+    duplicate = retain("--kind", "comment")
+    assert duplicate == {**first, "was_new": False}
+    assert CorpusStore("Subject").entries[first["sha256"]].kind == "transcript excerpt"
+    source.write_text("Another passage.", encoding="utf-8")
+    assert retain()["kind"] == ""
+
+
 class TestRetainRefusesNonUtf8:
     def test_latin1_source_is_not_hashed_as_replacement_text(self, tmp_path, monkeypatch):
         from click.testing import CliRunner

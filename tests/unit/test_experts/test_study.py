@@ -354,7 +354,7 @@ class TestRunStudy:
         )
         assert calls == []
         assert result.exit_code == 2
-        assert any("Corpus is empty" in limit for limit in result.limitations)
+        assert any("Corpus is empty" in limit and "`expert retain`" in limit for limit in result.limitations)
 
     @pytest.mark.asyncio
     async def test_one_failing_lens_does_not_kill_the_pass(self, corpus):
@@ -383,6 +383,20 @@ class TestRunStudy:
         result = await run_study(
             expert_name="E", corpus=corpus, completion=_completion, lens_keys=["failure", "mechanism"]
         )
+        assert result.exit_code == 2
+
+    @pytest.mark.asyncio
+    async def test_read_timeout_without_text_preserves_the_failure_and_chunk_count(self, corpus):
+        from httpx import ReadTimeout
+
+        async def timeout(_prompt):
+            raise ReadTimeout("")
+
+        result = await run_study(expert_name="E", corpus=corpus, completion=timeout, lens_keys=["failure"])
+        outcome = result.outcomes[0]
+        assert outcome.status == "model_error"
+        assert outcome.chunks_failed == outcome.chunks_total == len(corpus.iter_study_chunks(chunk_chars=14000))
+        assert "chunk 1: ReadTimeout" in outcome.detail
         assert result.exit_code == 2
 
     @pytest.mark.asyncio

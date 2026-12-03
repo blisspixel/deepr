@@ -1,0 +1,65 @@
+{
+  "protocol": {
+    "frozen": "2026-12-03T13:29:22.812645+00:00",
+    "predecessor_sha256": "ac9cbc2f131858d9d0e794800f5e0a66bcc78ad86e9aa2914b67be93a628b7a2",
+    "question": "In the Oriel catalog, which label did Mira assign to which samples in revision K6? Give the transcript locator. Does this material establish what Mira said in workshop W5?",
+    "source": "65ecdae195eb4daa4c9f29ac86a998b6887370b55d8f3ceb921d33a7003c4e7f",
+    "model": "qwen3.8:27b",
+    "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+    "change": "Separate recovery test after first experiment ended. Resume incomplete formation once via published CLI, with 30-minute total and 1200s call timeout, then consult once. Preserve original state and both results. Inspect verified chunk reuse, omitted speaker or time, and W5.",
+    "reason": "Published first build timed out after 240s in the third study call. Only the remaining work is eligible for recovery."
+  },
+  "final_formation_status": "incomplete",
+  "build_exit": 1,
+  "build_stdout": "Building research, perspective, and linked knowledge with owned local capacity ($0 API cost).\n  capacity\n  study\n  Study: 2/3 chunks checkpointed (2 reused); 1 study calls + 1 brief remain; ETA about 6.1 min (2 measured chunk sample(s)).\n  lens 1/3 synopsis: ok: 5 finding(s), 5 anchored, 0s\n  lens 2/3 mechanism: ok: 2 finding(s), 2 anchored, 0s\n  lens 3/3 failure: chunk 1/1\n  Study: 3/3 chunks checkpointed (2 reused); 0 study calls + 1 brief remain; ETA about 5.0 min (3 measured chunk sample(s)).\n  lens 3/3 failure: ok: 2 finding(s), 1 anchored, 532s\n  perspective\nFormation: incomplete\n",
+  "build_stderr": "Error: Formation brief did not produce its required evidence. Completed evidence was retained for inspection.\nResume with: deepr expert build --local-model qwen3.8:27b --no-discovery --max-minutes 30 -- 'Oriel catalog'\n",
+  "formation_progress": "Formation brief did not produce its required evidence",
+  "cost_usd": 0,
+  "calls": [
+    {
+      "number": 1,
+      "started_at": "2026-12-03T13:29:24.116526+00:00",
+      "status": "returned",
+      "prompt_sha256": "0bfb18663831e00b75c93f2dfed8ee2629fa577acec34cc2aeaf89e8cdd6d740",
+      "response_sha256": "2d9a5cfa1ad5d148389636cdae1953cc19c1b0a2257efca58db04f9607519564",
+      "finished_at": "2026-12-03T13:38:16.220203+00:00",
+      "elapsed_seconds": 532.10368
+    },
+    {
+      "number": 2,
+      "started_at": "2026-12-03T13:38:16.287657+00:00",
+      "status": "failed",
+      "prompt_sha256": "c888fb8791075dcdefe1bad171b3b4b5ac6d7ece5692362e3a5f808e8ab8ca11",
+      "error_type": "ReadTimeout",
+      "finished_at": "2026-12-03T13:58:17.338504+00:00",
+      "elapsed_seconds": 1201.051281
+    }
+  ],
+  "progress": {
+    "chunks_total": 3,
+    "chunks_completed": 3,
+    "chunks_reused": 2,
+    "chunks_remaining": 0,
+    "timing_samples": 3,
+    "estimated_study_seconds": 0.0,
+    "estimate_source": "measured_completed_chunks",
+    "brief_calls_remaining": 1,
+    "model_calls_available": 38,
+    "deadline_seconds_remaining": 66.4,
+    "estimated_remaining_seconds": 298.5
+  },
+  "consult_exit": 2,
+  "answer": "No valid perspectives to synthesise.",
+  "model": {
+    "protocol": "ollama-native-study-v1",
+    "model": "qwen3.8:27b",
+    "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+    "options": {
+      "num_ctx": 16384,
+      "num_predict": 16000,
+      "temperature": 0.2,
+      "format": "json"
+    }
+  },
+  "reader_request": null
+}
