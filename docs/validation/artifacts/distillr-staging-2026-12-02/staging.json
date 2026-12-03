@@ -1,0 +1,88 @@
+{
+  "released": {
+    "search": [
+      {
+        "text": "Ingested corpus (2 sources) on 'nacre'",
+        "category": "academic",
+        "confidence": 0.75,
+        "source_type": "corpus"
+      },
+      {
+        "text": "{'path': 'topics/nacre/channels/station/videos/v9/insights.md', 'preview': 'Nacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"', 'score': 1.0, 'artifact_type': 'insights', 'origin': 'derived', 'content_sha256': '280d73f67fc01ac9a0e2140b83e",
+        "category": "academic",
+        "confidence": 0.72,
+        "source_type": "paper"
+      },
+      {
+        "text": "{'path': 'topics/nacre/community/recommendations.md', 'preview': 'Nacre, comment D1: I think the speaker in another video, V10, recommended the green sleeve outdoors. Comment D2 repeats...', 'score': 1.0, 'artifact_type': 'insights', 'origin': 'unknown', 'content_sha256': 'e769fb474c0ada07b7620afec7",
+        "category": "academic",
+        "confidence": 0.72,
+        "source_type": "paper"
+      }
+    ],
+    "read": [
+      {
+        "text": "Distillr corpus for topic: ['path', 'content', 'section', 'section_found', 'truncated', 'evidence']",
+        "category": "academic",
+        "confidence": 0.7,
+        "source_type": "corpus"
+      }
+    ],
+    "conflict": [
+      {
+        "text": "Distillr corpus for topic: ['status', 'error', 'path', 'expected_content_sha256', 'content_sha256', 'evidence']",
+        "category": "academic",
+        "confidence": 0.7,
+        "source_type": "corpus"
+      }
+    ],
+    "missing": [
+      {
+        "text": "Distillr corpus for topic: ['status', 'error']",
+        "category": "academic",
+        "confidence": 0.7,
+        "source_type": "corpus"
+      }
+    ]
+  },
+  "candidate": {
+    "search": [
+      {
+        "text": "Nacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"",
+        "category": "discovery",
+        "confidence": null,
+        "source_type": "unknown"
+      },
+      {
+        "text": "Nacre, comment D1: I think the speaker in another video, V10, recommended the green sleeve outdoors. Comment D2 repeats...",
+        "category": "discovery",
+        "confidence": null,
+        "source_type": "unknown"
+      }
+    ],
+    "read": [
+      {
+        "text": "# Transcript\nNacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"\n## Other material\nThe handout describes earlier prototypes.",
+        "category": "source_material",
+        "confidence": null,
+        "source_type": "artifact"
+      }
+    ],
+    "conflict": [
+      {
+        "text": "The artifact no longer matches the expected logical digest. The earlier snapshot was not delivered.",
+        "category": "metadata",
+        "confidence": null,
+        "source_type": "status"
+      }
+    ],
+    "missing": [
+      {
+        "text": "Artifact is missing, unsafe, unreadable, or exceeds the read limit.",
+        "category": "metadata",
+        "confidence": null,
+        "source_type": "status"
+      }
+    ]
+  }
+}

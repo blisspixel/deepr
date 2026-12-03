@@ -391,7 +391,12 @@ Distillr produces filesystem artifacts. The MCP `query_library` tool returns met
 }
 ```
 
-**Deepr absorbs as:** The synthesis files become expert knowledge (beliefs with citations). Individual paper insights are available for drill-down but not bulk-loaded into the expert's active memory (too much noise). The expert retains: "I have deep knowledge of embedded finance platform economics from 12 papers (ingested 2026-05-07, synthesis confidence: multi-source)."
+The parser stages the explicit ingestion counts and synthesis path as operation
+metadata. It preserves search previews as discovery records. A supplied
+artifact read keeps its body or section and the producer's snapshot metadata.
+Source kind can remain unknown and claim confidence is unassessed. An operator
+must separately select and review material for admission. External skill
+execution remains gated. [Handoff contract](design/distillr-source-handoff.md).
 
 ### Primr -> Deepr
 

@@ -335,6 +335,18 @@ def test_stored_perspective_read_does_not_migrate_or_write_expert_storage():
     assert "edges" not in json.loads(belief_file.read_text(encoding="utf-8"))
 
 
+def test_compact_file_refs_preserve_spaces_without_rendering_multiline_data():
+    assert ExpertCouncil._compact_refs(
+        [
+            "report:file:field notes.md",
+            "A quoted excerpt",
+            "report:file:two\nlines.md",
+            "report:file:two\tcolumns.md",
+            "report:file:field notes.md",
+        ]
+    ) == ["report:file:field notes.md"]
+
+
 def test_stored_perspective_discloses_grounding_assurance():
     """A verified belief is annotated for the synthesis model; unverified is not.
 

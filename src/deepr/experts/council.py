@@ -251,7 +251,11 @@ class ExpertCouncil:
         seen: set[str] = set()
         for ref in refs:
             token = str(ref).strip()
-            if not token or any(ch.isspace() for ch in token):
+            if not token or not token.isprintable():
+                continue
+            # File absorption uses the basename verbatim. Spaces are part of
+            # that identifier, while untyped prose excerpts stay out of this list.
+            if " " in token and not token.startswith("report:file:"):
                 continue
             if len(token) > _MAX_REF_CHARS:
                 token = token[: _MAX_REF_CHARS - 3] + "..."

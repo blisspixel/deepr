@@ -10,6 +10,81 @@ from deepr.experts.skills.knowledge_absorber import KnowledgeAbsorber
 
 
 class TestDistillrAbsorption:
+    def test_search_count_is_not_ingestion_and_preview_keeps_snapshot_identity(self):
+        hit = {
+            "path": "topics/tern/video.md",
+            "preview": "Copper",
+            "score": 9.1,
+            "origin": "source",
+            "artifact_type": "insights",
+            "content_sha256": "a" * 64,
+        }
+        found = KnowledgeAbsorber().categorize_distillr_response({"results": [hit], "count": 1})
+        assert [(r.category, r.source_type, r.confidence, r.text) for r in found] == [
+            ("discovery", "unknown", None, "Copper")
+        ]
+        assert found[0].raw_data["entry"] == hit
+
+    def test_mixed_source_entries_keep_the_declared_kind_and_missing_kind_is_unknown(self):
+        entries = [
+            {"kind": "recommendation", "text": "D wrote Copper."},
+            {"source_type": "paper", "text": "The paper says Silver."},
+            {"text": "Unknown origin."},
+        ]
+        found = KnowledgeAbsorber().categorize_distillr_response({"result": {"items": entries}})
+        assert [r.source_type for r in found] == ["recommendation", "paper", "unknown"]
+        assert all(r.confidence is None and r.category == "source_material" for r in found)
+        assert [r.raw_data["entry"] for r in found] == entries
+
+    def test_conflicting_kind_fields_remain_available_without_selecting_one(self):
+        entry = {"kind": "recommendation", "source_type": "paper", "text": "Comment D1."}
+        [row] = KnowledgeAbsorber().categorize_distillr_response({"items": [entry]})
+        assert row.source_type == "unknown" and row.raw_data["entry"] == entry
+
+    def test_section_read_retains_range_and_whole_artifact_digest(self):
+        data = {
+            "path": "topics/t/insights.md",
+            "content": "At 00:17 the speaker said Silver.",
+            "evidence": {"artifact_type": "video_insight", "content_sha256": "a" * 64},
+            "delivered": {
+                "range": "section",
+                "section": "Transcript",
+                "truncated": True,
+                "whole_artifact_sha256": "a" * 64,
+            },
+        }
+        [row] = KnowledgeAbsorber().categorize_distillr_response(data, tool="distillr/read_insight")
+        assert (row.category, row.source_type, row.text, row.confidence) == (
+            "source_material",
+            "artifact",
+            data["content"],
+            None,
+        )
+        assert row.raw_data == data
+
+    def test_conflict_does_not_deliver_content_even_with_stale_fields(self):
+        data = {
+            "status": "conflict",
+            "error": "Snapshot changed",
+            "content": "old passage",
+            "path": "topics/t/insights.md",
+            "results": ["old hit"],
+        }
+        [row] = KnowledgeAbsorber().categorize_distillr_response(data)
+        assert row.category == "metadata" and row.text == "Snapshot changed" and row.confidence is None
+        assert row.raw_data == data
+
+    def test_ingestion_counts_require_whole_items_and_exclude_search_totals(self):
+        payload = {
+            "papers_ingested": 2.0,
+            "sites_ingested": True,
+            "videos_ingested": 3.5,
+            "items_ingested": -1,
+            "count": 15,
+        }
+        [receipt] = KnowledgeAbsorber().categorize_distillr_response(payload)
+        assert receipt.raw_data["counts"] == {"papers": 2}
+
     def test_synthesis_and_counts_produce_headline_finding(self) -> None:
         absorber = KnowledgeAbsorber()
         payload = {
@@ -23,8 +98,8 @@ class TestDistillrAbsorption:
 
         assert findings
         headline = findings[0]
-        assert headline.category == "academic"
-        assert headline.confidence >= 0.7
+        assert headline.category == "metadata"
+        assert headline.confidence is None
         assert "embedded_finance" in headline.text
         assert "12 papers" in headline.text
         # Provenance: points back at the corpus synthesis artifact.
@@ -42,7 +117,8 @@ class TestDistillrAbsorption:
         findings = absorber.categorize_distillr_response(payload)
         texts = [f.text for f in findings]
         assert "one" in texts and "two" in texts and "three" in texts
-        assert all(f.category == "academic" for f in findings)
+        assert findings[0].category == "metadata"
+        assert all(f.category == "source_material" for f in findings[1:])
 
     def test_only_first_list_key_used_to_avoid_double_count(self) -> None:
         # Both insights and results present: only insights consumed.
@@ -60,7 +136,7 @@ class TestDistillrAbsorption:
         absorber = KnowledgeAbsorber()
         findings = absorber.categorize_distillr_response({"summary": "nothing found"}, topic="quantum")
         assert len(findings) == 1
-        assert findings[0].category == "academic"
+        assert findings[0].category == "metadata"
         assert "quantum" in findings[0].text
 
     def test_proxy_result_wrapper_unwrapped(self) -> None:
@@ -68,7 +144,7 @@ class TestDistillrAbsorption:
         findings = absorber.categorize_distillr_response(
             {"result": {"topic": "x", "papers_ingested": 2, "synthesis_path": "s.md"}}
         )
-        assert findings and findings[0].category == "academic"
+        assert findings and findings[0].category == "metadata"
 
     def test_topic_inferred_from_query_key(self) -> None:
         absorber = KnowledgeAbsorber()

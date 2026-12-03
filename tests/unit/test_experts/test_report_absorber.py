@@ -1110,6 +1110,46 @@ class TestGroundingCheck:
         assert absorber.belief_store.beliefs == {}
 
     @pytest.mark.asyncio
+    async def test_same_vendor_unsupported_evidence_reports_the_scope_of_the_check(self, tmp_path):
+        content = _claims_json(
+            {"statement": "The outdoor rule applies", "confidence": 0.9, "evidence": ["indoor calibration only"]}
+        )
+        verdict = CheckVerdict(False, CheckAssurance.SAME_VENDOR_FRESH_CONTEXT, "local", "Outdoor use is unstated.")
+        absorber = _grounding_absorber(content, tmp_path, _checker(verdict))
+        result = (await absorber.absorb("rep1", "report")).to_dict()
+        assert (
+            result["rejected"][0]["detail"]
+            == "the grounding checker found the claim unsupported by the supplied evidence"
+        )
+        assert result["grounding_flagged"][0]["checker_vendor"] == "local"
+        assert result["grounding_flagged"][0]["reason"] == verdict.reason
+        assert result["added_count"] == 0
+
+    @pytest.mark.asyncio
+    async def test_admitted_file_with_spaces_reaches_reader_after_reopen(self, tmp_path):
+        from deepr.experts.consult_prompt import build_synthesis_packet
+        from deepr.experts.council import ExpertCouncil
+
+        excerpt = "At 00:17 Lin specified an amber sleeve for indoor calibration."
+        content = _claims_json(
+            {"statement": "Indoor calibration requires an amber sleeve.", "confidence": 0.9, "evidence": [excerpt]}
+        )
+        absorber = _grounding_absorber(
+            content,
+            tmp_path,
+            _checker(CheckVerdict(True, CheckAssurance.SAME_VENDOR_FRESH_CONTEXT, "local", "fixture verdict")),
+        )
+        result = await absorber.absorb("file:V9 selected section.md", excerpt)
+        assert result.to_dict()["added_count"] == 1
+        reopened = BeliefStore("Test Expert", storage_dir=tmp_path / "beliefs")
+        question = "What does indoor calibration require?"
+        perspective = ExpertCouncil().build_stored_perspective(question, "Test Expert", "ai", reopened.beliefs.values())
+        assert perspective is not None
+        packet, _ = build_synthesis_packet(question, [perspective])
+        assert "report:file:V9 selected section.md" in packet
+        assert excerpt not in packet
+
+    @pytest.mark.asyncio
     async def test_later_grounding_failure_leaves_all_candidates_uncommitted(self, tmp_path):
         content = _claims_json(
             {"statement": "First factual claim", "confidence": 0.9, "evidence": ["first source"]},

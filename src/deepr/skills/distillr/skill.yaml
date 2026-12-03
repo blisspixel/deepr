@@ -1,6 +1,6 @@
 name: distillr
-version: 0.2.0
-description: Native first-party source ingestion. Turns YouTube videos, websites, and arXiv papers into a structured Markdown corpus with cross-source synthesis. Powered by the distillr MCP server. Spends model budget, so ingestion is approval-gated; searching the existing corpus is free. Tool names verified against distillr v0.11.1 (2026-06-11).
+version: 0.2.1
+description: Distillr source library inventory. Search previews identify a Markdown snapshot and read responses describe the delivered range. External skill execution remains gated.
 domains: ["academic", "literature", "corpus", "research-sources"]
 
 triggers:
@@ -10,33 +10,53 @@ triggers:
 tools:
   - name: find_insights
     type: mcp
-    description: |
-      Search the existing distillr corpus without ingesting anything new.
-      Free. ALWAYS try this first: the expert may already have a synthesized
-      corpus on the topic, in which case no paid ingestion is needed.
-      Returns matching insights with paths; follow up with read_insight.
+    description: Search an existing topic for ranked artifact previews and their logical Markdown digests.
     server:
       command: distill-mcp
       args: []
     remote_tool_name: find_insights
     parameters:
-      query:
-        type: string
-        description: Topic or question to search the existing corpus for
+      type: object
+      required: [topic, query]
+      properties:
+        topic:
+          type: string
+        query:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
     cost_tier: free
     timeout_seconds: 60
 
   - name: read_insight
     type: mcp
-    description: Read one insight document from the corpus by path (free; pair with find_insights).
+    description: Read a body or named section of an artifact, optionally bound to the snapshot returned by search.
     server:
       command: distill-mcp
       args: []
     remote_tool_name: read_insight
     parameters:
-      path:
-        type: string
-        description: Insight path returned by find_insights
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        section:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 256
+        expected_content_sha256:
+          type: [string, "null"]
+          minLength: 64
+          maxLength: 64
+          pattern: '^[0-9a-f]{64}$'
     cost_tier: free
     timeout_seconds: 60
 

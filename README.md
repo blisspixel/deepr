@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.16-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.16)
+[![Version](https://img.shields.io/badge/version-2.51.17-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.17)
 
 **Persistent domain experts built from bounded, auditable research.**
 
@@ -326,6 +326,9 @@ eras and published Agent Plugins `1.0.0`. See the
 for tested behavior and the distinction from draft standards and host certification.
 
 ## Direction
+
+v2.51.17 distinguishes Distillr search previews, ingestion metadata and read
+passages during staging. [Source handoff](docs/design/distillr-source-handoff.md).
 
 v2.51.16 shows the recorded kind of a retained passage and scopes the fetch-date
 summary to sources the reader actually receives.

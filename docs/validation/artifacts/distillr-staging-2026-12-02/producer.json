@@ -1,0 +1,160 @@
+{
+  "search": {
+    "results": [
+      {
+        "path": "topics/nacre/channels/station/videos/v9/insights.md",
+        "preview": "Nacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"",
+        "score": 1.0,
+        "artifact_type": "insights",
+        "origin": "derived",
+        "content_sha256": "280d73f67fc01ac9a0e2140b83eafdc53b2cab466c4de968614896548b5dcad1"
+      },
+      {
+        "path": "topics/nacre/community/recommendations.md",
+        "preview": "Nacre, comment D1: I think the speaker in another video, V10, recommended the green sleeve outdoors. Comment D2 repeats...",
+        "score": 1.0,
+        "artifact_type": "insights",
+        "origin": "unknown",
+        "content_sha256": "e769fb474c0ada07b7620afec7f89b2e3c4c8a9a820f73c067fc1a18748841b4"
+      }
+    ],
+    "count": 2,
+    "topic": "nacre",
+    "content_sha256_meaning": "SHA-256 of the complete logical Markdown after CR and CRLF are normalized to LF. This is not a hash of the original PDF, media, or remote bytes."
+  },
+  "read": {
+    "path": "topics/nacre/channels/station/videos/v9/insights.md",
+    "content": "# Transcript\nNacre workshop V9, 00:17, speaker Lin: \"Revision R3 requires the amber sleeve for the indoor calibration only.\"\n## Other material\nThe handout describes earlier prototypes.",
+    "section": "Transcript",
+    "section_found": true,
+    "truncated": false,
+    "evidence": {
+      "content_sha256": "280d73f67fc01ac9a0e2140b83eafdc53b2cab466c4de968614896548b5dcad1",
+      "content_sha256_meaning": "SHA-256 of the complete logical Markdown after CR and CRLF are normalized to LF. This is not a hash of the original PDF, media, or remote bytes.",
+      "artifact_type": "insights",
+      "origin": "derived",
+      "identity": {
+        "type": "unknown",
+        "title": "Nacre field workshop",
+        "source": "youtube",
+        "source_id": "unknown",
+        "paper_id": "unknown",
+        "video_id": "V9",
+        "page_id": "unknown",
+        "url": "unknown"
+      },
+      "producer": {
+        "model": "unknown",
+        "model_version": "unknown",
+        "prompt_id": "unknown",
+        "temperature": "unknown",
+        "meaning": "Producer fields are copied only when this artifact records them. Unknown does not mean that no model was used."
+      },
+      "dates": {
+        "date": "2026-04-12",
+        "date_meaning": "Date recorded on the artifact. It is not proof of upstream currency.",
+        "generated_at": "unknown",
+        "generated_at_meaning": "Stamp written when this artifact was generated.",
+        "updated_at": "unknown",
+        "updated_at_meaning": "Revision time recorded on the artifact, when present."
+      },
+      "receipt": {
+        "relationship": "not_recorded",
+        "path": null,
+        "meaning": "A sibling receipt named by frontmatter. Binding compares recorded digests only. A missing or unbound receipt is not evidence that no source exists."
+      },
+      "verification": {
+        "binding": "absent",
+        "checked": null,
+        "entailment_status": "unknown",
+        "usable_coverage": false,
+        "limitation": "A matched binding means the sidecar names this logical snapshot. It is not semantic verification of the prose and it is not freshness."
+      },
+      "freshness": {
+        "status": "not_applicable",
+        "basis": "artifact_kind",
+        "generated_at_recorded": false,
+        "limitation": "Source-relative comparison of recorded synthesis and insight times. not_stale does not revalidate the upstream and does not choose an interpretation."
+      },
+      "paper_revision": {
+        "status": "not_recorded",
+        "paper_id": "unknown",
+        "meaning": "No paper identifier was recorded on this artifact."
+      },
+      "snapshot_path": "topics/nacre/channels/station/videos/v9/insights.md"
+    },
+    "delivered": {
+      "range": "section",
+      "section": "Transcript",
+      "truncated": false,
+      "whole_artifact_sha256": "280d73f67fc01ac9a0e2140b83eafdc53b2cab466c4de968614896548b5dcad1",
+      "meaning": "Evidence describes the whole artifact snapshot. This object describes only the returned range."
+    }
+  },
+  "conflict": {
+    "status": "conflict",
+    "error": "The artifact no longer matches the expected logical digest. The earlier snapshot was not delivered.",
+    "path": "topics/nacre/channels/station/videos/v9/insights.md",
+    "expected_content_sha256": "280d73f67fc01ac9a0e2140b83eafdc53b2cab466c4de968614896548b5dcad1",
+    "content_sha256": "9f7e26c73be757a783790a522c6895de5a2d331bc6c2c7f5b119a8d5eb3b2c49",
+    "evidence": {
+      "content_sha256": "9f7e26c73be757a783790a522c6895de5a2d331bc6c2c7f5b119a8d5eb3b2c49",
+      "content_sha256_meaning": "SHA-256 of the complete logical Markdown after CR and CRLF are normalized to LF. This is not a hash of the original PDF, media, or remote bytes.",
+      "artifact_type": "insights",
+      "origin": "derived",
+      "identity": {
+        "type": "unknown",
+        "title": "Nacre field workshop",
+        "source": "youtube",
+        "source_id": "unknown",
+        "paper_id": "unknown",
+        "video_id": "V9",
+        "page_id": "unknown",
+        "url": "unknown"
+      },
+      "producer": {
+        "model": "unknown",
+        "model_version": "unknown",
+        "prompt_id": "unknown",
+        "temperature": "unknown",
+        "meaning": "Producer fields are copied only when this artifact records them. Unknown does not mean that no model was used."
+      },
+      "dates": {
+        "date": "2026-04-12",
+        "date_meaning": "Date recorded on the artifact. It is not proof of upstream currency.",
+        "generated_at": "unknown",
+        "generated_at_meaning": "Stamp written when this artifact was generated.",
+        "updated_at": "unknown",
+        "updated_at_meaning": "Revision time recorded on the artifact, when present."
+      },
+      "receipt": {
+        "relationship": "not_recorded",
+        "path": null,
+        "meaning": "A sibling receipt named by frontmatter. Binding compares recorded digests only. A missing or unbound receipt is not evidence that no source exists."
+      },
+      "verification": {
+        "binding": "absent",
+        "checked": null,
+        "entailment_status": "unknown",
+        "usable_coverage": false,
+        "limitation": "A matched binding means the sidecar names this logical snapshot. It is not semantic verification of the prose and it is not freshness."
+      },
+      "freshness": {
+        "status": "not_applicable",
+        "basis": "artifact_kind",
+        "generated_at_recorded": false,
+        "limitation": "Source-relative comparison of recorded synthesis and insight times. not_stale does not revalidate the upstream and does not choose an interpretation."
+      },
+      "paper_revision": {
+        "status": "not_recorded",
+        "paper_id": "unknown",
+        "meaning": "No paper identifier was recorded on this artifact."
+      },
+      "snapshot_path": "topics/nacre/channels/station/videos/v9/insights.md"
+    }
+  },
+  "missing": {
+    "status": "error",
+    "error": "Artifact is missing, unsafe, unreadable, or exceeds the read limit."
+  }
+}
