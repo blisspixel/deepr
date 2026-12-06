@@ -334,7 +334,7 @@ def test_workflows_do_not_cancel_runs() -> None:
         path.name: yaml.safe_load(path.read_text(encoding="utf-8")) for path in sorted(workflow_dir.glob("*.yml"))
     }
 
-    assert set(documents) == {"ci.yml", "mutation.yml", "release.yml"}
+    assert set(documents) == {"ci.yml", "dependency-auto-merge.yml", "mutation.yml", "release.yml"}
     assert "concurrency" not in documents["ci.yml"]
     assert "concurrency" not in documents["release.yml"]
     for name, document in documents.items():

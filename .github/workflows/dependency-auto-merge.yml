@@ -10,6 +10,7 @@ permissions:
 concurrency:
   group: dependency-auto-merge-${{ github.event.pull_request.number }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   auto-merge:
