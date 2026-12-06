@@ -1,0 +1,54 @@
+name: Dependency auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dependency-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  auto-merge:
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read update metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Queue squash merge for patch, minor and security updates
+        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+          VERSION: ${{ steps.meta.outputs.new-version }}
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+        run: |
+          if [ -n "$GROUP" ]; then
+            subject="Update $GROUP dependencies"
+          else
+            subject="Update $NAMES to $VERSION"
+          fi
+          gh pr merge --auto --squash --subject "$subject" --body "" "$PR_URL"
+      - name: Track major updates in an issue
+        if: steps.meta.outputs.update-type == 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          NAMES: ${{ steps.meta.outputs.dependency-names }}
+          VERSION: ${{ steps.meta.outputs.new-version }}
+        run: |
+          title="Major update: $NAMES to $VERSION"
+          existing=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number')
+          if [ -z "$existing" ]; then
+            gh issue create --title "$title" --body "A major version update is open at $PR_URL. It needs a manual review and stays open until then."
+          fi

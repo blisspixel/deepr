@@ -1,0 +1,151 @@
+# Daily dependency updates. Minor and patch updates are grouped per
+# ecosystem; major updates open on their own.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "26 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      github-actions-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "npm"
+    directory: "/src/deepr/web/frontend"
+    schedule:
+      interval: "cron"
+      cronjob: "27 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "28 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      uv-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "pip"
+    directories:
+      - "/deploy/aws/src/api"
+      - "/deploy/azure/functions"
+      - "/deploy/gcp/functions"
+      - "/deploy/shared"
+    schedule:
+      interval: "cron"
+      cronjob: "29 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      pip-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/deploy/aws/src/worker"
+      - "/deploy/mcp-http"
+    schedule:
+      interval: "cron"
+      cronjob: "30 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      docker-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/deploy/mcp-http"
+      - "/mcp"
+    schedule:
+      interval: "cron"
+      cronjob: "31 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      docker-compose-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "32 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      pre-commit-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  - package-ecosystem: "terraform"
+    directories:
+      - "/deploy/gcp"
+      - "/deploy/mcp-http/gcp-cloud-run"
+    schedule:
+      interval: "cron"
+      cronjob: "33 3 * * *"
+      timezone: "America/Los_Angeles"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 2
+      semver-major-days: 5
+    groups:
+      terraform-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
