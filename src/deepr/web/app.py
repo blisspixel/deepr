@@ -31,7 +31,6 @@ from deepr.security.http_auth import (
     presented_secret_from_dashboard_cookie,
 )
 from deepr.security.key_quarantine import quarantine_metered_keys
-from deepr.utils.security import is_loopback_bind_host
 from deepr.services.provider_completion import authoritative_completion_usage
 
 # Shared sync-to-async bridge, retaining the historical local alias.

@@ -145,8 +145,11 @@ def iter_mutation_audit(path: Path, since: datetime | None = None) -> list[Exper
             if not line:
                 continue
             try:
-                entry = ExpertMutationAuditEntry.from_dict(json.loads(line))
-            except (json.JSONDecodeError, KeyError, ValueError) as exc:
+                payload = json.loads(line)
+                if not isinstance(payload, dict):
+                    raise TypeError("audit entry must be a JSON object")
+                entry = ExpertMutationAuditEntry.from_dict(payload)
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                 logger.warning("Skipping malformed expert mutation audit entry (%s:%d): %s", path, line_no, exc)
                 continue
             if since is not None and _aware(entry.timestamp) <= since:

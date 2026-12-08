@@ -121,20 +121,31 @@ def _resolved_model_needle(model: str) -> str:
     return _normalize_model_name(resolved)
 
 
-def _find_model_capability(model: str, *, require_token_pricing: bool = False) -> ModelCapability | None:
+def _find_model_capability(
+    model: str,
+    *,
+    require_token_pricing: bool = False,
+    provider: str | None = None,
+) -> ModelCapability | None:
     """Find the most specific registry entry for a provider model string."""
     needle = _resolved_model_needle(model)
     candidates = list(MODEL_CAPABILITIES.values())
     if require_token_pricing:
         candidates = [cap for cap in candidates if cap.input_cost_per_1m > 0]
+    search_groups: list[list[ModelCapability]] = [candidates]
+    if provider:
+        matched = [cap for cap in candidates if provider_matches_model_contract(provider, cap.provider)]
+        rest = [cap for cap in candidates if not provider_matches_model_contract(provider, cap.provider)]
+        search_groups = [group for group in (matched, rest) if group]
 
-    for cap in candidates:
-        if _normalize_model_name(cap.model) == needle:
-            return cap
+    for group in search_groups:
+        for cap in group:
+            if _normalize_model_name(cap.model) == needle:
+                return cap
 
-    for cap in sorted(candidates, key=lambda c: len(c.model or ""), reverse=True):
-        if _model_matches(_normalize_model_name(cap.model), needle):
-            return cap
+        for cap in sorted(group, key=lambda c: len(c.model or ""), reverse=True):
+            if _model_matches(_normalize_model_name(cap.model), needle):
+                return cap
 
     return None
 
@@ -177,21 +188,26 @@ def _with_token_tier(model: str, prices: dict[str, float], input_tokens: int | N
     return prices
 
 
-def get_token_pricing(model: str, input_tokens: int | None = None) -> dict[str, float]:
+def get_token_pricing(model: str, input_tokens: int | None = None, *, provider: str | None = None) -> dict[str, float]:
     """Get input and output pricing per 1M tokens for a model."""
-    resolved = get_resolved_token_pricing(model, input_tokens=input_tokens)
+    resolved = get_resolved_token_pricing(model, input_tokens=input_tokens, provider=provider)
     if resolved is not None:
         return resolved
     raise ValueError(f"No registry pricing for model {model!r}; unknown models cannot be billed at o4-mini rates")
 
 
-def get_resolved_token_pricing(model: str, input_tokens: int | None = None) -> dict[str, float] | None:
+def get_resolved_token_pricing(
+    model: str,
+    input_tokens: int | None = None,
+    *,
+    provider: str | None = None,
+) -> dict[str, float] | None:
     """Return trusted registered token pricing, without an estimation fallback."""
     normalized = _resolved_model_needle(model)
     for model_name, pricing in _SPECIALIZED_TOKEN_PRICING.items():
         if _normalize_model_name(model_name) == normalized:
             return dict(pricing)
-    cap = _find_model_capability(model, require_token_pricing=True)
+    cap = _find_model_capability(model, require_token_pricing=True, provider=provider)
     if cap is not None:
         return _with_token_tier(
             model,
@@ -224,9 +240,9 @@ def get_cost_estimate(model: str, input_tokens: int | None = None) -> float:
     return base
 
 
-def get_resolved_model_capability(model: str) -> ModelCapability | None:
+def get_resolved_model_capability(model: str, *, provider: str | None = None) -> ModelCapability | None:
     """Return the exact registry pricing/context contract for a model alias."""
-    return _find_model_capability(model, require_token_pricing=True)
+    return _find_model_capability(model, require_token_pricing=True, provider=provider)
 
 
 def get_resolved_model_contract_identity(model: str) -> tuple[str, str] | None:

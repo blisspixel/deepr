@@ -90,6 +90,8 @@ class Edge:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Edge:
+        if not isinstance(data, dict):
+            raise TypeError(f"Edge record must be a dict, got {type(data).__name__}")
         raw_obs = data.get("provenance_observations") or []
         observations: list[dict[str, Any]] = []
         if isinstance(raw_obs, list):
@@ -102,14 +104,16 @@ class Edge:
                     obs = {"provenance": prov, "temporal_context": ctx}
                     if obs not in observations:
                         observations.append(obs)
+        raw_prov = data.get("provenance")
+        raw_contexts = data.get("temporal_contexts")
         return cls(
             src_id=data["src_id"],
             dst_id=data["dst_id"],
             edge_type=data["edge_type"],
-            provenance=list(data.get("provenance", [])),
+            provenance=list(raw_prov) if isinstance(raw_prov, list) else [],
             temporal_contexts=[
                 normalized
-                for raw in data.get("temporal_contexts", [])
+                for raw in (raw_contexts if isinstance(raw_contexts, list) else [])
                 if (normalized := normalize_temporal_context(raw))
             ],
             provenance_observations=observations,

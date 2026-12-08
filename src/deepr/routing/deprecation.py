@@ -404,21 +404,50 @@ AZURE_DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     "gpt-4.1-nano": _azure_entry("gpt-4.1-nano", "gpt-6-luna", "2027-04-14"),
 }
 
+AZURE_DEPRECATION_REGISTRY.update(
+    {f"{model}-2025-08-07": AZURE_DEPRECATION_REGISTRY[model] for model in ("gpt-5", "gpt-5-mini", "gpt-5-nano")}
+)
+AZURE_DEPRECATION_REGISTRY["o3-2025-04-16"] = AZURE_DEPRECATION_REGISTRY["o3"]
+
 AZURE_PROVIDERS = frozenset({"azure", "azure-foundry"})
+_KNOWN_PROVIDER_PREFIXES = frozenset(
+    {"openai", "xai", "grok", "gemini", "google", "anthropic", "claude", "azure", "azure-foundry", "azure_foundry"}
+)
+
+
+def _normalize_provider(provider: str | None) -> str | None:
+    if provider is None:
+        return None
+    normalized = provider.strip().casefold().replace("_", "-")
+    collapsed = normalized.replace("-", "").replace(" ", "")
+    if collapsed in {"azure", "azureopenai"}:
+        return "azure"
+    if collapsed == "azurefoundry":
+        return "azure-foundry"
+    return normalized
 
 
 def _lookup(registry: dict[str, DeprecationEntry], model: str) -> DeprecationEntry | None:
-    # Exact match
-    if model in registry:
-        return registry[model]
+    candidates = [model]
+    hyphenated = model.replace(".", "-")
+    if hyphenated != model:
+        candidates.append(hyphenated)
+    dotted = model.replace("-", ".")
+    if dotted != model:
+        candidates.append(dotted)
+
+    for candidate in candidates:
+        if candidate in registry:
+            return registry[candidate]
 
     # Prefix match for versioned variants (e.g. "gpt-4o-2024-08-06")
     # Sort by key length descending so "gpt-4o-mini" matches before "gpt-4o"
     for key in sorted(registry, key=len, reverse=True):
         if not registry[key].match_prefix:
             continue
-        if model.startswith(key + "-") or model.startswith(key + "/"):
-            return registry[key]
+        for candidate in candidates:
+            if candidate.startswith(key + "-") or candidate.startswith(key + "/"):
+                return registry[key]
 
     return None
 
@@ -430,8 +459,16 @@ def check_deprecation(model: str, provider: str | None = None) -> DeprecationEnt
     then falls back to prefix matching. Azure providers use the Azure schedule;
     every other provider (or None) uses the direct provider-API table.
     """
-    registry = AZURE_DEPRECATION_REGISTRY if provider in AZURE_PROVIDERS else DEPRECATION_REGISTRY
-    return _lookup(registry, model)
+    normalized_provider = _normalize_provider(provider)
+    normalized_model = model.strip().lower()
+    if "/" in normalized_model:
+        prefix, remainder = normalized_model.split("/", 1)
+        if prefix in _KNOWN_PROVIDER_PREFIXES:
+            if normalized_provider is None:
+                normalized_provider = _normalize_provider(prefix)
+            normalized_model = remainder
+    registry = AZURE_DEPRECATION_REGISTRY if normalized_provider in AZURE_PROVIDERS else DEPRECATION_REGISTRY
+    return _lookup(registry, normalized_model)
 
 
 def is_shutdown(model: str, *, provider: str | None = None, today: date | None = None) -> bool:

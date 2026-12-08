@@ -308,14 +308,14 @@ class Belief:
             id=data.get("id", ""),
             claim=data["claim"],
             confidence=data["confidence"],
-            evidence_refs=data.get("evidence_refs", []),
+            evidence_refs=list(data.get("evidence_refs") or []),
             domain=data.get("domain", ""),
-            created_at=_as_utc(data["created_at"]) if "created_at" in data else now,
-            updated_at=_as_utc(data["updated_at"]) if "updated_at" in data else now,
-            contradictions_with=data.get("contradictions_with", []),
+            created_at=_as_utc(data["created_at"]) if data.get("created_at") else now,
+            updated_at=_as_utc(data["updated_at"]) if data.get("updated_at") else now,
+            contradictions_with=list(data.get("contradictions_with") or []),
             source_type=data.get("source_type", "learned"),
             decay_rate=data.get("decay_rate", 0.01),
-            history=data.get("history", []),
+            history=list(data.get("history") or []),
             # Pre-floor beliefs default tertiary: retroactive honesty
             trust_class=data.get("trust_class", "tertiary"),
             grounding_assurance=data.get("grounding_assurance", "unverified"),
@@ -421,8 +421,8 @@ class BeliefChange:
             old_confidence=float(data.get("old_confidence", 0.0)),
             reason=data.get("reason", ""),
             evidence=data.get("evidence", ""),
-            timestamp=datetime.fromisoformat(data["timestamp"]) if data.get("timestamp") else _utc_now(),
-            invalidated_at=(datetime.fromisoformat(data["invalidated_at"]) if data.get("invalidated_at") else None),
+            timestamp=_as_utc(data["timestamp"]) if data.get("timestamp") else _utc_now(),
+            invalidated_at=(_as_utc(data["invalidated_at"]) if data.get("invalidated_at") else None),
             snapshot=data.get("snapshot"),
         )
 
@@ -610,8 +610,11 @@ class BeliefStore:
                 if not line:
                     continue
                 try:
-                    change = BeliefChange.from_dict(json.loads(line))
-                except (json.JSONDecodeError, KeyError, ValueError) as exc:
+                    raw_event = json.loads(line)
+                    if not isinstance(raw_event, dict):
+                        raise TypeError("event line must be a JSON object")
+                    change = BeliefChange.from_dict(raw_event)
+                except (json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
                     logger.warning("Skipping malformed belief event (%s:%d): %s", self.events_path, line_no, exc)
                     continue
                 ts = change.timestamp if change.timestamp.tzinfo else change.timestamp.replace(tzinfo=UTC)
@@ -1077,7 +1080,7 @@ class BeliefStore:
         Returns:
             List of recent changes
         """
-        return self.changes[-limit:]
+        return self.changes[-limit:] if limit > 0 else []
 
     def get_recent_invalidations(self, limit: int = 5) -> list[BeliefChange]:
         """Recent archive/revise events that retire or supersede a claim.

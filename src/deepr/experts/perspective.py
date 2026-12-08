@@ -334,8 +334,10 @@ def what_changed(store: BeliefStore, since: datetime, *, expert_name: str = "") 
         # newer than `since`, older changes in the requested range were
         # dropped.
         changes = list(store.changes)
-        if changes and min(c.timestamp for c in changes) > since and len(changes) >= 100:
-            delta.window_truncated = True
+        if len(changes) >= 100:
+            oldest = min((c.timestamp if c.timestamp.tzinfo else c.timestamp.replace(tzinfo=UTC)) for c in changes)
+            if oldest > since:
+                delta.window_truncated = True
 
     for change in changes:
         ts = change.timestamp if change.timestamp.tzinfo else change.timestamp.replace(tzinfo=UTC)

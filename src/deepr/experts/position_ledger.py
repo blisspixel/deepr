@@ -39,13 +39,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.record_identity import normalize_text, position_thread_id, version_id
-from deepr.experts.record_time import END_OF_TIME, contains, is_open, utc_now
+from deepr.experts.record_time import END_OF_TIME, contains, is_open, parse_iso, utc_now
 
 POSITION_LEDGER_SCHEMA_VERSION = "deepr-position-ledger-v1"
 
@@ -215,13 +215,6 @@ def _content_of(position: Any, *, falsifier_resolution_date: str | None = None) 
     return "\n\x00".join(parts)
 
 
-def _timestamp_le(candidate: str, cutoff: str, cutoff_dt: datetime | None) -> bool:
-    cand_dt = parse_iso_temporal(candidate)
-    if cand_dt is not None and cutoff_dt is not None:
-        return cand_dt <= cutoff_dt
-    return bool(candidate) and candidate <= cutoff
-
-
 def _project_version_as_of(
     version: PositionVersion,
     *,
@@ -235,10 +228,11 @@ def _project_version_as_of(
     for event in version.corroboration_events:
         fp = str(event.get("corpus_fingerprint") or "").strip()
         rec_at = str(event.get("recorded_at") or "").strip()
-        if not fp:
+        rec_dt = parse_iso_temporal(rec_at)
+        if not fp or rec_dt is None:
             continue
         tracked_fps.add(fp)
-        if _timestamp_le(rec_at, at, at_dt):
+        if at_dt is not None and rec_dt <= at_dt:
             kept_events.append({"corpus_fingerprint": fp, "recorded_at": rec_at})
             if fp not in kept_fps:
                 kept_fps.append(fp)
@@ -305,9 +299,10 @@ class PositionLedger:
 
     def history_of(self, thread_id: str) -> list[PositionVersion]:
         """Every statement of one position, oldest first."""
+        epoch_min = datetime.min.replace(tzinfo=UTC)
         return sorted(
             (v for v in self.versions if v.thread_id == thread_id),
-            key=lambda v: (v.recorded_at, v.seq),
+            key=lambda v: (parse_iso(v.recorded_at) or epoch_min, v.recorded_at, v.seq),
         )
 
     def as_of(self, at: str) -> list[PositionVersion]:
@@ -458,7 +453,12 @@ def load_ledger(path: Path, *, expert_name: str = "") -> PositionLedger:
     if not path.exists():
         return PositionLedger(expert_name=expert_name)
     try:
-        return PositionLedger.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(parsed, dict):
+            raise LedgerUnreadableError(f"position ledger at {path} must be a JSON object")
+        return PositionLedger.from_dict(parsed)
+    except LedgerUnreadableError:
+        raise
     except (json.JSONDecodeError, OSError, TypeError, ValueError) as exc:
         raise LedgerUnreadableError(f"position ledger at {path} is unreadable: {exc}") from exc
 

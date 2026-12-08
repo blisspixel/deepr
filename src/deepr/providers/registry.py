@@ -545,13 +545,13 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         ],
         weaknesses=[
             "Weaker than reasoning variant on complex analysis",
-            "DEPRECATED: Retires May 15, 2026. Successor: Grok 4.20 Non-Reasoning",
+            "DEPRECATED: Retires May 15, 2026. Successor: Grok 4.3 (none reasoning effort)",
         ],
         input_cost_per_1m=0.20,
         output_cost_per_1m=0.50,
         cached_input_cost_per_1m=0.05,
         deprecated=True,
-        successor="xai/grok-4-20-non-reasoning",
+        successor="xai/grok-4-3",
     ),
     "xai/grok-build-0-1": ModelCapability(
         provider="xai",
@@ -604,11 +604,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         context_window=1_000_000,
         specializations=["speed", "factual"],
         strengths=["Grok 4 Fast without reasoning overhead"],
-        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: Grok 4.20 Non-Reasoning"],
+        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: Grok 4.3 (none reasoning effort)"],
         input_cost_per_1m=0.50,
         output_cost_per_1m=1.50,
         deprecated=True,
-        successor="xai/grok-4-20-non-reasoning",
+        successor="xai/grok-4-3",
     ),
     "xai/grok-4-0709": ModelCapability(
         provider="xai",
@@ -647,11 +647,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         context_window=8_000,
         specializations=["image_generation"],
         strengths=["Professional image generation"],
-        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: grok-imagine-image"],
+        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: grok-imagine-image-2.0"],
         input_cost_per_1m=0.0,
         output_cost_per_1m=0.0,
         deprecated=True,
-        successor="xai/grok-imagine-image",
+        successor="xai/grok-imagine-image-2.0",
     ),
     # Google Models (Gemini). Selectable ids are the current lineup.
     # Older rows stay for historical settlement and are not routed.
@@ -1175,11 +1175,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
 MODEL_CAPABILITIES.update(OPENROUTER_CAPABILITIES | REVIEWED_CAPABILITIES)
 
 
-def get_token_pricing(model: str, input_tokens: int | None = None) -> dict[str, float]:
+def get_token_pricing(model: str, input_tokens: int | None = None, *, provider: str | None = None) -> dict[str, float]:
     """Get per-token pricing for a model."""
     from .registry_pricing import get_token_pricing as _get_token_pricing
 
-    return _get_token_pricing(model, input_tokens=input_tokens)
+    return _get_token_pricing(model, input_tokens=input_tokens, provider=provider)
 
 
 def get_cached_input_pricing(model: str, input_tokens: int | None = None) -> float | None:
@@ -1232,10 +1232,14 @@ def is_auto_selectable(provider: str, model: str, *, today: date | None = None) 
     Unregistered ids stay eligible unless a provider retirement record names them;
     dispatch gates still decide whether they can run.
     """
-    from deepr.routing.deprecation import check_deprecation
+    from deepr.routing.deprecation import AZURE_PROVIDERS, check_deprecation, is_shutdown
 
     cap = MODEL_CAPABILITIES.get(f"{provider}/{model}")
-    return _auto_selectable(cap, today) if cap is not None else check_deprecation(model, provider) is None
+    if cap is not None:
+        return _auto_selectable(cap, today)
+    if provider.strip().casefold().replace("_", "-") in AZURE_PROVIDERS:
+        return not is_shutdown(model, provider=provider, today=today)
+    return check_deprecation(model, provider) is None
 
 
 def get_models_by_specialization(specialization: str) -> list[ModelCapability]:

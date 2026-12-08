@@ -388,13 +388,15 @@ def _get_benchmark_rankings() -> dict[str, list[_RankingEntry]] | None:
 
     bench_dir = runtime_data_path("benchmarks")
     if not bench_dir.exists():
-        if _rankings_cache is None:
+        if _rankings_cache is None or _rankings_mtime != 0.0:
+            _rankings_mtime = 0.0
             _rankings_cache = _enrich_with_provisional(None)
         return _rankings_cache
 
     files = sorted(bench_dir.glob("benchmark_*.json"))
     if not files:
-        if _rankings_cache is None:
+        if _rankings_cache is None or _rankings_mtime != 0.0:
+            _rankings_mtime = 0.0
             _rankings_cache = _enrich_with_provisional(None)
         return _rankings_cache
 
@@ -805,9 +807,12 @@ class AutoModeRouter:
             if cap.preview_only:
                 continue
             if self._is_provider_usable(cap.provider):
-                if budget is None or cap.cost_per_query <= budget:
-                    if is_auto_selectable(cap.provider, cap.model):
-                        candidates.append((cap.provider, cap.model, cap.cost_per_query))
+                if (
+                    (budget is None or cap.cost_per_query <= budget)
+                    and is_auto_selectable(cap.provider, cap.model)
+                    and self._provider_router.is_circuit_available(cap.provider, cap.model)
+                ):
+                    candidates.append((cap.provider, cap.model, cap.cost_per_query))
 
         if candidates:
             candidates.sort(key=lambda x: x[2])  # Cheapest first
@@ -821,6 +826,7 @@ class AutoModeRouter:
                 not cap.preview_only
                 and self._is_provider_usable(cap.provider)
                 and is_auto_selectable(cap.provider, cap.model)
+                and self._provider_router.is_circuit_available(cap.provider, cap.model)
             ):
                 return (
                     cap.provider,
@@ -887,52 +893,24 @@ class AutoModeRouter:
         # Last resort: cheapest available from registry
         return self._cheapest_available(budget)
 
-    def _get_fallback(
-        self,
-        complexity: str,
-        task_type: str,
-        budget: float | None,
-    ) -> tuple[str, str, float, str]:
-        """Get fallback routing when primary provider circuit is open.
-
-        Checks both API key availability and circuit breaker state.
-
-        Returns:
-            Tuple of (provider, model, cost_estimate, reasoning)
-        """
-        # Try gemini as fallback for complex queries
-        if complexity == "complex" and self._is_provider_usable("gemini"):
-            if self._provider_router.is_circuit_available("gemini", "gemini-4-carbon"):
-                return (
-                    "gemini",
-                    "gemini-4-carbon",
-                    0.12,
-                    "Fallback to gemini-4-carbon (primary provider unavailable)",
-                )
-
-        # Retained OpenAI research default (o4-mini-deep-research shut down 2026-07-23).
-        if complexity in ("complex", "moderate") and self._is_provider_usable("openai"):
-            if self._provider_router.is_circuit_available("openai", "gpt-6.2-sol"):
-                return (
-                    "openai",
-                    "gpt-6.2-sol",
-                    MODEL_CAPABILITIES["openai/gpt-6.2-sol"].cost_per_query,
-                    "Fallback to gpt-6.2-sol (primary circuit open)",
-                )
-
-        # Try grok as universal fallback
-        if self._is_provider_usable("xai"):
-            if self._provider_router.is_circuit_available("xai", "grok-4-3"):
-                return (
-                    "xai",
-                    "grok-4-3",
-                    0.05,
-                    "Fallback to grok-4-3 (primary provider unavailable)",
-                )
-
-        # Last resort: ``_cheapest_available`` only returns a current model of a
-        # usable provider and raises ``AutoRoutingUnavailable`` otherwise; a
-        # fixed keyless fallback here once failed later at provider creation.
+    def _get_fallback(self, complexity: str, task_type: str, budget: float | None) -> tuple[str, str, float, str]:
+        """Get fallback routing when primary provider circuit is open."""
+        fallbacks: list[tuple[str, str, str]] = []
+        if complexity == "complex":
+            fallbacks.append(
+                ("gemini", "gemini-4-carbon", "Fallback to gemini-4-carbon (primary provider unavailable)")
+            )
+        if complexity in ("complex", "moderate"):
+            fallbacks.append(("openai", "gpt-6.2-sol", "Fallback to gpt-6.2-sol (primary circuit open)"))
+        fallbacks.append(("xai", "grok-4-3", "Fallback to grok-4-3 (primary provider unavailable)"))
+        for provider, model, reason in fallbacks:
+            cost = MODEL_CAPABILITIES[f"{provider}/{model}"].cost_per_query
+            if (
+                self._is_provider_usable(provider)
+                and (budget is None or cost <= budget)
+                and self._provider_router.is_circuit_available(provider, model)
+            ):
+                return (provider, model, cost, reason)
         return self._cheapest_available(budget=budget)
 
     def _build_summary(self, decisions: list[AutoModeDecision]) -> dict[str, _SummaryStats]:

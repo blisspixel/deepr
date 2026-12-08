@@ -26,15 +26,11 @@ def bounded_metered_completion_kwargs(
     kwargs: dict[str, Any],
 ) -> tuple[dict[str, Any], float]:
     """Bound one OpenAI request so its worst-case token bill fits a hold."""
-    from deepr.providers.registry import get_model_capability
+    from deepr.providers.registry import get_model_capability, get_token_pricing
 
     capability = get_model_capability("openai", model)
     if capability is None:
         raise ReportAbsorberCostError(f"Metered absorb model {model!r} has no exact OpenAI pricing contract")
-    input_rate = float(capability.input_cost_per_1m)
-    output_rate = float(capability.output_cost_per_1m)
-    if not all(isfinite(rate) and rate > 0 for rate in (input_rate, output_rate)):
-        raise ReportAbsorberCostError(f"Metered absorb model {model!r} has no positive token pricing contract")
 
     bounded = dict(kwargs)
     request_model = str(bounded.get("model") or model)
@@ -56,19 +52,29 @@ def bounded_metered_completion_kwargs(
     input_token_ceiling = payload_bytes + _CHAT_PROTOCOL_TOKEN_ALLOWANCE
     if capability.context_window > 0 and input_token_ceiling >= capability.context_window:
         raise ReportAbsorberCostError(f"Metered absorb {operation} input exceeds the priced context bound for {model}")
+    tiered_prices = get_token_pricing(model, input_tokens=input_token_ceiling)
+    input_rate = float(tiered_prices.get("input", capability.input_cost_per_1m))
+    output_rate = float(tiered_prices.get("output", capability.output_cost_per_1m))
+    if not all(isfinite(rate) and rate > 0 for rate in (input_rate, output_rate)):
+        raise ReportAbsorberCostError(f"Metered absorb model {model!r} has no positive token pricing contract")
     input_cost_ceiling = (input_token_ceiling / 1_000_000) * input_rate
     output_budget = call_ceiling - input_cost_ceiling
     max_from_cost = int((output_budget * 1_000_000) / output_rate)
     max_from_context = max(int(capability.context_window) - input_token_ceiling, 0)
     requested_cap = bounded.get("max_completion_tokens")
     if requested_cap is not None:
+        if isinstance(requested_cap, bool):
+            raise ReportAbsorberCostError("max_completion_tokens must be a positive integer")
         try:
             requested_limit = int(requested_cap)
         except (TypeError, ValueError) as exc:
             raise ReportAbsorberCostError("max_completion_tokens must be a positive integer") from exc
     else:
         requested_limit = _OPERATION_OUTPUT_TOKEN_LIMITS.get(operation, 1024)
-    output_token_ceiling = min(requested_limit, max_from_cost, max_from_context)
+    output_caps = [requested_limit, max_from_cost, max_from_context]
+    if capability.max_output_tokens is not None and capability.max_output_tokens > 0:
+        output_caps.append(int(capability.max_output_tokens))
+    output_token_ceiling = min(output_caps)
     if output_token_ceiling < 1:
         raise ReportAbsorberCostError(
             f"Metered absorb {operation} input leaves no output token inside the ${call_ceiling:.6f} call ceiling"

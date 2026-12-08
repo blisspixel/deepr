@@ -485,10 +485,13 @@ class ReportAbsorber:
             if resolved_trust not in {"primary", "secondary", "tertiary"}:
                 resolved_trust = "tertiary"
             attribution_ref = _format_attribution_ref(getattr(cand, "attribution", {}))
+            # Prefix single-token excerpts with whitespace so free-text quotes never
+            # masquerade as an independent corroborating source origin.
+            safe_evidence = [item if any(ch.isspace() for ch in item) else f"evidence: {item}" for item in evidence]
             belief_refs = [
                 *(cand.source_refs if source_ref_catalog is not None else [f"report:{report_id}"]),
                 *([attribution_ref] if attribution_ref else []),
-                *evidence,
+                *safe_evidence,
             ]
             belief = Belief(
                 claim=cand.statement,
@@ -519,6 +522,15 @@ class ReportAbsorber:
                             cand.statement,
                             "contradicts_existing",
                             f"conflicts with belief {conflict.id}: {conflict.claim}",
+                        )
+                    )
+                    continue
+                if not dry_run and not await self._check_grounding(belief, cand, grounding_flagged, checker_trace):
+                    rejected.append(
+                        RejectedClaim(
+                            cand.statement,
+                            "grounding_refuted",
+                            "the grounding checker found the claim unsupported by the supplied evidence",
                         )
                     )
                     continue
@@ -777,10 +789,13 @@ class ReportAbsorber:
 
     @staticmethod
     def _find_similar_router_match(candidate: Belief, existing: list[Belief]) -> tuple[Belief, float] | None:
-        """Route same-domain lexical neighbors, including uncommitted candidates."""
+        """Route same-domain, same-polarity lexical neighbors, including uncommitted candidates."""
+        from deepr.experts.beliefs import _has_negation
+
+        candidate_neg = _has_negation(candidate.claim)
         candidate_words = set(candidate.claim.lower().split())
         for other in existing:
-            if other.domain != candidate.domain:
+            if other.domain != candidate.domain or _has_negation(other.claim) != candidate_neg:
                 continue
             other_words = set(other.claim.lower().split())
             score = len(candidate_words & other_words) / max(len(candidate_words), len(other_words), 1)
@@ -971,16 +986,11 @@ class ReportAbsorber:
         except json.JSONDecodeError as e:
             raise ReportAbsorberError(f"Extraction model returned non-JSON output: {e}. Raw: {raw[:200]!r}") from e
 
-        # Guard every shape the model might return: a non-dict object, a
-        # missing "claims" key, an explicit null, or a non-list value all
-        # degrade to "no candidates" rather than crashing.
         raw_claims = parsed.get("claims") if isinstance(parsed, dict) else None
         if not isinstance(raw_claims, list):
-            raw_claims = []
-        candidates: list[CandidateClaim] = []
-        for item in raw_claims[:max_claims]:
-            candidate = _candidate_claim_from_item(item, source_ref_catalog)
-            if candidate is not None:
-                candidates.append(candidate)
-
-        return candidates
+            return []
+        return [
+            candidate
+            for item in raw_claims[:max_claims]
+            if (candidate := _candidate_claim_from_item(item, source_ref_catalog)) is not None
+        ]

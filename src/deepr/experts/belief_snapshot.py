@@ -175,50 +175,41 @@ def reload_snapshot(store: BeliefStore) -> None:
     load_snapshot(store)
 
 
-def load_snapshot(store: BeliefStore) -> None:
+def _fail_snapshot(store: BeliefStore, message: str, *args: object) -> None:
+    store.beliefs = {}
+    store.domain_index = {}
+    store.edges = {}
+    store.changes = []
+    store._unreadable = True
+    if message:
+        logger.error(message, *args)
+
+
+def _populate_snapshot_collections(store: BeliefStore, data: dict[str, Any]) -> bool:
     from deepr.experts.beliefs import Belief, BeliefChange
 
-    store._unreadable = False
-    store._snapshot.mark_seen()
-    if not store.storage_path.exists():
-        if event_log_conflicts_with_snapshot(store.events_path, snapshot_exists=False, latest_change=None):
-            store._unreadable = True
-        return
+    raw_beliefs = data.get("beliefs", {})
+    raw_edges = data.get("edges", [])
+    raw_changes = data.get("changes", [])
+    if not isinstance(raw_beliefs, dict) or not isinstance(raw_edges, list) or not isinstance(raw_changes, list):
+        _fail_snapshot(store, "Malformed belief store sections in %s. Refusing writes.", store.storage_path)
+        return False
     try:
-        if store.storage_path.stat().st_size > _MAX_SNAPSHOT_BYTES:
-            store._unreadable = True
-            logger.error("Belief store at %s exceeds 50 MB; refusing to load.", store.storage_path)
-            return
-        with open(store.storage_path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (json.JSONDecodeError, OSError) as exc:
-        store._unreadable = True
-        logger.error("Failed to load beliefs from %s: %s. Refusing writes.", store.storage_path, exc)
-        return
-    store.beliefs = {bid: Belief.from_dict(bdata) for bid, bdata in data.get("beliefs", {}).items()}
-    for belief in store.beliefs.values():
-        store._index_belief(belief)
-    for edata in data.get("edges", []):
-        try:
+        store.beliefs = {bid: Belief.from_dict(bdata) for bid, bdata in raw_beliefs.items()}
+        for belief in store.beliefs.values():
+            store._index_belief(belief)
+        for edata in raw_edges:
             edge = Edge.from_dict(edata)
-        except (KeyError, TypeError, ValueError) as exc:
-            store._unreadable = True
-            logger.error("Malformed edge in %s: %s. Refusing writes.", store.storage_path, exc)
-            return
-        store.edges[edge.key()] = edge
-    for cdata in data.get("changes", []):
-        try:
+            store.edges[edge.key()] = edge
+        for cdata in raw_changes:
             store.changes.append(BeliefChange.from_dict(cdata))
-        except (KeyError, TypeError, ValueError) as exc:
-            store._unreadable = True
-            logger.error("Malformed change record in %s: %s. Refusing writes.", store.storage_path, exc)
-            return
-    latest = store.changes[-1].timestamp if store.changes else None
-    if event_log_conflicts_with_snapshot(store.events_path, snapshot_exists=True, latest_change=latest):
-        store._unreadable = True
-        return
-    # Migrate legacy contradictions_with lists to typed contradicts edges only
-    # after the change window loads, so the migration save cannot drop it.
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        _fail_snapshot(store, "Malformed belief snapshot record in %s: %s. Refusing writes.", store.storage_path, exc)
+        return False
+    return True
+
+
+def _migrate_legacy_contradictions(store: BeliefStore) -> None:
     migrated = 0
     for belief in store.beliefs.values():
         for other_id in belief.contradictions_with:
@@ -235,3 +226,35 @@ def load_snapshot(store: BeliefStore) -> None:
             # Another process wrote while this one loaded. The edges are derived
             # from stored lists, so the next write transaction reloads and migrates.
             logger.info("Deferred contradictions_with migration for %s to the next write", store.expert_name)
+
+
+def load_snapshot(store: BeliefStore) -> None:
+    store._unreadable = False
+    store._snapshot.mark_seen()
+    if not store.storage_path.exists():
+        if event_log_conflicts_with_snapshot(store.events_path, snapshot_exists=False, latest_change=None):
+            store._unreadable = True
+        return
+    try:
+        if store.storage_path.stat().st_size > _MAX_SNAPSHOT_BYTES:
+            _fail_snapshot(store, "Belief store at %s exceeds 50 MB; refusing to load.", store.storage_path)
+            return
+        with open(store.storage_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError) as exc:
+        _fail_snapshot(store, "Failed to load beliefs from %s: %s. Refusing writes.", store.storage_path, exc)
+        return
+    if not isinstance(data, dict):
+        _fail_snapshot(
+            store, "Malformed belief store root in %s: expected JSON object. Refusing writes.", store.storage_path
+        )
+        return
+    if not _populate_snapshot_collections(store, data):
+        return
+    latest = store.changes[-1].timestamp if store.changes else None
+    if event_log_conflicts_with_snapshot(store.events_path, snapshot_exists=True, latest_change=latest):
+        _fail_snapshot(store, "")
+        return
+    # Migrate legacy contradictions_with lists to typed contradicts edges only
+    # after the change window loads, so the migration save cannot drop it.
+    _migrate_legacy_contradictions(store)
