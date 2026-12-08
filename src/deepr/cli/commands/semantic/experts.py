@@ -414,7 +414,7 @@ def make_expert(
                 f"\nComplete: {len(progress.completed_topics)}/{len(progress.completed_topics) + len(progress.failed_topics)} topics, ${progress.total_cost:.2f}, {(progress.completed_at - progress.started_at).total_seconds() / 60:.0f}min"
             )
 
-    click.echo(f'\nUsage: deepr chat expert "{profile.name}"')
+    click.echo(f'\nUsage: deepr expert consult "your question" -e "{profile.name}" --local')
 
 
 @expert.command(name="plan")
@@ -656,7 +656,7 @@ def expert_info(name: str):
     "--from-file",
     "-f",
     "from_file",
-    type=click.Path(exists=True, dir_okay=False),
+    type=click.Path(exists=True, dir_okay=False, allow_dash=True),
     help="Read the claim from a file (use '-' for stdin)",
 )
 @click.option(
@@ -1594,7 +1594,7 @@ def learn_expert(
     elif result["documents_added"] > 0:
         console.print("\nKnowledge added. Run with --synthesize to update consciousness.")
 
-    console.print(f'\nChat with: deepr chat expert "{name}"')
+    console.print(f'\nConsult with: deepr expert consult "your question" -e "{name}" --local')
 
 
 @expert.command(name="resume")
@@ -1744,7 +1744,7 @@ def resume_expert_learning(name: str, budget: float | None, yes: bool):
             console.print("\nSome topics remain. Run again to continue:")
             console.print(f'  deepr expert resume "{name}"')
 
-    console.print(f'\nChat with: deepr chat expert "{name}"')
+    console.print(f'\nConsult with: deepr expert consult "your question" -e "{name}" --local')
 
 
 @expert.command(name="reflect")
@@ -2180,7 +2180,7 @@ def import_expert(name: str, corpus: str, yes: bool):
     print_key_value("Expert created", profile.name)
     print_key_value("Documents", str(profile.total_documents))
     print_key_value("Vector store", profile.vector_store_id)
-    console.print(f'\nChat with: deepr chat expert "{name}"')
+    console.print(f'\nConsult with: deepr expert consult "your question" -e "{name}" --local')
 
 
 @expert.command(name="fill-gaps")

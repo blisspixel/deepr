@@ -122,7 +122,12 @@ async def _build_plan(topic: str, *, backend: Any, from_practice: list[str]) -> 
 @click.option("--max-urls", default=40, show_default=True, help="Ceiling on URLs collected")
 @click.option("--per-query", default=4, show_default=True, help="Results taken per query")
 @click.option("--local", is_flag=True, help="Use local Ollama to write the queries ($0)")
-@click.option("--plan", "plan_backend", default=None, help="Prepaid plan backend id (e.g. grok)")
+@click.option(
+    "--plan",
+    "plan_backend",
+    default=None,
+    help="Prepaid plan backend id (all production plan-quota adapters are currently execution-blocked)",
+)
 @click.option("--plan-model", default=None, help="Model for the plan backend")
 @click.option("--model", default=None, help="Explicit local model")
 @click.option("--dry-run", is_flag=True, help="Show the queries and the URLs found, retain nothing")
@@ -151,8 +156,8 @@ def expert_source(
 
     EXAMPLES:
 
-      deepr expert source "TKG Expert" "temporal knowledge graphs" --plan grok
-      deepr expert source "My Expert" --from-practice --plan grok
+      deepr expert source "TKG Expert" "temporal knowledge graphs" --local
+      deepr expert source "My Expert" --from-practice --local
     """
     from deepr.experts.corpus_acquire import acquire_sources, default_fetch_page
     from deepr.experts.corpus_search import run_search_plan
@@ -232,5 +237,6 @@ def _emit_source_acquire(expert_name: str, report: Any, *, before: int, after: i
     if report.exit_code == 1:
         print_warning("Partial acquire: some URLs were not retained.")
     else:
-        print_next(f'deepr expert study "{expert_name}" --plan {plan_backend or "grok"}')
+        next_flag = f"--plan {plan_backend}" if plan_backend else "--local"
+        print_next(f'deepr expert study "{expert_name}" {next_flag}')
     sys.exit(report.exit_code)

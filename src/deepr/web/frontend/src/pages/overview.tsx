@@ -250,7 +250,9 @@ export default function Overview() {
           </span>
         )}
         <span className="ml-auto text-2xs uppercase text-muted-foreground">
-          local and prepaid quota only
+          {costSummary?.authority_mode === 'spend_wallet'
+            ? 'authorized wallet and local capacity'
+            : 'local and prepaid quota only'}
         </span>
       </div>
 
@@ -385,7 +387,7 @@ export default function Overview() {
                 jobs.slice(0, 8).map((job) => (
                   <Link
                     key={job.id}
-                    to={['queued', 'processing'].includes(job.status) ? `/research/${job.id}` : `/results/${job.id}`}
+                    to={job.status === 'completed' ? `/results/${job.id}` : `/research/${job.id}`}
                     className="px-4 py-3 flex items-center gap-3 hover:bg-accent/50 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   >
                     <div className="shrink-0">

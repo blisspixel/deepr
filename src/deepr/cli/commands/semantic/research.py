@@ -169,8 +169,9 @@ def research(
     request envelope with $0 spend. Attended `deepr research --provider openrouter`
     can run one pinned no-tool completion after storing a key, setting an owner
     ceiling, adding wallet credits, and running `deepr budget authorize openrouter`.
-    All other production metered dispatch remains quarantined; local expert
-    workflows remain executable through the `deepr expert` commands.
+    All other production metered dispatch remains quarantined and fails before
+    provider construction; local expert workflows remain executable through the
+    `deepr expert` commands.
 
     \b
     AUTO MODE (--auto):

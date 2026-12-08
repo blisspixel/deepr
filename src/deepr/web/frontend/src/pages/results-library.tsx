@@ -26,6 +26,16 @@ import { CardGridSkeleton } from '@/components/ui/skeleton'
 
 type ViewMode = 'grid' | 'list'
 
+function previewText(content: string, maxLength: number): string {
+  const cleaned = (content || '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[#*`>_~]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return truncateText(cleaned, maxLength)
+}
+
 export default function ResultsLibrary() {
   const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const [searchQuery, setSearchQuery] = useState('')
@@ -118,22 +128,24 @@ export default function ResultsLibrary() {
         {/* View Toggle */}
         <div role="group" aria-label="Results view" className="flex w-fit gap-1 rounded-lg bg-secondary p-1">
           <button
+            type="button"
             onClick={() => setViewMode('grid')}
             aria-label="Grid view"
             aria-pressed={viewMode === 'grid'}
             className={cn(
-              'inline-flex h-11 w-11 items-center justify-center rounded-md transition-all',
+              'inline-flex h-11 w-11 items-center justify-center rounded-md transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
               viewMode === 'grid' ? 'bg-background shadow-xs text-foreground' : 'text-muted-foreground'
             )}
           >
             <Grid3X3 className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => setViewMode('list')}
             aria-label="List view"
             aria-pressed={viewMode === 'list'}
             className={cn(
-              'inline-flex h-11 w-11 items-center justify-center rounded-md transition-all',
+              'inline-flex h-11 w-11 items-center justify-center rounded-md transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
               viewMode === 'list' ? 'bg-background shadow-xs text-foreground' : 'text-muted-foreground'
             )}
           >
@@ -171,7 +183,7 @@ export default function ResultsLibrary() {
                   {result.prompt}
                 </p>
                 <p className="text-xs text-muted-foreground line-clamp-2">
-                  {truncateText(result.content, 150)}
+                  {previewText(result.content, 150)}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground pt-2 border-t">
                   <span className="px-1.5 py-0.5 bg-secondary rounded text-[10px] font-medium">{result.model}</span>
@@ -179,7 +191,7 @@ export default function ResultsLibrary() {
                   {result.citations_count > 0 && (
                     <span>{result.citations_count} citations</span>
                   )}
-                  <span className="ml-auto">{formatRelativeTime(result.completed_at)}</span>
+                  {result.completed_at && <span className="ml-auto">{formatRelativeTime(result.completed_at)}</span>}
                 </div>
               </div>
             </Link>
@@ -196,13 +208,13 @@ export default function ResultsLibrary() {
               <div className="flex-1 min-w-0 space-y-1">
                 <p className="text-sm font-medium text-foreground">{result.prompt}</p>
                 <p className="text-xs text-muted-foreground line-clamp-1">
-                  {truncateText(result.content, 200)}
+                  {previewText(result.content, 200)}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span className="px-1.5 py-0.5 bg-secondary rounded text-[10px] font-medium">{result.model}</span>
                   <span>{formatCurrency(result.cost)}</span>
                   {result.citations_count > 0 && <span>{result.citations_count} citations</span>}
-                  <span>{formatRelativeTime(result.completed_at)}</span>
+                  {result.completed_at && <span>{formatRelativeTime(result.completed_at)}</span>}
                 </div>
               </div>
             </Link>
@@ -220,7 +232,7 @@ export default function ResultsLibrary() {
             <Button
               variant="outline"
               size="icon"
-              className="h-8 w-8"
+              className="h-10 w-10"
               aria-label="Previous results page"
               disabled={page === 0}
               onClick={() => setPage(p => p - 1)}
@@ -235,7 +247,7 @@ export default function ResultsLibrary() {
                   key={pageNum}
                   variant={pageNum === page ? 'default' : 'outline'}
                   size="icon"
-                  className="h-8 w-8 text-xs"
+                  className="h-10 w-10 text-xs"
                   aria-label={`Go to results page ${pageNum + 1}`}
                   aria-current={pageNum === page ? 'page' : undefined}
                   onClick={() => setPage(pageNum)}
@@ -247,7 +259,7 @@ export default function ResultsLibrary() {
             <Button
               variant="outline"
               size="icon"
-              className="h-8 w-8"
+              className="h-10 w-10"
               aria-label="Next results page"
               disabled={page >= totalPages - 1}
               onClick={() => setPage(p => p + 1)}

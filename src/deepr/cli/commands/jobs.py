@@ -52,8 +52,7 @@ async def _show_status(job_id: str):
     job = await queue.get_job(job_id)
 
     if not job:
-        click.echo(f"Job not found: {job_id}")
-        return
+        raise click.ClickException(f"Job not found: {job_id}")
 
     # Auto-check provider for long-running jobs
     if job.status == JobStatus.PROCESSING and job.provider_job_id:
@@ -172,8 +171,7 @@ async def _get_results(job_id: str):
     job = await queue.get_job(job_id)
 
     if not job:
-        click.echo(f"Job not found: {job_id}")
-        return
+        raise click.ClickException(f"Job not found: {job_id}")
 
     # If not completed locally, try fetching from provider
     if job.status != JobStatus.COMPLETED and job.provider_job_id:
@@ -325,12 +323,8 @@ async def _list_jobs(status_filter: str, limit: int):
     from datetime import datetime, timedelta
 
     queue = SQLiteQueue()
-    jobs = await queue.list_jobs(limit=limit)
-
-    # Filter by status if specified
-    if status_filter:
-        target_status = JobStatus(status_filter)
-        jobs = [j for j in jobs if j.status == target_status]
+    target_status = JobStatus(status_filter) if status_filter else None
+    jobs = await queue.list_jobs(status=target_status, limit=limit)
 
     # Refresh stale jobs (>30 minutes old and not completed/failed)
     stale_threshold = datetime.now(UTC) - timedelta(minutes=30)
@@ -347,10 +341,7 @@ async def _list_jobs(status_filter: str, limit: int):
         await _refresh_job_statuses(queue, stale_jobs)
         click.echo(style_role(" done", "success"))
         # Re-fetch jobs after refresh
-        jobs = await queue.list_jobs(limit=limit)
-        if status_filter:
-            target_status = JobStatus(status_filter)
-            jobs = [j for j in jobs if j.status == target_status]
+        jobs = await queue.list_jobs(status=target_status, limit=limit)
 
     if not jobs:
         click.echo(style_role("\nNo jobs found\n", "warning"))
@@ -393,11 +384,14 @@ async def _list_jobs(status_filter: str, limit: int):
 
         # Campaign header
         all_completed = all(j.status == JobStatus.COMPLETED for j in campaign_jobs)
+        all_cancelled = all(j.status == JobStatus.CANCELLED for j in campaign_jobs)
         any_failed = any(j.status == JobStatus.FAILED for j in campaign_jobs)
         any_processing = any(j.status == JobStatus.PROCESSING for j in campaign_jobs)
 
         if all_completed:
             campaign_status = style_role("COMPLETED", "success")
+        elif all_cancelled:
+            campaign_status = style_role("CANCELLED", "warning")
         elif any_failed:
             campaign_status = style_role("FAILED", "error")
         elif any_processing:
@@ -431,6 +425,8 @@ async def _list_jobs(status_filter: str, limit: int):
                 status_text = style_role("processing", "live")
             elif job.status == JobStatus.FAILED:
                 status_text = style_role("failed", "error")
+            elif job.status == JobStatus.CANCELLED:
+                status_text = style_role("cancelled", "warning")
             else:
                 status_text = style_role("queued", "muted")
 
@@ -449,6 +445,8 @@ async def _list_jobs(status_filter: str, limit: int):
             status_display = style_role("PROCESSING", "live")
         elif job.status == JobStatus.FAILED:
             status_display = style_role("FAILED", "error")
+        elif job.status == JobStatus.CANCELLED:
+            status_display = style_role("CANCELLED", "warning")
         else:
             status_display = style_role("QUEUED", "muted")
 
