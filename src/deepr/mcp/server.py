@@ -105,7 +105,7 @@ from deepr.mcp.security.output_verification import OutputVerifier
 from deepr.mcp.security.tool_allowlist import ResearchMode, ToolAllowlist
 from deepr.mcp.state.async_dispatcher import AsyncTaskDispatcher
 from deepr.mcp.state.job_manager import JobPhase
-from deepr.mcp.state.mcp_tasks import MCPTaskStore
+from deepr.mcp.tasks_store import MCPTaskStore
 from deepr.mcp.state.resource_handler import get_resource_handler
 from deepr.mcp.state.task_durability import TaskDurabilityManager
 from deepr.mcp.tool_call_admission import invalid_argument_response, unknown_tool_response

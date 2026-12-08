@@ -24,7 +24,7 @@ from deepr.mcp.request_context import (
 )
 from deepr.mcp.research_result_view import build_research_result_view
 from deepr.mcp.server import DeeprMCPServer
-from deepr.mcp.state.mcp_tasks import (
+from deepr.mcp.tasks_store import (
     MCPTaskRecord,
     MCPTaskStore,
     TaskConflictError,
@@ -448,7 +448,7 @@ class TestTwoProcessRestartDurability:
             import json
             from pathlib import Path
             from deepr.mcp.request_context import MCPRequestIdentity
-            from deepr.mcp.state.mcp_tasks import MCPTaskStore
+            from deepr.mcp.tasks_store import MCPTaskStore
 
             store = MCPTaskStore(Path({str(db_path)!r}))
             owner = MCPRequestIdentity.http_scoped_key(
@@ -495,7 +495,7 @@ class TestTwoProcessRestartDurability:
             f"""
             from pathlib import Path
             from deepr.mcp.request_context import MCPRequestIdentity
-            from deepr.mcp.state.mcp_tasks import MCPTaskStore, TaskAccessDeniedError, TaskConflictError
+            from deepr.mcp.tasks_store import MCPTaskStore, TaskAccessDeniedError, TaskConflictError
 
             store = MCPTaskStore(Path({str(db_path)!r}))
             owner = MCPRequestIdentity.http_scoped_key(

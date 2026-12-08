@@ -376,7 +376,7 @@ def _verify_tasks_store_lifecycle() -> str | None:
 
     from deepr.mcp.protocol_compat import HttpMessage
     from deepr.mcp.request_context import MCPRequestIdentity
-    from deepr.mcp.state.mcp_tasks import (
+    from deepr.mcp.tasks_store import (
         MCPTaskStore,
         TaskAccessDeniedError,
         TaskConflictError,

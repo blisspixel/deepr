@@ -32,7 +32,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from deepr.config import runtime_data_path
 from deepr.mcp.request_context import MCPRequestIdentity
 
 MCPTaskStatus = Literal["working", "input_required", "completed", "failed", "cancelled"]
@@ -43,6 +42,9 @@ VALID_INPUT_ACTIONS: frozenset[str] = frozenset({"accept", "decline", "cancel"})
 
 DEFAULT_TASK_TTL_MS = 3_600_000
 DEFAULT_POLL_INTERVAL_MS = 2_000
+MAX_TASK_ID_LENGTH = 128
+MAX_INPUT_RESPONSES_PER_UPDATE = 32
+MAX_INPUT_RESPONSE_JSON_BYTES = 64_000
 
 TaskNotificationCallback = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -89,6 +91,8 @@ def _effective_identity(identity: MCPRequestIdentity | None) -> MCPRequestIdenti
 
 
 def _default_mcp_tasks_db() -> Path:
+    from deepr.config import runtime_data_path
+
     return runtime_data_path("mcp_tasks.db")
 
 
@@ -288,6 +292,9 @@ def _validate_input_response_entry(value: Any) -> dict[str, Any]:
             raise TaskConflictError("inputResponses content must be an object when present")
         if content is not None:
             normalized["content"] = dict(content)
+    encoded = json.dumps(normalized, sort_keys=True, default=str)
+    if len(encoded.encode("utf-8")) > MAX_INPUT_RESPONSE_JSON_BYTES:
+        raise TaskConflictError("inputResponses entry exceeds maximum size limit")
     return normalized
 
 
@@ -314,25 +321,29 @@ class MCPTaskStore:
     """SQLite-backed durable store for MCP Tasks and pending input requests."""
 
     def __init__(self, db_path: Path | str | None = None) -> None:
-        self._db_target: Path | str = db_path if db_path is not None else _default_mcp_tasks_db()
+        self._db_target: Path | str | None = db_path
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
         self._subscribers: dict[str, dict[str, TaskNotificationCallback]] = {}
 
     @property
     def db_path(self) -> Path | str:
+        if self._db_target is None:
+            self._db_target = _default_mcp_tasks_db()
         return self._db_target
 
     def _connect(self) -> sqlite3.Connection:
         if self._conn is not None:
             return self._conn
-        if isinstance(self._db_target, Path):
-            self._db_target.parent.mkdir(parents=True, exist_ok=True)
-            target = str(self._db_target)
+        db_target = self.db_path
+        if isinstance(db_target, Path):
+            db_target.parent.mkdir(parents=True, exist_ok=True)
+            target = str(db_target)
         else:
-            target = self._db_target
-        conn = sqlite3.connect(target, check_same_thread=False, isolation_level=None)
+            target = db_target
+        conn = sqlite3.connect(target, check_same_thread=False, isolation_level=None, timeout=5.0)
         if target != ":memory:":
+            conn.execute("PRAGMA busy_timeout=5000")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute("PRAGMA foreign_keys=ON")
@@ -705,6 +716,10 @@ class MCPTaskStore:
         """
         if not isinstance(input_responses, dict):
             raise TaskConflictError("inputResponses must be an object")
+        if len(input_responses) > MAX_INPUT_RESPONSES_PER_UPDATE:
+            raise TaskConflictError(
+                f"inputResponses exceeds maximum of {MAX_INPUT_RESPONSES_PER_UPDATE} entries per update"
+            )
         normalized = {str(key): _validate_input_response_entry(val) for key, val in input_responses.items()}
         principal = _effective_identity(identity)
         current_dt = now or _utc_now()
@@ -825,6 +840,14 @@ class MCPTaskStore:
                         stamp,
                         task_id,
                     ),
+                )
+                conn.execute(
+                    """
+                    UPDATE mcp_task_inputs
+                    SET status = 'cancelled', responded_at = COALESCE(responded_at, ?)
+                    WHERE task_id = ? AND status = 'pending'
+                    """,
+                    (stamp, task_id),
                 )
                 updated = self._require_task_unlocked(conn, task_id)
                 conn.execute("COMMIT")

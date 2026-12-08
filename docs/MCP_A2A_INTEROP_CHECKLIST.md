@@ -146,7 +146,7 @@ includes the same offline MCP conformance check under the MCP category.
   resources.
 - The final MCP Tasks feature (`io.modelcontextprotocol/tasks`, pinned
   `2026-07-28` specification) is advertised in modern `server/discover` and
-  implemented over SQLite (`src/deepr/mcp/state/mcp_tasks.py` and
+  implemented over SQLite (`src/deepr/mcp/tasks_store.py` and
   `src/deepr/mcp/tasks_protocol.py`) with `tasks/get`, `tasks/update`,
   `tasks/cancel`, `subscriptions/listen` `taskIds`, and Streamable HTTP
   `Mcp-Name` routing header validation. Legacy clients and modern clients that

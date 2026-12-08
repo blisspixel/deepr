@@ -25,10 +25,10 @@ from typing import TYPE_CHECKING, Any
 
 from deepr.mcp import protocol_modern as pm
 from deepr.mcp.request_context import MCPRequestIdentity, current_mcp_request_identity
-from deepr.mcp.state.job_manager import JobPhase
-from deepr.mcp.state.mcp_tasks import (
+from deepr.mcp.tasks_store import (
     DEFAULT_POLL_INTERVAL_MS,
     DEFAULT_TASK_TTL_MS,
+    MAX_TASK_ID_LENGTH,
     MCPTaskRecord,
     MCPTaskStore,
     TaskAccessDeniedError,
@@ -86,8 +86,8 @@ def require_tasks_capability(context: pm.ModernRequestContext | None) -> None:
 
 def _require_task_id(params: dict[str, Any]) -> str:
     task_id = params.get("taskId")
-    if not isinstance(task_id, str) or not task_id.strip():
-        raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, "taskId must be a non-empty string")
+    if not isinstance(task_id, str) or not task_id.strip() or len(task_id.strip()) > MAX_TASK_ID_LENGTH:
+        raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, "taskId must be a bounded non-empty string")
     return task_id.strip()
 
 
@@ -176,6 +176,8 @@ async def maybe_dispatch_task_tool_call(
         raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, str(exc)) from exc
 
     if created:
+        from deepr.mcp.state.job_manager import JobPhase
+
         await server.resource_handler.jobs.create_job(
             job_id=record.job_id,
             goal=submission.goal or f"{tool_name}:{record.job_id}",
@@ -196,7 +198,17 @@ async def maybe_dispatch_task_tool_call(
             "on_cancel": submission.on_cancel,
         }
         if submission.on_start is not None:
-            await submission.on_start(record, server.task_store)
+            try:
+                await submission.on_start(record, server.task_store)
+            except Exception as exc:
+                server.task_store.fail_task(
+                    record.task_id,
+                    error={"code": -32603, "message": f"Task startup failed: {type(exc).__name__}"},
+                    status_message="Task startup failed safely.",
+                )
+                await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.FAILED)
+                server.resource_handler.persist_job(record.job_id)
+                raise
     return record.to_create_task_result()
 
 
@@ -233,6 +245,8 @@ async def handle_tasks_update(server: DeeprMCPServer, params: dict[str, Any]) ->
         await on_resume(outcome.task, outcome, server.task_store)
     if outcome.declined_keys or outcome.resumed_working:
         if outcome.declined_keys:
+            from deepr.mcp.state.job_manager import JobPhase
+
             await server.resource_handler.jobs.update_phase(outcome.task.job_id, JobPhase.CANCELLED)
             server.resource_handler.persist_job(outcome.task.job_id)
         await server.task_store.notify_task(task_id)
@@ -251,6 +265,8 @@ async def handle_tasks_cancel(server: DeeprMCPServer, params: dict[str, Any]) ->
         raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, str(exc)) from exc
 
     if should_stop:
+        from deepr.mcp.state.job_manager import JobPhase
+
         hooks = server._task_hooks.get(task_id, {})
         on_cancel = hooks.get("on_cancel")
         stopped = True
