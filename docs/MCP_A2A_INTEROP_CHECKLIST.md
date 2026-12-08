@@ -144,13 +144,20 @@ includes the same offline MCP conformance check under the MCP category.
 - MCP long-running work should return a durable job or artifact reference, then
   expose status, progress, and final results through explicit tools or
   resources.
-- The final MCP Tasks feature is an optional extension for `tools/call`
-  (`io.modelcontextprotocol/tasks`). Deepr does not advertise or implement
-  background Tasks: no `extensions` entry appears in its capabilities, so a
-  conforming host never sends task requests. Synchronous tool calls and
-  application-owned conversation handles are the supported surface; the
-  stateless conversation-handle design matches the revision's guidance that
-  cross-request state travel as explicit identifiers in tool arguments.
+- The final MCP Tasks feature (`io.modelcontextprotocol/tasks`, pinned
+  `2026-07-28` specification) is advertised in modern `server/discover` and
+  implemented over SQLite (`src/deepr/mcp/state/mcp_tasks.py` and
+  `src/deepr/mcp/tasks_protocol.py`) with `tasks/get`, `tasks/update`,
+  `tasks/cancel`, `subscriptions/listen` `taskIds`, and Streamable HTTP
+  `Mcp-Name` routing header validation. Legacy clients and modern clients that
+  omit `io.modelcontextprotocol/tasks` from per-request capabilities never
+  receive `CreateTaskResult` and receive `-32021` on `tasks/*` or `taskIds`.
+  Every task operation reauthorizes against server-derived `MCPRequestIdentity`
+  and current scopes, enforces TTL expiry, persists pending elicitation and
+  declines across process restarts, and preserves winning terminal transitions
+  under cancel-vs-completion races. Production metered research dispatch stays
+  blocked; task lifecycle operations grant no new spend or canonical write
+  authority.
 - A2A work should follow a task lifecycle: submit, poll or stream status,
   complete or fail, then attach result artifacts.
 - Deepr's current A2A adapter attaches the full `deepr-consult-v1` payload to

@@ -105,6 +105,7 @@ def test_offline_mcp_conformance_passes_without_network_or_model() -> None:
         "managed_conversation_fail_closed",
         "registration_manifest_offline",
         "capabilities_map",
+        "tasks_lifecycle",
     }
     assert all(check["status"] == "passed" for check in payload["checks"])
 

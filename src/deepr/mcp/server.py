@@ -105,6 +105,7 @@ from deepr.mcp.security.output_verification import OutputVerifier
 from deepr.mcp.security.tool_allowlist import ResearchMode, ToolAllowlist
 from deepr.mcp.state.async_dispatcher import AsyncTaskDispatcher
 from deepr.mcp.state.job_manager import JobPhase
+from deepr.mcp.state.mcp_tasks import MCPTaskStore
 from deepr.mcp.state.resource_handler import get_resource_handler
 from deepr.mcp.state.task_durability import TaskDurabilityManager
 from deepr.mcp.tool_call_admission import invalid_argument_response, unknown_tool_response
@@ -203,8 +204,11 @@ class DeeprMCPServer:
             audit_log=True,
         )
 
-        # Task durability for reconnection support
+        # Task durability for reconnection support and MCP Tasks extension state
         self.durability_manager = TaskDurabilityManager()
+        self.task_store = MCPTaskStore()
+        self._task_runners: dict[str, Any] = {}
+        self._task_hooks: dict[str, dict[str, Any]] = {}
         self.async_dispatcher = AsyncTaskDispatcher()
 
         # Security: instruction signing, output verification, tool allowlist
@@ -1718,7 +1722,11 @@ async def run_stdio_server() -> None:
 
     stdio.register_streaming_method(
         "subscriptions/listen",
-        make_listen_opener(deepr_server.resource_handler, identity_provider=current_mcp_request_identity),
+        make_listen_opener(
+            deepr_server.resource_handler,
+            identity_provider=current_mcp_request_identity,
+            task_store=deepr_server.task_store,
+        ),
     )
 
     logger.info("Deepr MCP Server v%s started (stdio transport)", SERVER_VERSION)

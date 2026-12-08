@@ -22,6 +22,7 @@ from typing import Any
 from deepr import __version__ as SERVER_VERSION
 
 SKILLS_EXTENSION = "io.modelcontextprotocol/skills"
+TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 MODERN_PROTOCOL_VERSION = "2026-07-28"
 LEGACY_PROTOCOL_VERSIONS: tuple[str, ...] = ("2025-06-18", "2025-03-26", "2024-11-05")
 LATEST_LEGACY_PROTOCOL_VERSION = "2025-06-18"
@@ -84,6 +85,15 @@ def unsupported_protocol_version_error(requested: Any) -> JsonRpcProtocolError:
         UNSUPPORTED_PROTOCOL_VERSION_CODE,
         "Unsupported protocol version",
         data={"supported": list(SUPPORTED_PROTOCOL_VERSIONS), "requested": requested},
+    )
+
+
+def missing_client_capability_error(extensions: dict[str, Any]) -> JsonRpcProtocolError:
+    """-32021 with the spec's ``requiredCapabilities`` payload (HTTP 400)."""
+    return JsonRpcProtocolError(
+        MISSING_CLIENT_CAPABILITY_CODE,
+        "Missing required client capability",
+        data={"requiredCapabilities": {"extensions": dict(extensions)}},
     )
 
 
@@ -185,9 +195,9 @@ _CACHEABLE_METHOD_POLICY: dict[str, tuple[int, str]] = {
 def finalize_modern_result(method: str, result: dict[str, Any]) -> dict[str, Any]:
     """Stamp the 2026-07-28 result envelope onto a handler result.
 
-    Adds ``resultType`` (always ``"complete"``: Deepr never emits MRTR input
-    requests), the ``serverInfo`` result ``_meta``, and the required cache
-    fields on cacheable methods.
+    Adds ``resultType`` (default ``"complete"``; preserves ``"task"`` on
+    ``CreateTaskResult``), the ``serverInfo`` result ``_meta``, and the
+    required cache fields on cacheable methods.
     """
     stamped = dict(result)
     stamped.setdefault("resultType", "complete")
@@ -208,7 +218,10 @@ def discover_result(*, include_extensions: bool = True) -> dict[str, Any]:
     """Result body for the mandatory ``server/discover`` RPC (pre-stamp)."""
     capabilities = server_capabilities()
     if include_extensions:
-        capabilities["extensions"] = {SKILLS_EXTENSION: {}}
+        capabilities["extensions"] = {
+            SKILLS_EXTENSION: {},
+            TASKS_EXTENSION: {},
+        }
     return {
         "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
         "capabilities": capabilities,
@@ -231,12 +244,15 @@ __all__ = [
     "METHOD_NOT_FOUND_CODE",
     "MISSING_CLIENT_CAPABILITY_CODE",
     "MODERN_PROTOCOL_VERSION",
+    "SKILLS_EXTENSION",
     "SUPPORTED_PROTOCOL_VERSIONS",
+    "TASKS_EXTENSION",
     "JsonRpcProtocolError",
     "ModernRequestContext",
     "discover_result",
     "finalize_modern_result",
     "method_not_found_error",
+    "missing_client_capability_error",
     "modern_request_context",
     "negotiate_legacy_initialize_version",
     "server_capabilities",
