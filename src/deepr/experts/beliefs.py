@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from deepr.experts import mutation_audit as audit
-from deepr.experts.belief_edges import EDGE_TYPES, Edge, normalized_edge_temporal_context
+from deepr.experts.belief_edges import EDGE_TYPES, Edge
 from deepr.experts.belief_snapshot import BeliefStoreConflictError as BeliefStoreConflictError
 from deepr.experts.belief_snapshot import BeliefStoreError as BeliefStoreError
 from deepr.experts.belief_snapshot import SnapshotGuard, load_snapshot, save_snapshot, transactional
@@ -493,11 +493,7 @@ class BeliefStore:
 
     def _store_edge(self, edge: Edge, provenance: str, temporal_context: dict[str, str] | None) -> Edge:
         stored = self.edges.setdefault(edge.key(), edge)
-        if provenance and provenance not in stored.provenance:
-            stored.provenance.append(provenance)
-        normalized_temporal_context = normalized_edge_temporal_context(temporal_context)
-        if normalized_temporal_context and normalized_temporal_context not in stored.temporal_contexts:
-            stored.temporal_contexts.append(normalized_temporal_context)
+        stored.record_observation(provenance, temporal_context)
         return stored
 
     def mutation(self) -> AbstractContextManager[None]:

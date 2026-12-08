@@ -43,6 +43,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.record_identity import normalize_text, position_thread_id, version_id
 from deepr.experts.record_time import END_OF_TIME, contains, is_open, utc_now
 
@@ -102,6 +103,12 @@ class PositionVersion:
     questions: where the view came from, and how many times it has been
     re-derived from material it had not already seen. Overwriting the first
     with the second loses both."""
+    corroboration_events: list[dict[str, str]] = field(default_factory=list)
+    """Timestamped corroboration records (``corpus_fingerprint`` + ``recorded_at``)
+    so ``as_of`` cutoffs exclude corroborations added after the cutoff."""
+    unattributed_legacy_corroborations: list[str] = field(default_factory=list)
+    """Legacy corroboration fingerprints lacking ``recorded_at`` timestamps when
+    excluded from an ``as_of`` point-in-time projection."""
     seq: int = 0
     """Tie-break within one instant.
 
@@ -119,10 +126,26 @@ class PositionVersion:
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["is_live"] = self.is_live
+        if not self.corroboration_events:
+            data.pop("corroboration_events", None)
+        if not self.unattributed_legacy_corroborations:
+            data.pop("unattributed_legacy_corroborations", None)
         return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PositionVersion:
+        raw_events = data.get("corroboration_events") or []
+        events: list[dict[str, str]] = []
+        if isinstance(raw_events, list):
+            for entry in raw_events:
+                if not isinstance(entry, dict):
+                    continue
+                fp = str(entry.get("corpus_fingerprint") or "").strip()
+                recorded = str(entry.get("recorded_at") or "").strip()
+                if fp and recorded:
+                    ev = {"corpus_fingerprint": fp, "recorded_at": recorded}
+                    if ev not in events:
+                        events.append(ev)
         return cls(
             thread_id=str(data.get("thread_id") or ""),
             version_id=str(data.get("version_id") or ""),
@@ -141,6 +164,8 @@ class PositionVersion:
             supersession_reason=str(data.get("supersession_reason") or ""),
             corpus_fingerprint=str(data.get("corpus_fingerprint") or ""),
             corroborated_over=[str(f) for f in (data.get("corroborated_over") or [])],
+            corroboration_events=events,
+            unattributed_legacy_corroborations=[str(f) for f in (data.get("unattributed_legacy_corroborations") or [])],
             seq=int(data.get("seq", 0) or 0),
         )
 
@@ -190,6 +215,59 @@ def _content_of(position: Any, *, falsifier_resolution_date: str | None = None) 
     return "\n\x00".join(parts)
 
 
+def _timestamp_le(candidate: str, cutoff: str, cutoff_dt: datetime | None) -> bool:
+    cand_dt = parse_iso_temporal(candidate)
+    if cand_dt is not None and cutoff_dt is not None:
+        return cand_dt <= cutoff_dt
+    return bool(candidate) and candidate <= cutoff
+
+
+def _project_version_as_of(
+    version: PositionVersion,
+    *,
+    at: str,
+    at_dt: datetime | None,
+) -> PositionVersion:
+    """Return a point-in-time view of ``version`` without future annotations."""
+    tracked_fps: set[str] = set()
+    kept_events: list[dict[str, str]] = []
+    kept_fps: list[str] = []
+    for event in version.corroboration_events:
+        fp = str(event.get("corpus_fingerprint") or "").strip()
+        rec_at = str(event.get("recorded_at") or "").strip()
+        if not fp:
+            continue
+        tracked_fps.add(fp)
+        if _timestamp_le(rec_at, at, at_dt):
+            kept_events.append({"corpus_fingerprint": fp, "recorded_at": rec_at})
+            if fp not in kept_fps:
+                kept_fps.append(fp)
+
+    legacy_unattributed = [fp for fp in version.corroborated_over if fp and fp not in tracked_fps]
+    return PositionVersion(
+        thread_id=version.thread_id,
+        version_id=version.version_id,
+        question=version.question,
+        stance=version.stance,
+        likelihood=version.likelihood,
+        confidence=version.confidence,
+        would_change_my_mind=version.would_change_my_mind,
+        falsifier_resolution_criterion=version.falsifier_resolution_criterion,
+        falsifier_resolution_date=version.falsifier_resolution_date,
+        unresolved_dissent=version.unresolved_dissent,
+        supported_by=list(version.supported_by),
+        recorded_at=version.recorded_at,
+        superseded_at=END_OF_TIME,
+        superseded_by="",
+        supersession_reason="",
+        corpus_fingerprint=version.corpus_fingerprint,
+        corroborated_over=kept_fps,
+        corroboration_events=kept_events,
+        unattributed_legacy_corroborations=legacy_unattributed,
+        seq=version.seq,
+    )
+
+
 def version_from_position(position: Any, *, at: str, corpus_fingerprint: str = "", seq: int = 0) -> PositionVersion:
     """Turn a freshly briefed position into a recordable version."""
     question = str(getattr(position, "question", "") or "")
@@ -233,14 +311,24 @@ class PositionLedger:
         )
 
     def as_of(self, at: str) -> list[PositionVersion]:
-        """What the expert held at a moment, by record time.
+        """What the expert held at a moment, by record time, projected as known then.
 
         One axis, because it is the only total one. A version with no
-        `recorded_at` - written before this ledger existed - is treated as
+        ``recorded_at`` - written before this ledger existed - is treated as
         having always applied rather than never, so a migrated store reads as
         live instead of silently empty.
+
+        Returns point-in-time projections so later supersessions and later
+        corroborations do not leak into an earlier cutoff while ``versions``
+        and ``history_of`` keep the full retrospective record intact.
         """
-        return [v for v in self.versions if contains(v.recorded_at, v.superseded_at, at)]
+        at_dt = parse_iso_temporal(at)
+        projected: list[PositionVersion] = []
+        for version in self.versions:
+            if not contains(version.recorded_at, version.superseded_at, at):
+                continue
+            projected.append(_project_version_as_of(version, at=at, at_dt=at_dt))
+        return projected
 
     def survived(self, thread_id: str) -> int:
         """How many distinct corpus states this position has been re-derived over.
@@ -339,6 +427,7 @@ def record_brief(
                 and corpus_fingerprint not in prior.corroborated_over
             ):
                 prior.corroborated_over.append(corpus_fingerprint)
+                prior.corroboration_events.append({"corpus_fingerprint": corpus_fingerprint, "recorded_at": stamp})
             changed["unchanged"] += 1
             continue
 
