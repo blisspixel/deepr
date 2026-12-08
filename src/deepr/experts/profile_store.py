@@ -27,6 +27,8 @@ from typing import TYPE_CHECKING, Any
 from filelock import FileLock
 
 from deepr.experts.metered_mutation_gate import require_metered_expert_mutation
+from deepr.experts.paths import expert_slug
+from deepr.utils.security import is_contained_path
 
 if TYPE_CHECKING:
     from deepr.experts.profile import ExpertProfile
@@ -430,7 +432,7 @@ class ExpertStore:
         if not self.base_path.is_dir():
             raise NotADirectoryError("The configured experts root is not a directory")
         for expert_dir in self.base_path.iterdir():
-            if expert_dir.is_dir():
+            if expert_dir.is_dir() and not expert_dir.name.endswith(".backup"):
                 profile_path = expert_dir / "profile.json"
                 if profile_path.exists():
                     try:
@@ -511,6 +513,8 @@ class ExpertStore:
 
         old_dir = self._get_expert_dir(old_name)
         new_dir = self._get_expert_dir(new_name)
+        if new_dir.exists():
+            raise ValueError(f"Target directory for expert '{new_name}' already exists")
 
         # Move directory
         shutil.move(str(old_dir), str(new_dir))
@@ -536,8 +540,15 @@ class ExpertStore:
         if not self.exists(name):
             return None
 
+        if not isinstance(backup_suffix, str) or not backup_suffix.strip():
+            raise ValueError("backup_suffix must be a non-empty string")
+        if any(sep in backup_suffix for sep in ("/", "\\", "\x00")) or ".." in backup_suffix:
+            raise ValueError("backup_suffix must not contain path separators or traversal segments")
+
         expert_dir = self._get_expert_dir(name)
         backup_dir = Path(str(expert_dir) + backup_suffix)
+        if backup_dir.resolve() == expert_dir.resolve() or not is_contained_path(backup_dir, self.base_path):
+            raise ValueError("backup_dir must resolve to a distinct path inside the experts directory")
 
         # Remove existing backup if present
         if backup_dir.exists():
@@ -691,7 +702,7 @@ class ExpertStore:
         count = 0
 
         for profile in self.list_all():
-            output_path = output_dir / f"{profile.name}.json"
+            output_path = output_dir / f"{expert_slug(profile.name)}.json"
             with open(output_path, "w", encoding="utf-8") as f:
                 data = profile.to_dict()
                 data["schema_version"] = PROFILE_SCHEMA_VERSION

@@ -158,7 +158,8 @@ def _check_auth():
         sec_fetch_site=request.headers.get("Sec-Fetch-Site"),
         allowed_origins=_CORS_ORIGINS,
         scheme=request.scheme,
-        require_loopback_host=not _API_KEY and _ALLOW_UNAUTHENTICATED_LOOPBACK,
+        require_loopback_host=not _API_KEY
+        and (_ALLOW_UNAUTHENTICATED_LOOPBACK or request.path.startswith("/portraits/")),
     )
     if csrf_error is not None:
         return jsonify({"error": csrf_error, "error_code": "ORIGIN_OR_HOST_REJECTED"}), 403
@@ -1014,6 +1015,7 @@ def submit_job():
 
 
 @app.route("/api/jobs/batch", methods=["POST"])
+@(limiter.limit("5 per minute") if limiter else (lambda f: f))
 def batch_submit():
     """Submit multiple jobs at once."""
     try:
@@ -1937,10 +1939,13 @@ def serve_portrait(filename):
     """Serve a generated portrait image."""
     from deepr.utils.security import InvalidInputError, validate_identifier
 
-    if not filename.endswith(".png"):
+    if not filename.endswith(".png") or "/" in filename or "\\" in filename or "\x00" in filename:
+        return jsonify({"error": "Invalid file type"}), 400
+    stem = Path(filename).stem
+    if filename != f"{stem}.png":
         return jsonify({"error": "Invalid file type"}), 400
     try:
-        validate_identifier(Path(filename).stem, kind="portrait filename")
+        validate_identifier(stem, kind="portrait filename")
     except (InvalidInputError, ValueError):
         return jsonify({"error": "Invalid file type"}), 400
     portraits_dir = runtime_data_path("portraits")

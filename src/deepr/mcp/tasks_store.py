@@ -1,21 +1,9 @@
 """Durable SQLite store and state machine for MCP Tasks (2026-07-28).
 
-Implements the server-side persistence and authorization boundary for the
-``io.modelcontextprotocol/tasks`` extension (pinned 2026-07-28 specification)
-and ``docs/design/mcp-research-task-lifecycle.md``.
-
-Key invariants:
-- Tasks are durably committed before a ``CreateTaskResult`` handle is returned.
-- Every read, update, and cancellation reauthorizes against the server-derived
-  ``MCPRequestIdentity`` and current scopes; unknown and unauthorized handles
-  both fail closed without revealing task existence.
-- Pending input requests (``input_required``) and their decisions survive
-  process restarts. Input keys are unique for the lifetime of a task; declines
-  persist across restarts and prevent resumption.
-- Terminal states (``completed``, ``failed``, ``cancelled``) are single-winner
-  atomic transitions so cancel-vs-completion races preserve the winning outcome.
-- Existing ``TaskDurabilityManager`` rows in ``durable_tasks.db`` remain
-  untouched for their legacy callers.
+Server-side persistence and authorization boundary for ``io.modelcontextprotocol/tasks``
+and ``docs/design/mcp-research-task-lifecycle.md``. Tasks commit durably before returning
+handles, reauthorize on every read/update/cancel/replay/notify, preserve pending inputs
+across restarts, and use atomic single-winner terminal transitions.
 """
 
 from __future__ import annotations
@@ -88,6 +76,11 @@ def _canonical_request_digest(tool_name: str, arguments: dict[str, Any]) -> str:
 
 def _effective_identity(identity: MCPRequestIdentity | None) -> MCPRequestIdentity:
     return identity if identity is not None else MCPRequestIdentity.local_stdio()
+
+
+def _safe_rollback(conn: sqlite3.Connection) -> None:
+    if conn.in_transaction:
+        conn.execute("ROLLBACK")
 
 
 def _default_mcp_tasks_db() -> Path:
@@ -237,7 +230,9 @@ def _identity_can_access(task: MCPTaskRecord, identity: MCPRequestIdentity) -> b
     if identity.authentication == "scoped_key":
         if task.scoped_key_id != identity.scoped_key_id:
             return False
-        if identity.expert_allowlist and task.expert_scope:
+        if identity.expert_allowlist:
+            if not task.expert_scope:
+                return False
             allowed = set(identity.expert_allowlist)
             if not all(expert in allowed for expert in task.expert_scope):
                 return False
@@ -289,7 +284,9 @@ class MCPTaskStore:
         self._db_target: Path | str | None = db_path
         self._lock = threading.RLock()
         self._conn: sqlite3.Connection | None = None
-        self._subscribers: dict[str, dict[str, TaskNotificationCallback]] = {}
+        self._subscribers: dict[
+            str, dict[str, tuple[TaskNotificationCallback, MCPRequestIdentity | None, Callable[[], bool] | None]]
+        ] = {}
 
     @property
     def db_path(self) -> Path | str:
@@ -321,44 +318,24 @@ class MCPTaskStore:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS mcp_tasks (
-                task_id TEXT PRIMARY KEY,
-                job_id TEXT NOT NULL,
-                tool_name TEXT NOT NULL,
-                owner_id TEXT NOT NULL,
-                authentication TEXT NOT NULL,
-                scoped_key_id TEXT,
-                expert_scope_json TEXT NOT NULL DEFAULT '[]',
-                request_key TEXT,
-                request_digest TEXT NOT NULL,
-                status TEXT NOT NULL,
-                status_message TEXT,
-                bounds_json TEXT NOT NULL DEFAULT '{}',
-                consumed_json TEXT NOT NULL DEFAULT '{}',
-                trace_id TEXT NOT NULL DEFAULT '',
-                artifact_refs_json TEXT NOT NULL DEFAULT '{}',
-                result_json TEXT,
-                error_json TEXT,
-                cancel_requested_at TEXT,
-                created_at TEXT NOT NULL,
-                last_updated_at TEXT NOT NULL,
-                ttl_ms INTEGER,
-                poll_interval_ms INTEGER
+                task_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, tool_name TEXT NOT NULL,
+                owner_id TEXT NOT NULL, authentication TEXT NOT NULL, scoped_key_id TEXT,
+                expert_scope_json TEXT NOT NULL DEFAULT '[]', request_key TEXT,
+                request_digest TEXT NOT NULL, status TEXT NOT NULL, status_message TEXT,
+                bounds_json TEXT NOT NULL DEFAULT '{}', consumed_json TEXT NOT NULL DEFAULT '{}',
+                trace_id TEXT NOT NULL DEFAULT '', artifact_refs_json TEXT NOT NULL DEFAULT '{}',
+                result_json TEXT, error_json TEXT, cancel_requested_at TEXT,
+                created_at TEXT NOT NULL, last_updated_at TEXT NOT NULL,
+                ttl_ms INTEGER, poll_interval_ms INTEGER
             );
             CREATE UNIQUE INDEX IF NOT EXISTS idx_mcp_tasks_owner_req_key
-                ON mcp_tasks (owner_id, tool_name, request_key)
-                WHERE request_key IS NOT NULL;
+                ON mcp_tasks (owner_id, tool_name, request_key) WHERE request_key IS NOT NULL;
             CREATE INDEX IF NOT EXISTS idx_mcp_tasks_job_id ON mcp_tasks (job_id);
             CREATE TABLE IF NOT EXISTS mcp_task_inputs (
-                task_id TEXT NOT NULL,
-                input_key TEXT NOT NULL,
-                request_json TEXT NOT NULL,
-                bounds_json TEXT NOT NULL DEFAULT '{}',
-                consumed_json TEXT NOT NULL DEFAULT '{}',
-                status TEXT NOT NULL,
-                response_json TEXT,
-                created_at TEXT NOT NULL,
-                responded_at TEXT,
-                PRIMARY KEY (task_id, input_key),
+                task_id TEXT NOT NULL, input_key TEXT NOT NULL, request_json TEXT NOT NULL,
+                bounds_json TEXT NOT NULL DEFAULT '{}', consumed_json TEXT NOT NULL DEFAULT '{}',
+                status TEXT NOT NULL, response_json TEXT, created_at TEXT NOT NULL,
+                responded_at TEXT, PRIMARY KEY (task_id, input_key),
                 FOREIGN KEY (task_id) REFERENCES mcp_tasks(task_id) ON DELETE CASCADE
             );
             """
@@ -443,6 +420,8 @@ class MCPTaskStore:
                     existing_row = existing_cur.fetchone()
                     if existing_row is not None:
                         existing = _row_to_task(existing_row)
+                        if not _identity_can_access(existing, principal):
+                            raise TaskAccessDeniedError("Task not found")
                         if existing.request_digest != digest:
                             raise TaskConflictError("Idempotency key already bound to different request arguments")
                         if not existing.is_expired(now=current_dt):
@@ -491,7 +470,7 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return created, True
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def get_task_authorized(
@@ -585,7 +564,7 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return updated
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def _apply_input_entry_unlocked(
@@ -723,7 +702,7 @@ class MCPTaskStore:
                     resumed_working=resumed_working,
                 )
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def request_cancel(
@@ -762,7 +741,7 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return updated, not updated.is_terminal
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def finalize_cancelled(
@@ -818,7 +797,7 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return updated
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def complete_task(
@@ -873,7 +852,7 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return updated
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
     def fail_task(
@@ -930,14 +909,21 @@ class MCPTaskStore:
                 conn.execute("COMMIT")
                 return updated
             except BaseException:
-                conn.execute("ROLLBACK")
+                _safe_rollback(conn)
                 raise
 
-    def subscribe_task(self, task_id: str, callback: TaskNotificationCallback) -> str:
+    def subscribe_task(
+        self,
+        task_id: str,
+        callback: TaskNotificationCallback,
+        *,
+        identity: MCPRequestIdentity | None = None,
+        is_authorized: Callable[[], bool] | None = None,
+    ) -> str:
         """Register an in-process listener for ``notifications/tasks`` updates."""
         sub_id = f"tasksub_{secrets.token_hex(8)}"
         with self._lock:
-            self._subscribers.setdefault(task_id, {})[sub_id] = callback
+            self._subscribers.setdefault(task_id, {})[sub_id] = (callback, identity, is_authorized)
         return sub_id
 
     def unsubscribe_task(self, task_id: str, subscription_id: str) -> None:
@@ -953,10 +939,25 @@ class MCPTaskStore:
         with self._lock:
             conn = self._connect()
             task = self._fetch_task_unlocked(conn, task_id)
-            if task is None:
+            if task is None or task.is_expired():
+                self._subscribers.pop(task_id, None)
                 return
             pending = self._pending_inputs_map_unlocked(conn, task_id) if task.status == "input_required" else {}
-            callbacks = list(self._subscribers.get(task_id, {}).values())
+            bucket = self._subscribers.get(task_id, {})
+            callbacks: list[TaskNotificationCallback] = []
+            revoked_subs: list[str] = []
+            for sub_id, (cb, sub_identity, check_fn) in list(bucket.items()):
+                if sub_identity is not None and not _identity_can_access(task, sub_identity):
+                    revoked_subs.append(sub_id)
+                    continue
+                if check_fn is not None and not check_fn():
+                    revoked_subs.append(sub_id)
+                    continue
+                callbacks.append(cb)
+            for sub_id in revoked_subs:
+                bucket.pop(sub_id, None)
+            if not bucket:
+                self._subscribers.pop(task_id, None)
         if not callbacks:
             return
         notification = {

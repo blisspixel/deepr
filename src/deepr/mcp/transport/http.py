@@ -315,14 +315,14 @@ class StreamingHttpTransport:
     def _authenticate_request(self, request: "web.Request") -> tuple[ScopedMCPKeyContext | None, web.Response | None]:
         """Authenticate a request and return scoped context when a key matched."""
         provided = _extract_bearer(request)
+        if self._shared_token_matches(provided):
+            return None, None
         if self._scoped_key_store:
             context = self._scoped_key_store.authenticate(provided)
             if context:
                 return context, None
-            if self._shared_token_matches(provided):
-                return None, None
             return None, self._unauthorized_response()
-        if self._auth_token and not self._shared_token_matches(provided):
+        if self._auth_token:
             return None, self._unauthorized_response()
         return None, None
 
@@ -331,10 +331,14 @@ class StreamingHttpTransport:
     ) -> tuple[ScopedMCPKeyContext | None, web.Response | None]:
         """Authenticate request with concurrency throttling and per-peer rate limiting."""
         peer = request.remote or "unknown"
-        if not _request_peer_is_loopback(request, bind_host=self._host):
+        is_remote = not _request_peer_is_loopback(request, bind_host=self._host)
+        if is_remote:
             now = datetime.now().timestamp()
             recent = [t for t in self._failed_auth_by_peer.get(peer, []) if now - t < 60]
-            self._failed_auth_by_peer[peer] = recent
+            if recent:
+                self._failed_auth_by_peer[peer] = recent
+            else:
+                self._failed_auth_by_peer.pop(peer, None)
             if len(recent) >= 20:
                 return None, web.Response(
                     text=json.dumps({"error": "Too many failed authentication attempts"}),
@@ -343,7 +347,9 @@ class StreamingHttpTransport:
                 )
         async with self._auth_semaphore:
             context, unauthorized = await asyncio.to_thread(self._authenticate_request, request)
-        if unauthorized is not None and not _request_peer_is_loopback(request, bind_host=self._host):
+        if unauthorized is not None and is_remote:
+            if len(self._failed_auth_by_peer) >= 4096 and peer not in self._failed_auth_by_peer:
+                self._failed_auth_by_peer.pop(next(iter(self._failed_auth_by_peer)), None)
             self._failed_auth_by_peer.setdefault(peer, []).append(datetime.now().timestamp())
         return context, unauthorized
 
@@ -878,11 +884,7 @@ class StreamingHttpTransport:
         return response
 
     async def _handle_stream(self, request: web.Request) -> web.StreamResponse:
-        """Serve the legacy (pre-2026) SSE notification endpoint.
-
-        Modern clients use ``subscriptions/listen`` instead; this route stays
-        for handshake-era clients that opened a standalone stream.
-        """
+        """Serve the legacy (pre-2026) SSE notification endpoint."""
         origin_rejection = self._origin_rejection(request)
         if origin_rejection is not None:
             return origin_rejection
@@ -890,6 +892,11 @@ class StreamingHttpTransport:
         if unauthorized is not None:
             self._stats.errors += 1
             return unauthorized
+        if auth_context is not None and self._admission_store is not None:
+            res = self._admission_store.reserve(auth_context, operation="mcp.stream", arguments={})
+            if not res.rate_decision.allowed:
+                self._stats.errors += 1
+                return self._concurrency_limited_response()
         if not self._try_acquire_listen_slot():
             self._stats.errors += 1
             return self._concurrency_limited_response()

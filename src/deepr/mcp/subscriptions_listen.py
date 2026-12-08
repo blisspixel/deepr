@@ -156,7 +156,7 @@ def _register_task_subscriptions(
             task_store.get_task_authorized(task_id, identity)
         except (TaskAccessDeniedError, TaskExpiredError):
             continue
-        sub_id = task_store.subscribe_task(task_id, forward)
+        sub_id = task_store.subscribe_task(task_id, forward, identity=identity)
         session.task_subscriptions.append((task_id, sub_id))
         accepted.append(task_id)
     return accepted

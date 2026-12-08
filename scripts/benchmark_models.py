@@ -66,13 +66,18 @@ from deepr.experts.metered_mutation_gate import (
     require_metered_expert_mutation,
 )
 
-# Load .env for API keys
+# Load .env for API keys, then quarantine metered keys immediately so
+# dry-run/estimate subprocesses cannot leak live credentials in os.environ.
 try:
     from dotenv import load_dotenv
 
     load_dotenv(PROJECT_ROOT / ".env")
 except ImportError:
     pass  # dotenv not installed, rely on environment variables
+
+from deepr.security.key_quarantine import quarantine_metered_keys
+
+quarantine_metered_keys()
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)

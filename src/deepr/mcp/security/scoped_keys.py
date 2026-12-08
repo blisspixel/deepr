@@ -223,6 +223,7 @@ class ScopedMCPKeyRecord:
     budget_limit_usd: float | None = None
     rate_limit_per_minute: int | None = None
     revoked: bool = False
+    prefixed: bool = False
     schema_version: str = KEY_SCHEMA_VERSION
     created_at: datetime = field(default_factory=_utc_now)
     last_used_at: datetime | None = None
@@ -255,6 +256,7 @@ class ScopedMCPKeyRecord:
             "budget_limit_usd": self.budget_limit_usd,
             "rate_limit_per_minute": self.rate_limit_per_minute,
             "revoked": self.revoked,
+            "prefixed": self.prefixed,
             "created_at": self.created_at.isoformat(),
             "last_used_at": self.last_used_at.isoformat() if self.last_used_at else None,
         }
@@ -274,6 +276,7 @@ class ScopedMCPKeyRecord:
             budget_limit_usd=data.get("budget_limit_usd"),
             rate_limit_per_minute=data.get("rate_limit_per_minute"),
             revoked=bool(data.get("revoked", False)),
+            prefixed=bool(data.get("prefixed", False)),
             created_at=_parse_dt(data.get("created_at")) or _utc_now(),
             last_used_at=_parse_dt(data.get("last_used_at")),
         )
@@ -375,6 +378,7 @@ class ScopedMCPKeyStore:
             expert_allowlist=tuple(expert_allowlist or ()),
             budget_limit_usd=budget_limit_usd,
             rate_limit_per_minute=rate_limit_per_minute,
+            prefixed=resolved_secret.startswith(f"deepr_mcp_{resolved_id}_"),
         )
         with self._mutation_guard():
             records = {item.key_id: item for item in self._read_records()}
@@ -402,10 +406,8 @@ class ScopedMCPKeyStore:
 
     def _find_candidate_records(self, secret: str, records: list[ScopedMCPKeyRecord]) -> list[ScopedMCPKeyRecord]:
         if secret.startswith("deepr_mcp_"):
-            matching = [r for r in records if not r.revoked and secret.startswith(f"deepr_mcp_{r.key_id}_")]
-            if matching:
-                return matching
-        return [r for r in records if not r.revoked]
+            return [r for r in records if not r.revoked and secret.startswith(f"deepr_mcp_{r.key_id}_")]
+        return [r for r in records if not r.revoked and not r.prefixed]
 
     def _touch_last_used(self, key_id: str, timestamp: datetime) -> ScopedMCPKeyContext | None:
         with self._mutation_guard():
@@ -420,6 +422,7 @@ class ScopedMCPKeyStore:
                         budget_limit_usd=record.budget_limit_usd,
                         rate_limit_per_minute=record.rate_limit_per_minute,
                         revoked=record.revoked,
+                        prefixed=record.prefixed,
                         schema_version=record.schema_version,
                         created_at=record.created_at,
                         last_used_at=timestamp,

@@ -24,14 +24,14 @@ from deepr.mcp.request_context import (
 )
 from deepr.mcp.research_result_view import build_research_result_view
 from deepr.mcp.server import DeeprMCPServer
+from deepr.mcp.subscriptions_listen import open_listen_session
+from deepr.mcp.tasks_protocol import AdmittedTaskSubmission, build_call_tool_result
 from deepr.mcp.tasks_store import (
     MCPTaskRecord,
     MCPTaskStore,
     TaskConflictError,
     TaskExpiredError,
 )
-from deepr.mcp.subscriptions_listen import open_listen_session
-from deepr.mcp.tasks_protocol import AdmittedTaskSubmission, build_call_tool_result
 from deepr.mcp.transport.http_validation import validate_streamable_http_request
 
 
@@ -229,8 +229,29 @@ class TestSyntheticWorkerLifecycleAndAuth:
             peer_is_loopback=True,
         )
 
+        from deepr.mcp.security.tool_allowlist import ResearchMode, ToolAllowlist
+
         token_a = bind_mcp_request_identity(principal_a)
         try:
+            # In default STANDARD mode, unconfirmed HTTP task dispatch must fail closed.
+            with pytest.raises(pm.JsonRpcProtocolError, match="confirmation"):
+                await dispatch_protocol_method(
+                    server,
+                    "tools/call",
+                    {
+                        "name": "deepr_research",
+                        "arguments": {
+                            "prompt": "compare local synthesis",
+                            "budget": 1.0,
+                            "allow_metered_api": True,
+                            "confirm_metered_cost": True,
+                        },
+                        "_meta": _modern_meta(with_tasks=True, request_key="idem-blocked"),
+                    },
+                )
+
+            # Switch to UNRESTRICTED mode to verify the synthetic scoped-key lifecycle.
+            server.tool_allowlist = ToolAllowlist(ResearchMode.UNRESTRICTED)
             create_res = await dispatch_protocol_method(
                 server,
                 "tools/call",

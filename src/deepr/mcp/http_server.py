@@ -114,3 +114,4 @@ async def run_http_server(
         await (stop_event.wait() if stop_event is not None else asyncio.Event().wait())
     finally:
         await transport.stop()
+        deepr_server.task_store.close()

@@ -1417,7 +1417,11 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
     6. Output verification - records output hash for integrity verification
     """
     name = params.get("name", "")
-    arguments = params.get("arguments", {})
+    raw_arguments = params.get("arguments")
+    if raw_arguments is not None and not isinstance(raw_arguments, dict):
+        err = json.dumps(_make_error("INVALID_ARGUMENTS", "Tool arguments must be a JSON object"))
+        return {"content": [{"type": "text", "text": err}], "isError": True}
+    arguments: dict[str, Any] = raw_arguments or {}
     job_id = arguments.get("job_id") or arguments.get("workflow_id")
 
     unknown = unknown_tool_response(name)
@@ -1758,6 +1762,7 @@ async def run_stdio_server() -> None:
         except (Exception, asyncio.CancelledError) as exc:
             # Shutdown must not mask the original exit path.
             logger.debug("MCP stdio graceful stop did not complete: %s", exc)
+        deepr_server.task_store.close()
 
 
 def main() -> None:

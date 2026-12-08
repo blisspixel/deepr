@@ -948,22 +948,24 @@ class CostSafetyManager:
 
     def reset(self) -> None:
         """Reset all tracking state."""
-        self._circuit_breaker.reset()
-        self._session_costs.clear()
-        self._sessions.clear()
-        self.daily_cost = 0.0
-        self.weekly_cost = 0.0
-        self.monthly_cost = 0.0
-        self._reserved_daily = 0.0
-        self._reserved_weekly = 0.0
-        self._reserved_monthly = 0.0
-        self._reservations.clear()
-        self._reservation_started.clear()
-        self._locally_accounted_idempotency_keys.clear()
-        self._pending_local_durability_keys.clear()
-        self._durable_reservation_jobs.clear()
-        self._provider_work_may_have_run.clear()
-        self._unresolved_durable_reservations.clear()
+        with self._budget_lock:
+            self._circuit_breaker.reset()
+            self._session_costs.clear()
+            self._sessions.clear()
+            self.daily_cost = 0.0
+            self.weekly_cost = 0.0
+            self.monthly_cost = 0.0
+            self._reserved_daily = 0.0
+            self._reserved_weekly = 0.0
+            self._reserved_monthly = 0.0
+            self._reservations.clear()
+            self._reservation_started.clear()
+            self._locally_accounted_idempotency_keys.clear()
+            self._pending_local_durability_keys.clear()
+            self._durable_reservation_jobs.clear()
+            self._durable_reservation_identities.clear()
+            self._provider_work_may_have_run.clear()
+            self._unresolved_durable_reservations.clear()
 
 
 # Global singleton instance
