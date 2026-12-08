@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.18 current main, 2026-12-03. This document defines what users and host
+Status: v2.51.19 current main, 2026-12-08. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -14,6 +14,19 @@ the dated snapshot `claude-opus-4-5-20251101`. The successor is
 `claude-opus-5-5`. Explicit requests stay on the requested id. From that
 date the API returns `model_shut_down`. Haiku 4.5 has no recorded sunset.
 The v2.51.7 note below records what that release shipped for Sonnet 4.5.
+
+**v2.51.19 highlights.** Registers `gpt-6.2-sol` (default OpenAI and Azure
+Foundry new-request target), `gpt-6.2-astra`, `gemini-4-neon`, and
+`gemini-4-hydrogen`, and marks `gemini-4-argon` deprecated effective 2026-12-15
+with successor `gemini-4-carbon` (#377). Ships the pinned `2026-07-28` MCP Tasks
+extension (`io.modelcontextprotocol/tasks`) with SQLite WAL durability, server-derived
+identity and scope checks, TTL expiry, cancellation safety, and offline conformance
+without widening metered dispatch or canonical write authority (#367). Fixes S2
+historical evidence packing so `temporal_edges(..., observed_until=...)` and
+`PositionLedger.as_of(...)` match byte-for-byte across later restatements, preserves
+structured speaker/timestamp/locator attribution and `checker_trace` diagnostics
+(#315), updates `deepr providers list` with untruncated IDs and `--json` (#376),
+and applies two rounds of MCP/web/core security hardening and CLI/dashboard polish.
 
 **Retained source kinds in v2.51.18.** `expert retain --kind transcript`
 records a caller-supplied label on the first retention of a file. The corpus

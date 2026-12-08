@@ -1167,7 +1167,18 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.18)
+## Current Status (v2.51.19)
+
+v2.51.19 updates the model registry and new-request defaults (`gpt-6.2-sol`,
+`gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
+deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
+extension (`io.modelcontextprotocol/tasks`, #367), repairs S2 historical evidence
+packing and structured speaker/timestamp attribution with `checker_trace` capture
+(#315 offline seam), upgrades `deepr providers list` with untruncated IDs and
+`--json` (#376), aligns `init`/`capacity`/`doctor` guidance (#375), adopts
+`agent-baseline v1` and `CLAUDE.md` (#378), updates frontend `minimatch` to
+`11.0.10`, and closes two rounds of security, core reliability, CLI, and
+dashboard polish findings.
 
 Modern MCP hosts can discover and read the versioned plugin skill from the
 wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
@@ -4694,7 +4705,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.18. The active release plan governs work and future criteria; older
+v2.51.19. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

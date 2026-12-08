@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.19] - 2026-12-08
+
 - Adopt the shared `agent-baseline v1` instructions in `AGENTS.md` and add
   `CLAUDE.md` pointing directly to `@AGENTS.md` (#378).
 - `deepr providers list` keeps full model IDs and `[DEPRECATED]` markers
@@ -38,25 +40,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   capture verbatim candidate/checker traces (`checker_trace`) across report
   absorption without inflating independent source counts (#315).
 - Harden MCP, web dashboard, key quarantine, and local file boundaries:
-  - Scope expert argument extraction per tool in `scoped_keys.py` and enforce
+  - Scope expert argument extraction per tool in `scoped_keys.py`, enforce
     defense-in-depth `expert_allowlist` checks in `explain_route_tool` and
-    `_list_skills`, closing decoy-key scope bypasses.
+    `_list_skills`, add O(1) prefix lookup for auto-generated scoped keys to
+    prevent PBKDF2 scanning DoS, and guard `arguments: null` on `tools/call`.
   - Route MCP HTTP `GET /mcp/health` and `GET /mcp/stream` through async
-    rate-limited authentication and evict stalled `subscriptions/listen`
-    queues without blocking `SubscriptionManager.emit` or `stop()`.
-  - Enforce `current_mcp_request_can_access_owner` on all durable task tools
-    (`deepr_get_task_progress`, `deepr_list_recoverable_tasks`,
-    `deepr_resume_task`, `deepr_pause_task`).
+    rate-limited authentication, bound per-peer auth failure tracking, timeout
+    stalled SSE writes, and evict stalled `subscriptions/listen` queues without
+    blocking `SubscriptionManager.emit` or `stop()`.
+  - Enforce `current_mcp_request_can_access_owner` on all durable task tools,
+    reject narrowed allowlists on unscoped MCP tasks, enforce confirmation and
+    `unattended_paid_api_scope()` around MCP task callbacks, re-check subscriber
+    identity and TTL expiry on task notifications, and clean up hooks and SQLite
+    connections cleanly on terminal transitions and shutdown.
   - Expand `METERED_KEY_NAMES` with `AZURE_OPENAI_KEY`, `OPENAI_ADMIN_KEY`,
     `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_IDENTITY_TOKEN`,
     `ANTHROPIC_IDENTITY_TOKEN_FILE`, and `ANTHROPIC_PROFILE`, and run
-    `quarantine_metered_keys()` on web dashboard and MCP HTTP startup.
+    `quarantine_metered_keys()` on web dashboard, MCP HTTP, and benchmark script
+    startup.
   - Reject cross-origin/cross-site CSRF and non-loopback DNS-rebound `Host`
-    headers on dashboard HTTP and Socket.IO endpoints, and fail closed on
-    `/portraits/` when `DEEPR_API_KEY` is unconfigured.
+    headers on dashboard HTTP and Socket.IO endpoints, enforce loopback host and
+    strict path validation on `/portraits/`, rate-limit `/api/jobs/batch`, and
+    validate Socket.IO chat payloads.
   - Reject newline/NUL bytes and symlinks in `upsert_configuration_env_file`,
-    tighten pre-existing `.env` file permissions on POSIX, and support
-    explicit `file_mode` + `O_NOFOLLOW` in `append_jsonl_durable`.
+    tighten pre-existing `.env` file permissions on POSIX, support explicit
+    `file_mode` + `O_NOFOLLOW` in `append_jsonl_durable`, and harden
+    `profile_store.py` backup suffix, rename collision, and export slug handling.
+- Harden core cost bounds, belief/corpus parsing, routing, and worker cleanup:
+  - Account for tiered long-context pricing, clamp `max_output_tokens`, and
+    reject boolean cost inputs in `report_absorber_costs.py` and
+    `research_bounds.py`; enforce grounding-before-contradiction and polarity
+    guards in `report_absorber.py`; clear durable reservation identities under
+    `_budget_lock` on `reset()`.
+  - Normalize UTC timestamps, guard null/non-dict JSON payloads across
+    `beliefs.py`, `perspective.py`, `position_ledger.py`, `consult_context.py`,
+    `consult_prompt.py`, `belief_snapshot.py`, `belief_edges.py`,
+    `corpus_store.py`, and `mutation_audit.py`; fix empty interval `overlaps()`
+    in `record_time.py` and omit orphaned source windows when a finding is
+    omitted.
+  - Normalize provider/model lookup, fix `$0`/`0ms` scoring inversion and
+    cooldown remaining math in `provider_router.py`, fix `auto_mode.py` cache
+    invalidation, close SQLite connections with `contextlib.closing`, escape
+    backslash LIKE patterns, and force terminal cleanup on unconfirmed expired
+    worker reconciliations.
+- Polish CLI workflows and web dashboard UX/accessibility:
+  - Improve `jobs list --status` SQL filtering and `CANCELLED` status display,
+    make missing `jobs status`/`get` exit non-zero, fix `costs timeline`
+    `/day` and `/week` labels and ASCII bar fallback, enable `expert validate -f -`
+    stdin piping, replace outdated CLI hints (`chat expert`, `--plan grok`,
+    hardcoded Windows paths, contradictory `web --host` help), and surface
+    honest OpenRouter setup and budget messaging.
+  - Route non-completed Overview jobs to `/research/:id`, bundle KaTeX CSS for
+    math rendering, add keyboard/touch-accessible code copy buttons, strip
+    Markdown from Results Library previews, fix terminal elapsed time and
+    loading/empty states in Research Live and Expert Perspective, and improve
+    focus styles, aria labels, and tap targets across dashboard pages.
 
 ## [2.51.18] - 2026-12-03
 
