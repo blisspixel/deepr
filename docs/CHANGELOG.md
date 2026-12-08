@@ -37,6 +37,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve structured speaker, timestamp, and locator attribution metadata and
   capture verbatim candidate/checker traces (`checker_trace`) across report
   absorption without inflating independent source counts (#315).
+- Harden MCP, web dashboard, key quarantine, and local file boundaries:
+  - Scope expert argument extraction per tool in `scoped_keys.py` and enforce
+    defense-in-depth `expert_allowlist` checks in `explain_route_tool` and
+    `_list_skills`, closing decoy-key scope bypasses.
+  - Route MCP HTTP `GET /mcp/health` and `GET /mcp/stream` through async
+    rate-limited authentication and evict stalled `subscriptions/listen`
+    queues without blocking `SubscriptionManager.emit` or `stop()`.
+  - Enforce `current_mcp_request_can_access_owner` on all durable task tools
+    (`deepr_get_task_progress`, `deepr_list_recoverable_tasks`,
+    `deepr_resume_task`, `deepr_pause_task`).
+  - Expand `METERED_KEY_NAMES` with `AZURE_OPENAI_KEY`, `OPENAI_ADMIN_KEY`,
+    `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_IDENTITY_TOKEN`,
+    `ANTHROPIC_IDENTITY_TOKEN_FILE`, and `ANTHROPIC_PROFILE`, and run
+    `quarantine_metered_keys()` on web dashboard and MCP HTTP startup.
+  - Reject cross-origin/cross-site CSRF and non-loopback DNS-rebound `Host`
+    headers on dashboard HTTP and Socket.IO endpoints, and fail closed on
+    `/portraits/` when `DEEPR_API_KEY` is unconfigured.
+  - Reject newline/NUL bytes and symlinks in `upsert_configuration_env_file`,
+    tighten pre-existing `.env` file permissions on POSIX, and support
+    explicit `file_mode` + `O_NOFOLLOW` in `append_jsonl_durable`.
 
 ## [2.51.18] - 2026-12-03
 

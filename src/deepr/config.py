@@ -166,17 +166,37 @@ def ensure_configuration_env_file(path: Path, example: Path | None = None) -> bo
     return True
 
 
+def _tighten_private_env_permissions(path: Path) -> None:
+    if os.name == "nt":
+        return
+    try:
+        if path.parent.resolve() == default_data_dir().resolve():
+            os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
 def upsert_configuration_env_file(path: Path, updates: dict[str, str]) -> None:
     """Preserve other dotenv entries/comments and round-trip literal quotes."""
+    if path.is_symlink():
+        raise ValueError("Refusing to write configuration into a symlinked .env path")
     ensure_configuration_env_file(path)
+    _tighten_private_env_permissions(path)
     for name, value in updates.items():
         if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is None:
             raise ValueError("Configuration keys must be environment variable names")
+        if any(ch in value for ch in ("\r", "\n", "\x00")):
+            raise ValueError("Configuration values must not contain newlines or NUL bytes")
         literal = value
         if re.fullmatch(r"[A-Za-z0-9_./:@+\-]+", value) is None:
             escaped = value.replace("\\", "\\\\").replace("'", "\\'")
             literal = f"'{escaped}'"
         set_key(path, name, literal, quote_mode="never", encoding="utf-8")
+    _tighten_private_env_permissions(path)
 
 
 load_configuration_environment()

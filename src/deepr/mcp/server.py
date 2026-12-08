@@ -1178,15 +1178,21 @@ class DeeprMCPServer:
     # ------------------------------------------------------------------ #
     # Task Durability Methods
     # ------------------------------------------------------------------ #
+    def _can_access_durable_job(self, job_id: str) -> bool:
+        state = self.resource_handler.jobs.get_state(job_id)
+        return current_mcp_request_can_access_owner(state.owner_id if state else None)
+
     async def deepr_get_task_progress(self, task_id: str) -> dict[str, Any]:
         """Get progress for a durable task."""
         task = await self.durability_manager.get_task(task_id)
-        if not task:
+        if not task or not self._can_access_durable_job(task.job_id):
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
         return task.to_dict()
 
     async def deepr_list_recoverable_tasks(self, job_id: str) -> dict[str, Any]:
         """List recoverable tasks for a job."""
+        if not self._can_access_durable_job(job_id):
+            return {"job_id": job_id, "recoverable_tasks": [], "count": 0}
         tasks = await self.durability_manager.get_recoverable_tasks(job_id)
         return {
             "job_id": job_id,
@@ -1196,6 +1202,9 @@ class DeeprMCPServer:
 
     async def deepr_resume_task(self, task_id: str) -> dict[str, Any]:
         """Resume a paused task."""
+        existing = await self.durability_manager.get_task(task_id)
+        if not existing or not self._can_access_durable_job(existing.job_id):
+            return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found or not resumable")
         task = await self.durability_manager.resume_task(task_id)
         if not task:
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found or not resumable")
@@ -1208,6 +1217,9 @@ class DeeprMCPServer:
 
     async def deepr_pause_task(self, task_id: str) -> dict[str, Any]:
         """Pause a running task."""
+        existing = await self.durability_manager.get_task(task_id)
+        if not existing or not self._can_access_durable_job(existing.job_id):
+            return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
         task = await self.durability_manager.pause_task(task_id)
         if not task:
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
@@ -1274,6 +1286,10 @@ def _validate_expert_name_component(value: str) -> str | None:
 
 async def _list_skills(expert_name: str) -> dict[str, Any]:
     """List available/installed skills for an expert."""
+    identity = current_mcp_request_identity()
+    if identity is not None and identity.authentication == "scoped_key" and identity.expert_allowlist:
+        if not expert_name or expert_name not in set(identity.expert_allowlist):
+            return _make_error("EXPERT_SCOPE_DENIED", "Expert-scoped skill listing requires an allowlisted expert")
     err = _validate_expert_name_component(expert_name or "")
     if err:
         return _make_error("INVALID_PARAMS", err)

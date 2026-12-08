@@ -263,13 +263,13 @@ class StreamingHttpTransport:
 
         # Close all subscriber streams
         for queue in self._subscribers.values():
-            await queue.put(None)
+            http_sse.enqueue_close_sentinel(queue)
         self._subscribers.clear()
 
         # Signal active subscriptions/listen streams so they end gracefully
         # (spec: server-initiated end sends the empty listen response first).
         for listen_queue in list(self._listen_queues):
-            await listen_queue.put(None)
+            http_sse.enqueue_close_sentinel(listen_queue)
 
         if self._runner:
             await self._runner.cleanup()
@@ -815,7 +815,13 @@ class StreamingHttpTransport:
                 return scoped_response
 
         async def _send(payload: dict[str, Any]) -> None:
-            await queue.put(payload)
+            try:
+                queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                logger.warning(
+                    "Dropping stalled subscriptions/listen peer after %d queued events", LISTEN_QUEUE_MAXSIZE
+                )
+                http_sse.enqueue_close_sentinel(queue)
 
         identity_token = bind_mcp_request_identity(self._request_identity(request, auth_context))
         try:
@@ -880,7 +886,7 @@ class StreamingHttpTransport:
         origin_rejection = self._origin_rejection(request)
         if origin_rejection is not None:
             return origin_rejection
-        unauthorized = self._check_auth(request)
+        auth_context, unauthorized = await self._authenticate_request_async(request)
         if unauthorized is not None:
             self._stats.errors += 1
             return unauthorized
@@ -890,7 +896,7 @@ class StreamingHttpTransport:
         try:
             # Namespace the client-supplied id by the authenticated caller so one
             # client cannot evict another client's stream by guessing its id.
-            identity = self._request_identity(request, self._authenticate_request(request)[0])
+            identity = self._request_identity(request, auth_context)
             requested_id = request.query.get("subscriber_id", str(id(request)))
             subscriber_id = f"{identity.owner_id or identity.authentication}:{requested_id}"
             return await http_sse.serve_legacy_stream(
@@ -909,8 +915,8 @@ class StreamingHttpTransport:
         if origin_rejection is not None:
             return origin_rejection
         # Saturation counters are operational detail: require the same
-        # credential as the tool surface whenever one is configured.
-        unauthorized = self._check_auth(request)
+        # credential, rate limit, and concurrency guard as the tool surface.
+        _auth_context, unauthorized = await self._authenticate_request_async(request)
         if unauthorized is not None:
             self._stats.errors += 1
             return unauthorized

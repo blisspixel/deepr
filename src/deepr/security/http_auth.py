@@ -10,9 +10,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+from collections.abc import Iterable
 from enum import Enum
+from urllib.parse import urlsplit
 
 _DASHBOARD_COOKIE_SALT = b"deepr-dashboard-cookie-v1"
+_MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 from deepr.utils.security import is_loopback_bind_host
 
@@ -75,3 +78,75 @@ def check_shared_secret(
     except (TypeError, ValueError):
         valid = False
     return SharedSecretDecision.ALLOW if valid else SharedSecretDecision.UNAUTHORIZED
+
+
+def extract_host_hostname(host_header: str | None) -> str:
+    """Parse the bare hostname from an HTTP ``Host`` header without trusting port/path."""
+    raw = (host_header or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = urlsplit(f"http://{raw}")
+    except ValueError:
+        return ""
+    return (parsed.hostname or "").strip().lower()
+
+
+def is_loopback_origin(origin: str) -> bool:
+    """True when ``origin`` is an explicit http(s) loopback origin."""
+    try:
+        parsed = urlsplit(origin)
+    except ValueError:
+        return False
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    return is_loopback_bind_host(parsed.hostname)
+
+
+def dashboard_origin_allowed(
+    origin: str | None,
+    *,
+    allowed_origins: Iterable[str],
+    host_header: str | None = None,
+    scheme: str | None = None,
+) -> bool:
+    """Authorize a browser ``Origin`` for dashboard HTTP/Socket.IO without DNS-rebinding bypass."""
+    if not origin:
+        return False
+    allowed_set = {item.strip() for item in allowed_origins if item and item.strip()}
+    if origin in allowed_set:
+        return True
+    if not host_header or not scheme:
+        return False
+    expected = f"{scheme}://{host_header}"
+    if origin != expected:
+        return False
+    hostname = extract_host_hostname(host_header)
+    return is_loopback_bind_host(hostname)
+
+
+def browser_request_csrf_error(
+    *,
+    method: str,
+    host_header: str | None,
+    origin: str | None,
+    sec_fetch_site: str | None,
+    allowed_origins: Iterable[str],
+    scheme: str | None,
+    require_loopback_host: bool,
+) -> str | None:
+    """Return a refusal reason if a browser request violates Host/Origin/CSRF rules."""
+    if require_loopback_host:
+        hostname = extract_host_hostname(host_header)
+        if not hostname or not is_loopback_bind_host(hostname):
+            return "Host header must be a loopback address in loopback mode"
+    if origin and not dashboard_origin_allowed(
+        origin,
+        allowed_origins=allowed_origins,
+        host_header=host_header,
+        scheme=scheme,
+    ):
+        return "Cross-origin dashboard request rejected"
+    if method.upper() in _MUTATING_HTTP_METHODS and (sec_fetch_site or "").strip().lower() == "cross-site":
+        return "Cross-site state-changing request rejected"
+    return None

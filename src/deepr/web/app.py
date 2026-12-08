@@ -22,12 +22,16 @@ from werkzeug.utils import safe_join, secure_filename
 from deepr.config import load_configuration_environment, runtime_data_path
 from deepr.security.http_auth import (
     SharedSecretDecision,
+    browser_request_csrf_error,
     check_shared_secret,
     dashboard_cookie_token,
+    dashboard_origin_allowed,
     env_flag,
     presented_http_secret,
     presented_secret_from_dashboard_cookie,
 )
+from deepr.security.key_quarantine import quarantine_metered_keys
+from deepr.utils.security import is_loopback_bind_host
 from deepr.services.provider_completion import authoritative_completion_usage
 
 # Shared sync-to-async bridge, retaining the historical local alias.
@@ -45,6 +49,7 @@ from deepr.web.metered_expert_gate import metered_expert_mutation_block
 from deepr.web.portrait_api import generate_expert_portrait_response
 
 load_configuration_environment()
+quarantine_metered_keys()
 
 # Serve the Vite-built frontend from frontend/dist/
 _frontend_dist = Path(__file__).parent / "frontend" / "dist"
@@ -64,18 +69,15 @@ _CORS_ORIGINS = [
 
 
 def _socketio_origin_allowed(origin: str | None, environ: dict | None = None) -> bool:
-    """Allow configured origins and same-origin Host matches, never forwarded hosts."""
-    if not origin:
-        return False
-    if origin in _CORS_ORIGINS:
-        return True
-    if not environ:
-        return False
-    host = environ.get("HTTP_HOST")
-    scheme = environ.get("wsgi.url_scheme")
-    if not host or not scheme:
-        return False
-    return origin == f"{scheme}://{host}"
+    """Allow configured origins and loopback same-origin Host matches, never arbitrary DNS-rebound hosts."""
+    host = environ.get("HTTP_HOST") if environ else None
+    scheme = environ.get("wsgi.url_scheme") if environ else None
+    return dashboard_origin_allowed(
+        origin,
+        allowed_origins=_CORS_ORIGINS,
+        host_header=host,
+        scheme=scheme,
+    )
 
 
 _SOCKETIO_CORS_ORIGINS = _socketio_origin_allowed
@@ -150,6 +152,17 @@ def _check_auth():
         return
     if not (request.path.startswith("/api/") or request.path.startswith("/portraits/")):
         return
+    csrf_error = browser_request_csrf_error(
+        method=request.method,
+        host_header=request.host,
+        origin=request.headers.get("Origin"),
+        sec_fetch_site=request.headers.get("Sec-Fetch-Site"),
+        allowed_origins=_CORS_ORIGINS,
+        scheme=request.scheme,
+        require_loopback_host=not _API_KEY and _ALLOW_UNAUTHENTICATED_LOOPBACK,
+    )
+    if csrf_error is not None:
+        return jsonify({"error": csrf_error, "error_code": "ORIGIN_OR_HOST_REJECTED"}), 403
     decision = check_shared_secret(
         configured_secret=_API_KEY,
         presented_secret=_presented_dashboard_secret(),
@@ -160,7 +173,7 @@ def _check_auth():
         g.set_dashboard_cookie = True
         return
     if decision is SharedSecretDecision.NOT_CONFIGURED:
-        if request.path.startswith("/portraits/"):
+        if request.path.startswith("/portraits/") and is_loopback_bind_host(request.remote_addr):
             return
         return jsonify(
             {

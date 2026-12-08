@@ -33,6 +33,29 @@ _LAST_USED_COALESCE_SECONDS = 60
 _HASH_ALGORITHM = "pbkdf2_sha256"
 _HASH_ITERATIONS = 210_000
 _EXPERT_ARG_NAMES = ("expert_name", "name", "experts", "allowed_experts")
+_TOOL_EXPERT_ARG_KEYS: dict[str, tuple[str, ...]] = {
+    "deepr_route_explain": ("allowed_experts", "experts"),
+    "deepr_list_skills": ("expert_name",),
+    "deepr_install_skill": ("expert_name",),
+    "deepr_consult_experts": ("experts",),
+    "deepr_start_expert_conversation": ("experts", "expert_name"),
+    "deepr_query_expert": ("expert_name",),
+    "deepr_get_expert_info": ("expert_name",),
+    "deepr_expert_manifest": ("expert_name",),
+    "deepr_expert_validate": ("expert_name",),
+    "deepr_rank_gaps": ("expert_name",),
+    "deepr_expert_health_check": ("expert_name",),
+    "deepr_expert_loop_status": ("expert_name",),
+    "deepr_semantic_recall": ("expert_name",),
+    "deepr_expert_handoff": ("expert_name",),
+    "deepr_route_gaps": ("expert_name",),
+    "deepr_what_changed": ("expert_name",),
+    "deepr_contested": ("expert_name",),
+    "deepr_explain_belief": ("expert_name",),
+    "deepr_temporal_edges": ("expert_name",),
+    "deepr_expert_absorb": ("expert_name",),
+    "deepr_agentic_research": ("expert_name",),
+}
 _ALLOWLIST_INJECTED_EXPERT_TOOLS = frozenset(
     {"deepr_consult_experts", "deepr_start_expert_conversation", "deepr_route_explain"}
 )
@@ -465,9 +488,10 @@ class ScopedMCPKeyStore:
         atomic_write_json(self.path, payload, fsync=True)
 
 
-def _extract_requested_experts(arguments: dict[str, Any]) -> tuple[str, ...]:
+def _extract_requested_experts(arguments: dict[str, Any], *, tool_name: str | None = None) -> tuple[str, ...]:
+    keys = _TOOL_EXPERT_ARG_KEYS.get(tool_name, _EXPERT_ARG_NAMES) if tool_name else _EXPERT_ARG_NAMES
     experts: list[str] = []
-    for key in _EXPERT_ARG_NAMES:
+    for key in keys:
         value = arguments.get(key)
         if isinstance(value, str) and value.strip():
             experts.append(value.strip())
@@ -484,7 +508,7 @@ def constrain_scoped_mcp_expert_arguments(
     """Constrain auto-selecting expert tools to a scoped key's expert allowlist."""
     if not context.expert_allowlist or tool_name not in _ALLOWLIST_INJECTED_EXPERT_TOOLS:
         return arguments
-    if _extract_requested_experts(arguments):
+    if _extract_requested_experts(arguments, tool_name=tool_name):
         return arguments
     if tool_name == "deepr_route_explain":
         return {**arguments, "allowed_experts": list(context.expert_allowlist)}
@@ -502,7 +526,7 @@ def authorize_scoped_mcp_tool_call(
     """Validate a tool call against a scoped remote MCP key."""
     policy = allowlist or ToolAllowlist()
     validation = policy.validate_tool_call(tool_name, mode=context.mode)
-    requested_experts = _extract_requested_experts(arguments)
+    requested_experts = _extract_requested_experts(arguments, tool_name=tool_name)
     if not validation["allowed"]:
         return ScopedMCPAuthzDecision(
             allowed=False,
@@ -742,8 +766,15 @@ class RemoteMCPAuditLog:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         from deepr.utils.atomic_io import append_jsonl_durable
 
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self._lock:
-            append_jsonl_durable(self.path, event.to_dict(), fsync=True)
+            append_jsonl_durable(
+                self.path,
+                event.to_dict(),
+                fsync=True,
+                lock_mode=0o600,
+                file_mode=0o600,
+            )
 
     def record_tool_call(
         self,
@@ -773,7 +804,7 @@ class RemoteMCPAuditLog:
                 trace_id=trace_id,
                 outcome=outcome,
                 error_code=error_code,
-                expert_names=() if private_preparation else _extract_requested_experts(arguments),
+                expert_names=() if private_preparation else _extract_requested_experts(arguments, tool_name=tool),
                 cost_usd=cost_usd,
             )
         )

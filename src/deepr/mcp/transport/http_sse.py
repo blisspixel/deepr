@@ -147,6 +147,21 @@ async def drain_remaining(response: SseWriter, queue: asyncio.Queue[dict[str, An
             return
 
 
+def enqueue_close_sentinel(queue: asyncio.Queue[Any]) -> None:
+    """Deliver a shutdown sentinel without blocking forever on a stalled peer."""
+    try:
+        queue.put_nowait(None)
+    except asyncio.QueueFull:
+        try:
+            queue.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+        try:
+            queue.put_nowait(None)
+        except asyncio.QueueFull:
+            pass
+
+
 __all__ = [
     "KEEPALIVE_SECONDS",
     "LEGACY_KEEPALIVE_SECONDS",
