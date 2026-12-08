@@ -28,7 +28,7 @@ from deepr.config import (
 # Provider label, env var, and where to get a key. Order puts the live
 # attended metered path first; mirrors README + doctor.
 _PROVIDERS: list[tuple[str, str, str]] = [
-    ("OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys"),
+    ("OpenRouter", "OPENROUTER_API_KEY", "OpenRouter dashboard (Keys)"),
     ("Gemini", "GEMINI_API_KEY", "https://aistudio.google.com/app/apikey"),
     ("OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys"),
     ("xAI Grok", "XAI_API_KEY", "https://console.x.ai/"),

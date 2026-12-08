@@ -878,8 +878,7 @@ class StreamingHttpTransport:
             self._release_listen_slot()
             await closer(graceful)
             if graceful:
-                # closer(graceful=True) enqueued the final JSON-RPC response;
-                # drain it onto the stream before closing.
+                # Drain the final JSON-RPC response onto the stream before closing.
                 await http_sse.drain_remaining(response, queue)
         return response
 
@@ -893,16 +892,17 @@ class StreamingHttpTransport:
             self._stats.errors += 1
             return unauthorized
         if auth_context is not None and self._admission_store is not None:
-            res = self._admission_store.reserve(auth_context, operation="mcp.stream", arguments={})
+            res = self._admission_store.reserve(auth_context, operation="mcp.stream", arguments={}, tool_name=None)
             if not res.rate_decision.allowed:
                 self._stats.errors += 1
                 return self._concurrency_limited_response()
+            if res.admission is not None:
+                self._admission_store.settle(res.admission, actual_cost_usd=None, recorder=lambda _: None)
         if not self._try_acquire_listen_slot():
             self._stats.errors += 1
             return self._concurrency_limited_response()
         try:
-            # Namespace the client-supplied id by the authenticated caller so one
-            # client cannot evict another client's stream by guessing its id.
+            # Namespace subscriber_id by caller so clients cannot evict each other.
             identity = self._request_identity(request, auth_context)
             requested_id = request.query.get("subscriber_id", str(id(request)))
             subscriber_id = f"{identity.owner_id or identity.authentication}:{requested_id}"

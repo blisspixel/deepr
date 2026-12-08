@@ -1419,8 +1419,8 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
     name = params.get("name", "")
     raw_arguments = params.get("arguments")
     if raw_arguments is not None and not isinstance(raw_arguments, dict):
-        err = json.dumps(_make_error("INVALID_ARGUMENTS", "Tool arguments must be a JSON object"))
-        return {"content": [{"type": "text", "text": err}], "isError": True}
+        err_text = json.dumps(_make_error("INVALID_ARGUMENTS", "Tool arguments must be a JSON object"))
+        return {"content": [{"type": "text", "text": err_text}], "isError": True}
     arguments: dict[str, Any] = raw_arguments or {}
     job_id = arguments.get("job_id") or arguments.get("workflow_id")
 
