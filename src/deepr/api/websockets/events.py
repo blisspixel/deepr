@@ -388,6 +388,20 @@ def register_socketio_events(
     @socketio.on("connect")
     def handle_connect(auth: Any = None) -> bool | None:
         """Handle a client connection under the dashboard auth contract."""
+        from deepr.security.http_auth import browser_request_csrf_error
+
+        csrf_error = browser_request_csrf_error(
+            method="GET",
+            host_header=flask_request.host,
+            origin=flask_request.headers.get("Origin"),
+            sec_fetch_site=flask_request.headers.get("Sec-Fetch-Site"),
+            allowed_origins=None,
+            scheme=flask_request.scheme,
+            require_loopback_host=not configured_api_key() and unsafe_loopback_allowed(),
+        )
+        if csrf_error is not None:
+            logger.warning("WebSocket CSRF/Host rejected: %s", csrf_error)
+            return False
         token = str(auth.get("token", "")) if isinstance(auth, dict) else ""
         if not token:
             token = presented_http_secret(flask_request.headers.get("Authorization", ""))
@@ -786,6 +800,13 @@ def register_socketio_events(
         """
         sid = _socket_sid()
         room = f"chat_{sid}"
+        if not isinstance(data, dict):
+            socketio.emit(
+                "chat_command_result",
+                {"success": False, "output": "Invalid command payload."},
+                room=room,
+            )
+            return
         raw = data.get("command", "")
 
         state = _get_browser_chat_state(sid)
@@ -894,7 +915,7 @@ def register_socketio_events(
         """
         sid = _socket_sid()
         state = _get_browser_chat_state(sid)
-        if state is None or state.session is None:
+        if state is None or state.session is None or not isinstance(data, dict):
             return
 
         request_id = data.get("request_id", "")

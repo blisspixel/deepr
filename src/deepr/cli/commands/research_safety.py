@@ -109,7 +109,7 @@ def require_budget_confirmation(
     fail_research(
         output_context,
         f"Budget gate: estimated ${estimated_cost:.2f} is not approved. "
-        "-y cannot consent past the gate. Inspect 'deepr budget show', "
+        "-y cannot consent past the gate. Inspect 'deepr budget status', "
         "run interactively with --verbose to confirm, or use --preview without spending.",
         error_code="BUDGET_NOT_APPROVED",
         category="budget",

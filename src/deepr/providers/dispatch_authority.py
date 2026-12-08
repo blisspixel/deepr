@@ -93,8 +93,12 @@ _UNACCOUNTED_IDENTITY_ENV_NAMES = frozenset(
     {
         "openai_custom_headers",
         "openai_org_id",
+        "openai_organization",
         "openai_project_id",
         "anthropic_custom_headers",
+        "anthropic_profile",
+        "anthropic_identity_token",
+        "anthropic_identity_token_file",
     }
 )
 _AZURE_OPENAI_SUFFIXES = (

@@ -30,7 +30,6 @@ from deepr.providers.openrouter_completion import (
     complete_openrouter_chat,
 )
 from deepr.providers.registry_pricing import get_resolved_model_capability
-from deepr.security.key_quarantine import temporarily_released_metered_keys
 from deepr.services.research_bounds import bounded_research_cost_estimate
 
 _ATTENDED_MAX_INPUT_TOKENS = 8_000
@@ -77,16 +76,15 @@ def _dispatch_openrouter_completion(
     if not api_key:
         raise click.ClickException("OPENROUTER_API_KEY is not available")
     try:
-        with temporarily_released_metered_keys(key_names=("OPENROUTER_API_KEY",)):
-            return complete_openrouter_chat(
-                api_key=api_key,
-                model=model,
-                system_message=_SYSTEM,
-                prompt=query,
-                max_tokens=max_tokens,
-                prompt_max_price=prompt_max_price,
-                completion_max_price=completion_max_price,
-            )
+        return complete_openrouter_chat(
+            api_key=api_key,
+            model=model,
+            system_message=_SYSTEM,
+            prompt=query,
+            max_tokens=max_tokens,
+            prompt_max_price=prompt_max_price,
+            completion_max_price=completion_max_price,
+        )
     except OpenRouterCompletionError as exc:
         raise click.ClickException(str(exc)) from exc
     finally:

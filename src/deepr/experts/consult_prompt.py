@@ -473,9 +473,19 @@ class _Packer:
             }
         )
 
+    def _is_orphaned_window(self, block: PacketBlock) -> bool:
+        if not block.key.startswith("window:"):
+            return False
+        parts = block.key.split(":", 2)
+        return len(parts) >= 2 and f"finding:{parts[1]}" not in self.delivered
+
     def pack(self) -> str:
         for block in self.blocks:
             if block.key in self.delivered or block.key in self.considered:
+                continue
+            if self._is_orphaned_window(block):
+                self.considered.add(block.key)
+                self.omitted.append(block)
                 continue
             if block.key.startswith("reference:") and self.reserved is None:
                 # Uncited library passages come before positions; they must not starve a stance.
@@ -504,6 +514,16 @@ class _Packer:
         if not (block.bundle_windows or block.bundle_missing_bytes or block.bundle_not_selected):
             return None
         finding_id = block.key.split(":", 1)[1]
+        if f"finding:{finding_id}" not in self.delivered:
+            return {
+                "finding_id": finding_id,
+                "status": "omitted",
+                "windows": list(block.bundle_windows),
+                "windows_delivered": [],
+                "windows_omitted": list(block.bundle_windows),
+                "missing_bytes": list(block.bundle_missing_bytes),
+                "not_selected": list(block.bundle_not_selected),
+            }
         delivered = [sha for sha in block.bundle_windows if f"window:{finding_id}:{sha}" in self.delivered]
         omitted = [sha for sha in block.bundle_windows if sha not in delivered]
         if delivered and not omitted and not block.bundle_missing_bytes and not block.bundle_not_selected:

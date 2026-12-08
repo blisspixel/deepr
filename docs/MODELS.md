@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.50.38. Lifecycle notices reviewed 2026-10-27. Gemini lineup reviewed 2026-10-14. Broader currency review 2026-10-06. Provider prices rechecked 2026-11-03. New-request defaults reviewed 2026-11-15. Gemini 2.5 shutdown rechecked 2026-11-16.
+Status: Deepr v2.51.19+. Lifecycle notices and new-request defaults reviewed 2026-12-07 (see [design/model-currency-2026-12-07.md](design/model-currency-2026-12-07.md)). Earlier reviews: 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),
@@ -39,9 +39,16 @@ direct-API retirement record (Azure rows follow Azure's dates) and fail closed
 when nothing current remains. The 2026-10-27 repair used `gpt-5.6-sol` for
 planning and research, `gpt-5.6-terra` for balanced reasoning, and
 `gpt-5.6-luna` for cheap utility calls. On 2026-11-15 those new-request roles
-moved to `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. `gpt-6-astra` is
-the explicit flagship. Dashboard research and settings choices, and a saved
-web default, use the same four OpenAI ids. `gemini-3.8-flash` stays the
+moved to `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. On 2026-12-07 (#377),
+the OpenAI research default, preview baseline, Azure Foundry deep research
+default, and `gpt-5`/`o3` successor moved to `gpt-6.2-sol` ($2/$0.10/$10), with
+`gpt-6.2-astra` ($8/$0.40/$40) as the explicit flagship. Dashboard research and
+settings choices, and a saved web default, use `gpt-6.2-sol`, `gpt-6.1-terra`,
+`gpt-6-luna`, and `gpt-6.2-astra` (`gpt-6.1-sol` and `gpt-6-astra` remain priced
+for historical records). `gemini-4-argon` is marked deprecated effective
+2026-12-15 (API requests route to `gemini-4-carbon`, no auto-migration), and
+`gemini-4-neon` ($3/$0.15/$15) and `gemini-4-hydrogen` ($1.50/$0.075/$7.50) are
+registered as selectable Gemini 4 models. `gemini-3.8-flash` stays the
 Gemini environment default, and Pro aliases resolve to `gemini-4-carbon`.
 `gpt-6-luna` is
 selectable. `gpt-6-sol` and `claude-fable-5-1` stay preview-only. Retired
@@ -94,9 +101,9 @@ compatibility still need proof.
 
 | Provider | Newest reviewed public candidates | Remaining compatibility work |
 |----------|----------------------------------|------------------------------|
-| OpenAI | `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-sol`, `gpt-6-luna` | Reasoning settings, Responses versus Chat tool constraints, 922K input limit, cache writes, and settlement. |
+| OpenAI | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (plus retained `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-sol`) | Reasoning settings, Responses versus Chat tool constraints, 922K input limit, cache writes, and settlement. |
 | Anthropic | `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. `claude-fable-5-1` stays preview-only. | Adaptive thinking, refusal accounting, and cache duration prices. Haiku 5.5 uses the over-100,000-token rates as its stored cap. Mythos 5.1 stays absent while access is limited. |
-| Google | `gemini-4-carbon`, `gemini-3.8-flash` | Carbon is the Pro alias target. On 2026-10-06 Flash was still a preview candidate. Flash is now the selectable Gemini default. |
+| Google | `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash` (`gemini-4-argon` deprecated 2026-12-15 -> `gemini-4-carbon`) | Carbon is the Pro alias target. Neon and Hydrogen join the selectable Gemini 4 lineup. Flash is the selectable Gemini default. |
 | xAI | `grok-4.7` | Encrypted reasoning and long-context accounting. Product-only Grok 4.7 Fast is absent. |
 | Azure | Deployment-specific inventory | Published GPT-6 entries do not create verified deployments or globally selectable routes. |
 | OpenRouter | Four pinned routes passed the 2026-11-03 no-key check | Sol's cap now matches the observed OpenAI route. Qwen matches two Alibaba endpoints, Kimi's `mxfp4` tag is absent, and DeepSeek's pinned tag is absent. Those three stay refused. No replacement upstream or new dispatch authority is introduced. |
@@ -136,9 +143,11 @@ explicitly updated.
 - Anthropic lists Claude Mythos 5 and the Mythos preview as limited
   availability. Keep them out of Deepr's public registry and auto-routing until
   API access and pricing are normal enough to test and settle.
-- Selectable Gemini text models are `gemini-4-carbon`, `gemini-4-argon`,
-  `gemini-3.8-flash`, and `gemini-3.5-flash-lite`. Carbon is the Pro alias
-  target. The provider omits sampling parameters for these
+- Selectable Gemini text models are `gemini-4-carbon`, `gemini-4-neon`,
+  `gemini-4-hydrogen`, `gemini-3.8-flash`, and `gemini-3.5-flash-lite`.
+  `gemini-4-argon` is deprecated effective 2026-12-15 (routes to
+  `gemini-4-carbon`) and is excluded from automatic selection. Carbon is the
+  Pro alias target. The provider omits sampling parameters for these
   models and sends `thinking_level`. Argon also rejects `thinking_budget`.
   Regular generation stays on generateContent. Moving that path to the
   Interactions API still needs a separate contract review for usage, tools,

@@ -62,8 +62,8 @@ export default function CostIntelligence() {
       queryClient.invalidateQueries({ queryKey: ['cost'] })
       setLocalMonthlyLimit(null)
     },
-    onError: () => {
-      toast.error('Failed to update budget limits')
+    onError: (error: Error) => {
+      toast.error('Failed to update budget limits', { description: error.message || undefined })
       setLocalMonthlyLimit(null)
     },
   })
@@ -137,15 +137,17 @@ export default function CostIntelligence() {
   return (
     <div className="p-6 space-y-6 animate-fade-in">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Cost Intelligence</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Spending analytics and budget management</p>
         </div>
-        <div className="flex gap-1 p-1 bg-secondary rounded-lg">
+        <div role="group" aria-label="Time range" className="flex gap-1 p-1 bg-secondary rounded-lg">
           {timeRanges.map((tr) => (
             <button
               key={tr.key}
+              type="button"
+              aria-pressed={timeRange === tr.key}
               onClick={() => setTimeRange(tr.key)}
               className={cn(
                 'px-3 py-1.5 rounded-md text-xs font-medium transition-all',
@@ -307,8 +309,16 @@ export default function CostIntelligence() {
             height={250}
             formatTooltip={(v) => formatCurrency(v)}
             formatXAxis={(d) => {
+              const parts = String(d).split('-')
+              if (parts.length === 3) {
+                const month = Number(parts[1])
+                const day = Number(parts[2])
+                if (Number.isFinite(month) && Number.isFinite(day)) {
+                  return `${month}/${day}`
+                }
+              }
               const date = new Date(d)
-              return `${date.getMonth() + 1}/${date.getDate()}`
+              return `${date.getUTCMonth() + 1}/${date.getUTCDate()}`
             }}
           />
         ) : (
@@ -363,7 +373,7 @@ export default function CostIntelligence() {
             />
             <div className="flex justify-between text-[10px] text-muted-foreground/60">
               <span>$0 freezes paid APIs</span>
-              <span>{limitsKnown ? formatCurrency(Math.max(limits.monthly, 1)) : 'UNKNOWN'}</span>
+              <span>{limitsKnown ? formatCurrency(limits.monthly) : 'UNKNOWN'}</span>
             </div>
           </div>
         </div>

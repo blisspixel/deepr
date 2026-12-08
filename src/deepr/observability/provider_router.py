@@ -235,9 +235,9 @@ class ProviderMetrics:
             logger.warning(f"Invalid latency_ms={latency_ms} for {self.provider}/{self.model}, clamping to 0")
             latency_ms = 0.0
 
-        # Validate and sanitize cost: must be non-negative
-        if cost < 0:
-            logger.warning(f"Negative cost={cost} for {self.provider}/{self.model}, clamping to 0")
+        # Validate and sanitize cost: must be finite and non-negative
+        if not math.isfinite(cost) or cost < 0:
+            logger.warning(f"Invalid cost={cost} for {self.provider}/{self.model}, clamping to 0")
             cost = 0.0
 
         self.success_count += 1
@@ -391,7 +391,7 @@ class AutonomousProviderRouter:
     # Default fallback chain (provider, model) tuples
     # Only includes actually supported providers: openai, azure, gemini, xai
     DEFAULT_FALLBACK_CHAIN = [
-        ("openai", "gpt-6.1-sol"),
+        ("openai", "gpt-6.2-sol"),
         ("openai", "gpt-6.1-terra"),
         ("xai", "grok-4.3"),
         ("gemini", "gemini-3.5-flash-lite"),
@@ -399,7 +399,7 @@ class AutonomousProviderRouter:
 
     # Task-specific preferences (only supported providers)
     TASK_PREFERENCES = {
-        "research": [("openai", "gpt-6.1-sol"), ("openai", "gpt-6.1-terra")],
+        "research": [("openai", "gpt-6.2-sol"), ("openai", "gpt-6.1-terra")],
         "chat": [
             ("openai", "gpt-6.1-terra"),
             ("xai", "grok-4.3"),
@@ -496,10 +496,11 @@ class AutonomousProviderRouter:
                 hours_since_failure = (datetime.now(UTC) - metrics.last_failure).total_seconds() / 3600
 
                 if hours_since_failure < self.AUTO_DISABLE_COOLDOWN_HOURS:
+                    remaining_min = max(0.0, (self.AUTO_DISABLE_COOLDOWN_HOURS - hours_since_failure) * 60)
                     return (
                         True,
                         f"Auto-disabled: {metrics.success_rate * 100:.0f}% success rate "
-                        f"({hours_since_failure * 60:.0f}min cooldown remaining)",
+                        f"({remaining_min:.0f}min cooldown remaining)",
                     )
 
         return (False, None)
@@ -615,7 +616,7 @@ class AutonomousProviderRouter:
             for fallback in self.fallback_chain:
                 if fallback not in exclude:
                     return fallback
-            return ("openai", "gpt-6.1-sol")
+            return ("openai", "gpt-6.2-sol")
 
         # Score candidates
         scored = []
@@ -856,15 +857,15 @@ class AutonomousProviderRouter:
         score = metrics.success_rate
 
         # Adjust for latency (log-scale normalization)
-        # Lower latency = higher score
-        if metrics.rolling_avg_latency > 0:
+        # Lower latency = higher score (0ms gets full weight once successes exist)
+        if metrics.success_count > 0 and metrics.rolling_avg_latency >= 0:
             latency_factor = 1.0 / (1.0 + math.log10(metrics.rolling_avg_latency / 1000 + 1))
             weight = 0.3 if prefer_speed else 0.15
             score += latency_factor * weight
 
         # Adjust for cost (log-scale normalization)
-        # Lower cost = higher score
-        if metrics.rolling_avg_cost > 0:
+        # Lower cost = higher score ($0 providers get full weight once successes exist)
+        if metrics.success_count > 0 and metrics.rolling_avg_cost >= 0:
             cost_factor = 1.0 / (1.0 + math.log10(metrics.rolling_avg_cost * 100 + 1))
             weight = 0.3 if prefer_cost else 0.15
             score += cost_factor * weight
@@ -900,7 +901,7 @@ class AutonomousProviderRouter:
             )
             temp_path = Path(tmp_name)
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
+                json.dump(data, f, indent=2, allow_nan=False)
             # Atomic rename - retry on Windows where file locking
             # can cause transient Access Denied errors
             max_attempts = 5 if sys.platform == "win32" else 1

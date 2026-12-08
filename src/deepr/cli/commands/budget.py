@@ -262,7 +262,7 @@ def set(amount: float):
 
     Examples:
         deepr budget set 5       # Repository-wide $5/month ceiling
-        deepr budget set 20      # Raise the operator ceiling and monthly budget together
+        deepr budget set 2       # Lower the operator ceiling and monthly budget together
         deepr budget set 0       # Freeze paid API dispatch
     """
     print_header("Budget Configuration")
@@ -317,6 +317,7 @@ def set(amount: float):
         click.echo(f"Paid API remains frozen: {reason}")
         click.echo("A configured amount is not spend authority.")
         print_next("deepr keys check --provider openrouter")
+        print_next(f"deepr budget credits add --amount {min(amount, 5.0):.2f}", also=True)
         print_next("deepr budget authorize openrouter", also=True)
 
 
@@ -622,8 +623,8 @@ def _apply_openrouter_authorization(config: dict[str, Any]) -> dict[str, object]
     if effective_limit <= 0:
         raise click.ClickException(
             "Effective ceiling is still $0. Add wallet credits with "
-            "`deepr budget credits add --amount 20` and raise "
-            f"{DEEPR_MAX_SPEND_CEILING_ENV} if the key limit is above $5."
+            "`deepr budget credits add --amount 5` and verify your ceiling with "
+            "`deepr budget status`."
         )
     if current_spending >= effective_limit:
         raise click.ClickException(
@@ -807,6 +808,27 @@ def safety():
     console.print("[muted]These limits protect against runaway costs from autonomous agents.[/muted]")
 
 
+def _confirm_wallet_credit_amount(amount: float) -> None:
+    """Require explicit typed confirmation matching ``amount``."""
+    from deepr.experts.research_reservation_store import ResearchReservationStore
+
+    try:
+        pre_exposure = ResearchReservationStore().exposure_snapshot()
+    except Exception:
+        pre_exposure = None
+    if pre_exposure is not None and pre_exposure.unresolved_count:
+        raise click.ClickException("Unresolved post-dispatch holds must be reconciled before adding spend authority.")
+    typed = click.prompt(f"Type {amount:.2f} to confirm", default="", show_default=False).strip()
+    confirmed = typed == f"{amount:.2f}"
+    if not confirmed:
+        try:
+            confirmed = abs(float(typed) - amount) < 1e-9
+        except ValueError:
+            confirmed = False
+    if not confirmed:
+        raise click.ClickException("Amount not confirmed; no credits added.")
+
+
 def _add_wallet_credits(*, amount: float, reason: str) -> None:
     """Confirm and add one explicit amount to the local spend wallet."""
     from deepr.core.cost_caps import spend_policy_lock
@@ -860,9 +882,7 @@ def _add_wallet_credits(*, amount: float, reason: str) -> None:
     click.echo("An open postpaid provider account remains blocked even with this Deepr wallet.")
     click.echo("Every paid job still requires its own finite ceiling and explicit confirmation.")
 
-    typed = click.prompt(f"Type {amount:.2f} to confirm", default="", show_default=False)
-    if typed.strip() != f"{amount:.2f}":
-        raise click.ClickException("Amount not confirmed; no credits added.")
+    _confirm_wallet_credit_amount(amount)
 
     try:
         from deepr.experts.research_reservation_store import ResearchReservationStore

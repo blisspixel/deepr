@@ -67,6 +67,7 @@ from deepr.experts.report_absorber_contracts import (
     AbsorbedClaim,
     AbsorptionResult,
     CandidateClaim,
+    CheckerTraceEntry,
     FlaggedContradiction,
     GroundingFlag,
     InsufficientGroundingClaim,
@@ -80,6 +81,9 @@ from deepr.experts.report_absorber_contracts import (
     AbsorbRunBudget as _AbsorbRunBudget,
 )
 from deepr.experts.report_absorber_contracts import (
+    format_attribution_ref as _format_attribution_ref,
+)
+from deepr.experts.report_absorber_contracts import (
     is_non_belief_meta_statement as _is_non_belief_meta_statement,
 )
 from deepr.experts.report_absorber_contracts import (
@@ -87,6 +91,9 @@ from deepr.experts.report_absorber_contracts import (
 )
 from deepr.experts.report_absorber_contracts import (
     nonnegative_cost as _nonnegative_cost,
+)
+from deepr.experts.report_absorber_contracts import (
+    normalize_attribution as _normalize_attribution,
 )
 from deepr.experts.report_absorber_contracts import (
     normalize_evidence_items as _normalize_evidence_items,
@@ -435,6 +442,7 @@ class ReportAbsorber:
         flagged: list[FlaggedContradiction] = []
         insufficient: list[InsufficientGroundingClaim] = []
         grounding_flagged: list[GroundingFlag] = []
+        checker_trace: list[CheckerTraceEntry] = []
         staged: list[StagedAbsorption] = []
         contradictions_refuted = 0
         merges_blocked = 0
@@ -476,13 +484,19 @@ class ReportAbsorber:
             resolved_trust = str(trust_class or "tertiary").strip().lower()
             if resolved_trust not in {"primary", "secondary", "tertiary"}:
                 resolved_trust = "tertiary"
+            attribution_ref = _format_attribution_ref(getattr(cand, "attribution", {}))
+            # Prefix single-token excerpts with whitespace so free-text quotes never
+            # masquerade as an independent corroborating source origin.
+            safe_evidence = [item if any(ch.isspace() for ch in item) else f"evidence: {item}" for item in evidence]
+            belief_refs = [
+                *(cand.source_refs if source_ref_catalog is not None else [f"report:{report_id}"]),
+                *([attribution_ref] if attribution_ref else []),
+                *safe_evidence,
+            ]
             belief = Belief(
                 claim=cand.statement,
                 confidence=cand.confidence,
-                evidence_refs=[
-                    *(cand.source_refs if source_ref_catalog is not None else [f"report:{report_id}"]),
-                    *evidence,
-                ],
+                evidence_refs=belief_refs,
                 domain=self.expert.domain or "",
                 source_type=SOURCE_TYPE,
                 # Default tertiary: research/web is capped at 0.6 single-source
@@ -508,6 +522,15 @@ class ReportAbsorber:
                             cand.statement,
                             "contradicts_existing",
                             f"conflicts with belief {conflict.id}: {conflict.claim}",
+                        )
+                    )
+                    continue
+                if not dry_run and not await self._check_grounding(belief, cand, grounding_flagged, checker_trace):
+                    rejected.append(
+                        RejectedClaim(
+                            cand.statement,
+                            "grounding_refuted",
+                            "the grounding checker found the claim unsupported by the supplied evidence",
                         )
                     )
                     continue
@@ -544,7 +567,7 @@ class ReportAbsorber:
 
             # Cross-vendor grounding check (a no-op unless a checker is injected):
             # support stamps the assurance on the belief; a refutation is flagged.
-            if not await self._check_grounding(belief, cand, grounding_flagged):
+            if not await self._check_grounding(belief, cand, grounding_flagged, checker_trace):
                 rejected.append(
                     RejectedClaim(
                         cand.statement,
@@ -574,9 +597,16 @@ class ReportAbsorber:
             contradictions_refuted=contradictions_refuted,
             merges_blocked=merges_blocked,
             grounding_flagged=grounding_flagged,
+            checker_trace=checker_trace,
         )
 
-    async def _check_grounding(self, belief: Belief, cand: Any, flagged: list[GroundingFlag]) -> bool:
+    async def _check_grounding(
+        self,
+        belief: Belief,
+        cand: Any,
+        flagged: list[GroundingFlag],
+        checker_trace: list[CheckerTraceEntry] | None = None,
+    ) -> bool:
         """Cross-vendor grounding check on a claim about to be absorbed.
 
         A no-op unless a checker is injected. A support verdict stamps the
@@ -597,7 +627,11 @@ class ReportAbsorber:
         checker = self._grounding_checker
         if checker is None:
             return True
-        evidence = "\n".join(_normalize_evidence_items(cand.evidence))
+        evidence_items = _normalize_evidence_items(cand.evidence)
+        attribution = _normalize_attribution(getattr(cand, "attribution", {}))
+        attribution_line = _format_attribution_ref(attribution)
+        evidence_lines = [*([attribution_line] if attribution_line else []), *evidence_items]
+        evidence = "\n".join(evidence_lines)
         verdict = await checker(belief.claim, evidence)
         escalator = self._grounding_escalator
         if escalator is not None:
@@ -605,6 +639,19 @@ class ReportAbsorber:
             verdict = result.verdict
             if result.disposition is GroundingDisposition.ESCALATED_CONTESTED:
                 flagged.append(GroundingFlag(belief.claim, verdict.checker_vendor, verdict.reason))
+        if checker_trace is not None:
+            checker_trace.append(
+                CheckerTraceEntry(
+                    statement=belief.claim,
+                    evidence=evidence_items,
+                    attribution=attribution,
+                    source_refs=list(getattr(cand, "source_refs", [])),
+                    checker_vendor=verdict.checker_vendor,
+                    supported=verdict.supported,
+                    refuted=bool(verdict.refuted),
+                    reason=verdict.reason,
+                )
+            )
         if verdict.supported is True:
             belief.grounding_assurance = verdict.assurance.value
             belief.grounding_verified_at = datetime.now(UTC)
@@ -742,10 +789,13 @@ class ReportAbsorber:
 
     @staticmethod
     def _find_similar_router_match(candidate: Belief, existing: list[Belief]) -> tuple[Belief, float] | None:
-        """Route same-domain lexical neighbors, including uncommitted candidates."""
+        """Route same-domain, same-polarity lexical neighbors, including uncommitted candidates."""
+        from deepr.experts.beliefs import _has_negation
+
+        candidate_neg = _has_negation(candidate.claim)
         candidate_words = set(candidate.claim.lower().split())
         for other in existing:
-            if other.domain != candidate.domain:
+            if other.domain != candidate.domain or _has_negation(other.claim) != candidate_neg:
                 continue
             other_words = set(other.claim.lower().split())
             score = len(candidate_words & other_words) / max(len(candidate_words), len(other_words), 1)
@@ -911,7 +961,12 @@ class ReportAbsorber:
             f"REPORT:\n{report_block.delimited}{source_ref_instruction}\n\n"
             "Return JSON with exactly this shape:\n"
             '  {"claims": [{"statement": str, "confidence": number 0-1, '
-            f'"evidence": [short quote or section from the report]{response_source_shape}}}]}}\n'
+            '"evidence": [short verbatim quote including speaker, timestamp, or section locator if present], '
+            '"attribution": {"speaker": str, "timestamp": str, "locator": str}'
+            f"{response_source_shape}}}]}}\n"
+            'Omit empty keys from "attribution" (or omit "attribution" when none is stated). '
+            "When a passage is a transcript, comment, or attributed note, preserve exact speaker, "
+            "timestamp, section locator, and scope conditions in 'evidence' and 'attribution'. "
             f"Extract at most {max_claims} claims. Each statement must be ATOMIC (one "
             "assertion - split compound sentences) and self-contained: resolve "
             "pronouns/acronyms AND de-reference any source pointer (turn 'Source [5] lists X' "
@@ -931,16 +986,11 @@ class ReportAbsorber:
         except json.JSONDecodeError as e:
             raise ReportAbsorberError(f"Extraction model returned non-JSON output: {e}. Raw: {raw[:200]!r}") from e
 
-        # Guard every shape the model might return: a non-dict object, a
-        # missing "claims" key, an explicit null, or a non-list value all
-        # degrade to "no candidates" rather than crashing.
         raw_claims = parsed.get("claims") if isinstance(parsed, dict) else None
         if not isinstance(raw_claims, list):
-            raw_claims = []
-        candidates: list[CandidateClaim] = []
-        for item in raw_claims[:max_claims]:
-            candidate = _candidate_claim_from_item(item, source_ref_catalog)
-            if candidate is not None:
-                candidates.append(candidate)
-
-        return candidates
+            return []
+        return [
+            candidate
+            for item in raw_claims[:max_claims]
+            if (candidate := _candidate_claim_from_item(item, source_ref_catalog)) is not None
+        ]

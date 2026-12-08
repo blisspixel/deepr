@@ -18,7 +18,7 @@ import click
 from rich.panel import Panel
 from rich.table import Table
 
-from deepr.cli.colors import make_console, status_text
+from deepr.cli.colors import _detect_unicode_support, make_console, status_text
 from deepr.cli.commands.costs_spend_dispositions import (
     disposition_log_path_for_ledger,
     register_spend_disposition_commands,
@@ -152,7 +152,7 @@ register_spend_disposition_commands(costs)
 @click.option(
     "--model",
     "-m",
-    default="gpt-6.1-sol",
+    default="gpt-6.2-sol",
     type=research_model_choice(),
     help="Research model",
 )
@@ -162,7 +162,7 @@ def estimate(prompt: str, model: str, web_search: bool):
 
     Example:
         deepr costs estimate "What are AI trends?"
-        deepr costs estimate "Kubernetes guide" --model gpt-6.1-sol
+        deepr costs estimate "Kubernetes guide" --model gpt-6.2-sol
     """
     from deepr.core.costs import CostEstimator
 
@@ -494,12 +494,14 @@ def timeline(days: int, weekly: bool):
             color = "success"
             prefix = "  "
 
-        bar = "█" * bar_len
+        bar_char = "█" if _detect_unicode_support() else "#"
+        bar = bar_char * bar_len
         table.add_row(f"{prefix}{label}", f"${val:.2f}", f"[{color}]{bar}[/{color}]")
 
     console.print(table)
+    unit = "week" if weekly else "day"
     console.print(
-        f"\n  Average: [bold]${avg_val:.2f}/{period_label.lower()[:-2]}y[/bold]"
+        f"\n  Average: [bold]${avg_val:.2f}/{unit}[/bold]"
         f"  |  Anomalies: [error]{anomaly_count}[/error] "
         f"{'days' if not weekly else 'weeks'} > 2x average"
     )

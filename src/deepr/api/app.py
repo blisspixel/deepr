@@ -46,10 +46,10 @@ _allow_unauthenticated_loopback = http_auth.env_flag("DEEPR_API_ALLOW_UNAUTHENTI
 # cost controller and rate limiter). Sized to match deepr/web/app.py.
 _MAX_PROMPT_LENGTH = 50_000  # characters
 _ALLOWED_MODELS = {
-    "gpt-6.1-sol",
+    "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",
-    "gpt-6-astra",
+    "gpt-6.2-astra",
     "gemini-4-carbon",
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
@@ -144,7 +144,7 @@ per client IP on top of authentication.
                     "description": "Research prompt/query",
                     "example": "What are the latest advances in quantum computing?",
                 },
-                "model": {"type": "string", "description": "LLM model to use", "example": "gpt-6.1-sol"},
+                "model": {"type": "string", "description": "LLM model to use", "example": "gpt-6.2-sol"},
                 "status": {
                     "type": "string",
                     "enum": ["queued", "processing", "completed", "failed", "cancelled"],
@@ -191,8 +191,8 @@ per client IP on top of authentication.
                 },
                 "model": {
                     "type": "string",
-                    "description": "LLM model to use (default: gpt-6.1-sol)",
-                    "example": "gpt-6.1-sol",
+                    "description": "LLM model to use (default: gpt-6.2-sol)",
+                    "example": "gpt-6.2-sol",
                 },
                 "priority": {"type": "integer", "description": "Job priority 1-5 (default: 3)", "example": 3},
                 "enable_web_search": {
@@ -388,7 +388,7 @@ def list_jobs():
             jobs:
               - id: "550e8400-e29b-41d4-a716-446655440000"
                 prompt: "Research quantum computing"
-                model: "gpt-6.1-sol"
+                model: "gpt-6.2-sol"
                 status: "completed"
                 priority: 3
                 cost: 0.50
@@ -479,7 +479,7 @@ def get_job(job_id):
             job:
               id: "550e8400-e29b-41d4-a716-446655440000"
               prompt: "Research quantum computing"
-              model: "gpt-6.1-sol"
+              model: "gpt-6.2-sol"
               status: "completed"
               priority: 3
               cost: 0.50
@@ -577,7 +577,7 @@ def submit_job():
             job:
               id: "550e8400-e29b-41d4-a716-446655440000"
               prompt: "Research quantum computing"
-              model: "gpt-6.1-sol"
+              model: "gpt-6.2-sol"
               status: "processing"
               provider_job_id: "resp_abc123"
             estimated_cost:
@@ -610,7 +610,7 @@ def submit_job():
         return jsonify({"error": "Request body must be JSON"}), 400
 
     prompt = data.get("prompt")
-    model = data.get("model", "gpt-6.1-sol")
+    model = data.get("model", "gpt-6.2-sol")
     priority = data.get("priority", 5)
     provider = data.get("provider")
     enable_web_search = admitted_web_search(model, data.get("enable_web_search"), provider)

@@ -25,6 +25,7 @@ KEEPALIVE_SECONDS = 15.0
 # The legacy standalone stream used a longer idle interval; preserved so its
 # observable timing does not change for existing clients.
 LEGACY_KEEPALIVE_SECONDS = 30.0
+WRITE_TIMEOUT_SECONDS = 15.0
 
 _KEEPALIVE_FRAME = b": keepalive\n\n"
 
@@ -58,12 +59,12 @@ async def pump_events(
         try:
             payload = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_SECONDS)
         except TimeoutError:
-            await response.write(_KEEPALIVE_FRAME)
+            await asyncio.wait_for(response.write(_KEEPALIVE_FRAME), timeout=WRITE_TIMEOUT_SECONDS)
             continue
         if payload is None:
             return True
         frame = encode_event(payload)
-        await response.write(frame)
+        await asyncio.wait_for(response.write(frame), timeout=WRITE_TIMEOUT_SECONDS)
         on_event(len(frame))
     return True
 
@@ -114,11 +115,14 @@ async def serve_legacy_stream(
                 if notification is None:
                     break
                 frame = encode_event(notification)
-                await response.write(frame)
+                await asyncio.wait_for(response.write(frame), timeout=WRITE_TIMEOUT_SECONDS)
                 stats.notifications_sent += 1
                 stats.bytes_sent += len(frame)
             except TimeoutError:
-                await response.write(_KEEPALIVE_FRAME)
+                try:
+                    await asyncio.wait_for(response.write(_KEEPALIVE_FRAME), timeout=WRITE_TIMEOUT_SECONDS)
+                except TimeoutError:
+                    break
     finally:
         stats.active_streams -= 1
         # Only remove the entry if it still points at THIS handler's queue.
@@ -145,6 +149,21 @@ async def drain_remaining(response: SseWriter, queue: asyncio.Queue[dict[str, An
             await response.write(encode_event(payload))
         except (ConnectionResetError, RuntimeError):
             return
+
+
+def enqueue_close_sentinel(queue: asyncio.Queue[Any]) -> None:
+    """Deliver a shutdown sentinel without blocking forever on a stalled peer."""
+    try:
+        queue.put_nowait(None)
+    except asyncio.QueueFull:
+        try:
+            queue.get_nowait()
+        except asyncio.QueueEmpty:
+            pass
+        try:
+            queue.put_nowait(None)
+        except asyncio.QueueFull:
+            pass
 
 
 __all__ = [

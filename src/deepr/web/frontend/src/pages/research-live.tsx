@@ -6,6 +6,7 @@ import { ProgressPhases, type Phase } from '@/components/charts/progress-phases'
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Clock,
   DollarSign,
   ExternalLink,
@@ -61,14 +62,22 @@ export default function ResearchLive() {
 
   // Elapsed timer
   useEffect(() => {
-    if (!job?.started_at || isTerminalJobStatus(job.status)) return
+    if (!job?.started_at) {
+      setElapsed(0)
+      return
+    }
     const start = new Date(job.started_at).getTime()
-    setElapsed(Math.floor((Date.now() - start) / 1000))
+    if (isTerminalJobStatus(job.status)) {
+      const end = job.completed_at ? new Date(job.completed_at).getTime() : start
+      setElapsed(Math.max(0, Math.floor((end - start) / 1000)))
+      return
+    }
+    setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)))
     const interval = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - start) / 1000))
+      setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)))
     }, 1000)
     return () => clearInterval(interval)
-  }, [job?.started_at, job?.status])
+  }, [job?.started_at, job?.completed_at, job?.status])
 
   const cancelMutation = useMutation({
     mutationFn: () => jobsApi.cancel(id!),
@@ -82,7 +91,7 @@ export default function ResearchLive() {
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center justify-center h-[60vh] text-center">
+      <div role="alert" className="flex flex-col items-center justify-center h-[60vh] text-center">
         <AlertTriangle className="w-10 h-10 text-muted-foreground/40 mb-3" />
         <p className="text-lg font-medium text-foreground mb-1">Unable to load job</p>
         <p className="text-sm text-muted-foreground mb-4">Could not connect to the backend. Job data will appear here once the server is running.</p>
@@ -131,7 +140,7 @@ export default function ResearchLive() {
               <Zap className="w-5 h-5 text-success" />
             </div>
             <div className="flex-1 min-w-0">
-              <h2 className="text-lg font-semibold text-foreground">Research Complete</h2>
+              <h1 className="text-lg font-semibold text-foreground">Research Complete</h1>
               <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{job.prompt}</p>
             </div>
             <button
@@ -178,10 +187,12 @@ export default function ResearchLive() {
                 .substring(0, 400)}
             </p>
             <button
+              type="button"
               onClick={() => navigate(`/results/${job.id}`)}
-              className="text-sm text-primary hover:underline font-medium"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline font-medium"
             >
-              Read full result -&gt;
+              Read full result
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         )}

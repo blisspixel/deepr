@@ -118,6 +118,10 @@ def overlaps(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:
     a_end = None if is_open(end_a) else parse_iso(end_a)
     b_end = None if is_open(end_b) else parse_iso(end_b)
 
+    if a_end is not None and a_start is not None and a_start >= a_end:
+        return False
+    if b_end is not None and b_start is not None and b_start >= b_end:
+        return False
     if a_end is not None and b_start is not None and b_start >= a_end:
         return False
     return not (b_end is not None and a_start is not None and a_start >= b_end)

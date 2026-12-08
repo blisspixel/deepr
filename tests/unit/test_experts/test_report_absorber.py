@@ -426,9 +426,10 @@ async def test_metered_request_derives_provider_output_cap_inside_call_ceiling(t
     store = BeliefStore("Test Expert", storage_dir=tmp_path / "beliefs")
     absorber = ReportAbsorber(_expert(), client=client, belief_store=store)
 
-    # gpt-6-luna is $0.10/M input. This report is large enough that the $0.03
-    # extraction ceiling reduces the output cap, and still leaves an output token.
-    result = await absorber.absorb("rep-bounded", "x" * 270_000, budget=0.03)
+    # gpt-6-luna is $0.10/M input through 272K tokens (and $0.20/M above 272K).
+    # Keep the input inside the base tier so the $0.03 extraction ceiling
+    # reduces the output cap while still leaving output tokens available.
+    result = await absorber.absorb("rep-bounded", "x" * 263_000, budget=0.03)
 
     output_cap = client.calls[0]["max_completion_tokens"]
     assert 0 < output_cap < 8192

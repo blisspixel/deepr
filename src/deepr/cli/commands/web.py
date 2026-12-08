@@ -12,7 +12,7 @@ from deepr.utils.security import is_loopback_bind_host
     "--host",
     default="127.0.0.1",
     show_default=True,
-    help="Host to bind to. Defaults to loopback for safety. Use 0.0.0.0 to expose on all interfaces (requires DEEPR_API_KEY).",
+    help="Loopback host to bind to (e.g. 127.0.0.1 or localhost). Non-loopback binds are refused by the development server.",
 )
 @click.option("--port", "-p", default=5000, type=int, help="Port to bind to")
 @click.option("--debug", is_flag=True, help="Enable debug mode with auto-reload")
@@ -41,7 +41,7 @@ def web(host: str, port: int, debug: bool, allow_unauthenticated_loopback: bool)
     try:
         from deepr.web import app as web_app
     except ImportError as exc:
-        raise click.ClickException(f"Web dependencies not installed: {exc}\nNext: pip install -e '.[web]'") from exc
+        raise click.ClickException(f'Web dependencies not installed: {exc}\nNext: pip install -e ".[web]"') from exc
 
     from deepr.security.key_quarantine import quarantine_metered_keys
 

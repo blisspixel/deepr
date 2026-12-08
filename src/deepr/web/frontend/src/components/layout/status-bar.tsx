@@ -147,9 +147,7 @@ export default function StatusBar() {
               ? 'bg-destructive'
               : wsConnected
                 ? 'bg-green-500'
-                : wsStatus === 'reconnecting'
-                  ? 'bg-warning'
-                  : 'bg-destructive'
+                : 'bg-warning'
           )}
         />
         <span className="xl:hidden">{compactConnectionLabel}</span>

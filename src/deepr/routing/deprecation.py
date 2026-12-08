@@ -39,11 +39,11 @@ class DeprecationEntry:
 DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     "gpt-5": DeprecationEntry(
         old_model="gpt-5",
-        new_model="gpt-6.1-sol",
+        new_model="gpt-6.2-sol",
         sunset_date="2026-12-11",
         warning=(
             "gpt-5 uses snapshot gpt-5-2025-08-07, which shuts down on 2026-12-11. "
-            "Recommended successor: gpt-6.1-sol. Explicit selection is unchanged."
+            "Recommended successor: gpt-6.2-sol. Explicit selection is unchanged."
         ),
         auto_migrate=False,
         match_prefix=False,
@@ -76,17 +76,17 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     # o4-mini-deep-research snapshot, which is registered before o4-mini).
     "o3-deep-research": DeprecationEntry(
         old_model="o3-deep-research",
-        new_model="gpt-6.1-sol",
+        new_model="gpt-6.2-sol",
         sunset_date="2026-07-23",
-        warning=("o3-deep-research and o3-deep-research-2025-06-26 shut down on 2026-07-23. Successor: gpt-6.1-sol."),
+        warning=("o3-deep-research and o3-deep-research-2025-06-26 shut down on 2026-07-23. Successor: gpt-6.2-sol."),
     ),
     "o4-mini-deep-research": DeprecationEntry(
         old_model="o4-mini-deep-research",
-        new_model="gpt-6.1-sol",
+        new_model="gpt-6.2-sol",
         sunset_date="2026-07-23",
         warning=(
             "o4-mini-deep-research and o4-mini-deep-research-2025-06-26 shut down on 2026-07-23. "
-            "Successor: gpt-6.1-sol."
+            "Successor: gpt-6.2-sol."
         ),
     ),
     # Shut down on 2026-10-23. Substitute named on the deprecations page:
@@ -107,10 +107,10 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     ),
     "o3": DeprecationEntry(
         old_model="o3",
-        new_model="gpt-6.1-sol",
+        new_model="gpt-6.2-sol",
         sunset_date="2026-12-11",
         warning=(
-            "o3 and o3-2025-04-16 shut down on 2026-12-11. Recommended successor: gpt-6.1-sol. "
+            "o3 and o3-2025-04-16 shut down on 2026-12-11. Recommended successor: gpt-6.2-sol. "
             "Explicit selection is unchanged."
         ),
         auto_migrate=False,
@@ -342,6 +342,23 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
         auto_migrate=False,
         match_prefix=False,
     ),
+    # Gemini 4 Argon deprecation, checked 2026-12-07:
+    # https://ai.google.dev/gemini-api/docs/deprecations
+    # Effective 2026-12-15, gemini-4-argon is no longer selectable in Google AI
+    # Studio and API requests automatically route to gemini-4-carbon.
+    # auto_migrate stays false so explicit requests are never silently rewritten.
+    "gemini-4-argon": DeprecationEntry(
+        old_model="gemini-4-argon",
+        new_model="gemini-4-carbon",
+        sunset_date="2026-12-15",
+        warning=(
+            "gemini-4-argon is deprecated and removed from Google AI Studio on 2026-12-15. "
+            "API requests automatically route to gemini-4-carbon at Carbon rates. "
+            "Recommended successor: gemini-4-carbon. Explicit selection is unchanged until that date."
+        ),
+        auto_migrate=False,
+        match_prefix=False,
+    ),
 }
 
 
@@ -371,13 +388,13 @@ def _azure_entry(model: str, new_model: str, sunset: str, *, match_prefix: bool 
 # (page date 2026-09-21). Lookups for the azure and azure-foundry providers use
 # only this table, never the direct OpenAI API dates above.
 AZURE_DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
-    "o1": _azure_entry("o1", "gpt-6.1-sol", "2026-11-19"),
-    "o3": _azure_entry("o3", "gpt-6.1-sol", "2026-11-19", match_prefix=False),
-    "o3-deep-research": _azure_entry("o3-deep-research", "gpt-6.1-sol", "2026-11-19"),
+    "o1": _azure_entry("o1", "gpt-6.2-sol", "2026-11-19"),
+    "o3": _azure_entry("o3", "gpt-6.2-sol", "2026-11-19", match_prefix=False),
+    "o3-deep-research": _azure_entry("o3-deep-research", "gpt-6.2-sol", "2026-11-19"),
     "o3-mini": _azure_entry("o3-mini", "gpt-6.1-terra", "2026-11-19"),
     "o4-mini": _azure_entry("o4-mini", "gpt-6.1-terra", "2026-11-19"),
     "gpt-4o-2024-05-13": _azure_entry("gpt-4o-2024-05-13", "gpt-6.1-terra", "2026-12-09", match_prefix=False),
-    "gpt-5": _azure_entry("gpt-5", "gpt-6.1-sol", "2027-02-09", match_prefix=False),
+    "gpt-5": _azure_entry("gpt-5", "gpt-6.2-sol", "2027-02-09", match_prefix=False),
     "gpt-5-mini": _azure_entry("gpt-5-mini", "gpt-6.1-terra", "2027-02-09", match_prefix=False),
     "gpt-5-nano": _azure_entry("gpt-5-nano", "gpt-6-luna", "2027-02-09", match_prefix=False),
     "gpt-4o": _azure_entry("gpt-4o", "gpt-6.1-terra", "2027-04-14"),
@@ -387,21 +404,50 @@ AZURE_DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     "gpt-4.1-nano": _azure_entry("gpt-4.1-nano", "gpt-6-luna", "2027-04-14"),
 }
 
+AZURE_DEPRECATION_REGISTRY.update(
+    {f"{model}-2025-08-07": AZURE_DEPRECATION_REGISTRY[model] for model in ("gpt-5", "gpt-5-mini", "gpt-5-nano")}
+)
+AZURE_DEPRECATION_REGISTRY["o3-2025-04-16"] = AZURE_DEPRECATION_REGISTRY["o3"]
+
 AZURE_PROVIDERS = frozenset({"azure", "azure-foundry"})
+_KNOWN_PROVIDER_PREFIXES = frozenset(
+    {"openai", "xai", "grok", "gemini", "google", "anthropic", "claude", "azure", "azure-foundry", "azure_foundry"}
+)
+
+
+def _normalize_provider(provider: str | None) -> str | None:
+    if provider is None:
+        return None
+    normalized = provider.strip().casefold().replace("_", "-")
+    collapsed = normalized.replace("-", "").replace(" ", "")
+    if collapsed in {"azure", "azureopenai"}:
+        return "azure"
+    if collapsed == "azurefoundry":
+        return "azure-foundry"
+    return normalized
 
 
 def _lookup(registry: dict[str, DeprecationEntry], model: str) -> DeprecationEntry | None:
-    # Exact match
-    if model in registry:
-        return registry[model]
+    candidates = [model]
+    hyphenated = model.replace(".", "-")
+    if hyphenated != model:
+        candidates.append(hyphenated)
+    dotted = model.replace("-", ".")
+    if dotted != model:
+        candidates.append(dotted)
+
+    for candidate in candidates:
+        if candidate in registry:
+            return registry[candidate]
 
     # Prefix match for versioned variants (e.g. "gpt-4o-2024-08-06")
     # Sort by key length descending so "gpt-4o-mini" matches before "gpt-4o"
     for key in sorted(registry, key=len, reverse=True):
         if not registry[key].match_prefix:
             continue
-        if model.startswith(key + "-") or model.startswith(key + "/"):
-            return registry[key]
+        for candidate in candidates:
+            if candidate.startswith(key + "-") or candidate.startswith(key + "/"):
+                return registry[key]
 
     return None
 
@@ -413,8 +459,16 @@ def check_deprecation(model: str, provider: str | None = None) -> DeprecationEnt
     then falls back to prefix matching. Azure providers use the Azure schedule;
     every other provider (or None) uses the direct provider-API table.
     """
-    registry = AZURE_DEPRECATION_REGISTRY if provider in AZURE_PROVIDERS else DEPRECATION_REGISTRY
-    return _lookup(registry, model)
+    normalized_provider = _normalize_provider(provider)
+    normalized_model = model.strip().lower()
+    if "/" in normalized_model:
+        prefix, remainder = normalized_model.split("/", 1)
+        if prefix in _KNOWN_PROVIDER_PREFIXES:
+            if normalized_provider is None:
+                normalized_provider = _normalize_provider(prefix)
+            normalized_model = remainder
+    registry = AZURE_DEPRECATION_REGISTRY if normalized_provider in AZURE_PROVIDERS else DEPRECATION_REGISTRY
+    return _lookup(registry, normalized_model)
 
 
 def is_shutdown(model: str, *, provider: str | None = None, today: date | None = None) -> bool:

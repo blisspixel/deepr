@@ -1,10 +1,10 @@
-export const DEFAULT_RESEARCH_MODEL = 'gpt-6.1-sol'
+export const DEFAULT_RESEARCH_MODEL = 'gpt-6.2-sol'
 
 export const MODELS = [
-  { value: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', description: 'Current deep research default' },
+  { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', description: 'Current deep research default' },
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', description: 'Balanced tier' },
   { value: 'gpt-6-luna', label: 'GPT-6 Luna', description: 'Cost-sensitive tier' },
-  { value: 'gpt-6-astra', label: 'GPT-6 Astra', description: 'Explicit flagship' },
+  { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', description: 'Explicit flagship' },
 ] as const
 
 export const PRIORITIES = [
@@ -34,13 +34,6 @@ export const TIME_RANGES = [
   { value: '30d', label: 'Last 30 Days' },
   { value: '90d', label: 'Last 90 Days' },
 ] as const
-
-/** Default budget limits - used as fallbacks when backend is unreachable */
-export const BUDGET_DEFAULTS = {
-  PER_JOB: 5,
-  DAILY: 10,
-  MONTHLY: 20,
-} as const
 
 export const CHAT_MODES = [
   { value: 'ask', label: 'Ask', description: 'Quick answers - KB search only', color: 'bg-green-500' },

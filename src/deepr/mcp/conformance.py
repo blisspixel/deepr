@@ -19,8 +19,12 @@ from deepr.mcp.consult_validation import run_offline_consult_validation
 from deepr.mcp.protocol_compat import LEGACY_METHOD_MAP
 from deepr.mcp.protocol_modern import (
     LEGACY_PROTOCOL_VERSIONS,
+    MISSING_CLIENT_CAPABILITY_CODE,
     MODERN_PROTOCOL_VERSION,
     SUPPORTED_PROTOCOL_VERSIONS,
+    TASKS_EXTENSION,
+    discover_result,
+    missing_client_capability_error,
 )
 from deepr.mcp.smoke import build_http_registration_manifest, run_http_smoke
 
@@ -366,6 +370,149 @@ def _check_capabilities_map(*, version: str) -> ConformanceCheck:
     )
 
 
+def _verify_tasks_store_lifecycle() -> str | None:
+    """Exercise in-memory MCP Tasks lifecycle invariants; return error detail or None."""
+    from datetime import timedelta
+
+    from deepr.mcp.protocol_compat import HttpMessage
+    from deepr.mcp.request_context import MCPRequestIdentity
+    from deepr.mcp.tasks_store import (
+        MCPTaskStore,
+        TaskAccessDeniedError,
+        TaskConflictError,
+        TaskExpiredError,
+    )
+    from deepr.mcp.transport.http_validation import validate_streamable_http_request
+
+    store = MCPTaskStore(":memory:")
+    try:
+        principal_a = MCPRequestIdentity.http_scoped_key(
+            key_id="key-a",
+            expert_allowlist=("expert-a",),
+            peer_is_loopback=True,
+        )
+        principal_b = MCPRequestIdentity.http_scoped_key(
+            key_id="key-b",
+            expert_allowlist=("expert-a",),
+            peer_is_loopback=True,
+        )
+        t0 = datetime(2026, 12, 7, 12, 0, 0, tzinfo=UTC)
+        rec, created = store.create_or_reconcile_task(
+            job_id="job-conformance-1",
+            tool_name="deepr_research",
+            arguments={"prompt": "conformance"},
+            identity=principal_a,
+            bounds={"budget": 0.0},
+            expert_scope=("expert-a",),
+            request_key="req-1",
+            ttl_ms=60_000,
+            now=t0,
+        )
+        replay, created_again = store.create_or_reconcile_task(
+            job_id="job-conformance-2",
+            tool_name="deepr_research",
+            arguments={"prompt": "conformance"},
+            identity=principal_a,
+            bounds={"budget": 0.0},
+            expert_scope=("expert-a",),
+            request_key="req-1",
+            ttl_ms=60_000,
+            now=t0,
+        )
+        if not created or created_again or replay.task_id != rec.task_id:
+            return "idempotent task reconciliation failed"
+        if rec.to_create_task_result().get("resultType") != "task":
+            return "CreateTaskResult missing resultType=task"
+
+        try:
+            store.get_task_authorized(rec.task_id, principal_b, now=t0)
+            return "cross-principal read was not refused"
+        except TaskAccessDeniedError:
+            pass
+        try:
+            store.get_task_authorized(rec.task_id, principal_a, now=t0 + timedelta(milliseconds=60_001))
+            return "expired task was not refused"
+        except TaskExpiredError:
+            pass
+
+        store.request_input(
+            rec.task_id,
+            input_key="confirm_1",
+            request_payload={"method": "elicitation/create", "params": {"mode": "form", "message": "Approve?"}},
+            now=t0,
+        )
+        waiting, pending = store.get_task_authorized(rec.task_id, principal_a, now=t0)
+        if waiting.status != "input_required" or "confirm_1" not in pending:
+            return "input_required state or inputRequests missing"
+        outcome = store.apply_input_responses(
+            rec.task_id,
+            principal_a,
+            {"confirm_1": {"action": "accept", "content": {"approved": True}}},
+            now=t0,
+        )
+        if not outcome.resumed_working or outcome.task.status != "working":
+            return "accept did not resume task to working"
+        try:
+            store.apply_input_responses(rec.task_id, principal_a, {"confirm_1": {"action": "decline"}}, now=t0)
+            return "conflicting replay for answered input was not rejected"
+        except TaskConflictError:
+            pass
+
+        done = store.complete_task(
+            rec.task_id,
+            result={"content": [{"type": "text", "text": "{}"}], "isError": False},
+            now=t0,
+        )
+        raced, _ = store.request_cancel(rec.task_id, principal_a, now=t0)
+        if done.status != "completed" or raced.status != "completed":
+            return "terminal completion did not win cancel race"
+
+        msg = HttpMessage(
+            id=1,
+            method="tasks/get",
+            params={
+                "taskId": rec.task_id,
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+                    "io.modelcontextprotocol/clientCapabilities": {"extensions": {TASKS_EXTENSION: {}}},
+                },
+            },
+        )
+        validate_streamable_http_request(
+            {
+                "MCP-Protocol-Version": MODERN_PROTOCOL_VERSION,
+                "Mcp-Method": "tasks/get",
+                "Mcp-Name": rec.task_id,
+            },
+            msg,
+        )
+        return None
+    finally:
+        store.close()
+
+
+def _check_tasks_lifecycle() -> ConformanceCheck:
+    expected = "MCP Tasks extension advertised, auth-bound, input/cancel/TTL conformant ($0, no disk writes)"
+    try:
+        discovered = discover_result(include_extensions=True)
+        extensions = discovered.get("capabilities", {}).get("extensions", {})
+        if TASKS_EXTENSION not in extensions:
+            return _failed("tasks_lifecycle", "server/discover omits io.modelcontextprotocol/tasks", expected=expected)
+        cap_err = missing_client_capability_error({TASKS_EXTENSION: {}})
+        if cap_err.code != MISSING_CLIENT_CAPABILITY_CODE:
+            return _failed("tasks_lifecycle", f"unexpected missing-capability code {cap_err.code}", expected=expected)
+        failure = _verify_tasks_store_lifecycle()
+        if failure is not None:
+            return _failed("tasks_lifecycle", failure, expected=expected)
+    except Exception as exc:
+        return _failed("tasks_lifecycle", f"{type(exc).__name__}: {exc}", expected=expected)
+    return _passed(
+        "tasks_lifecycle",
+        "io.modelcontextprotocol/tasks discovery, auth binding, input/cancel/TTL, and HTTP routing verified ($0)",
+        expected=expected,
+    )
+
+
 def run_offline_mcp_conformance(*, server_version: str | None = None) -> MCPConformanceReport:
     """Run the offline MCP conformance suite. No network, no model, $0."""
     version = server_version
@@ -384,6 +531,7 @@ def run_offline_mcp_conformance(*, server_version: str | None = None) -> MCPConf
         _check_managed_conversation_fail_closed(),
         _check_registration_manifest(),
         _check_capabilities_map(version=version),
+        _check_tasks_lifecycle(),
     )
     return MCPConformanceReport(
         checks=checks,

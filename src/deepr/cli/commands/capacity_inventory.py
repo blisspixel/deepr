@@ -46,13 +46,14 @@ def print_sources(sources: Iterable[CapacitySource]) -> None:
         table.add_column(max_width=16)
         table.add_column(ratio=1)
         for source in group:
-            evidence = "unverified" if source.available else "skipped"
+            local_ready = source.local_generation is not None and source.local_generation.status == "ready"
+            evidence = "ok" if local_ready else ("unverified" if source.available else "skipped")
             present, absent = {
                 BackendKind.LOCAL: ("detected", "not detected"),
                 BackendKind.PLAN_QUOTA: ("installed", "not installed"),
                 BackendKind.API_METERED: ("configured", "not configured"),
             }[kind]
-            status = present if source.available else absent
+            status = "ready" if local_ready else (present if source.available else absent)
             detail = source.detail
             if source.local_generation is not None:
                 proof = source.local_generation
@@ -66,7 +67,8 @@ def print_sources(sources: Iterable[CapacitySource]) -> None:
                 summary.append_text(status_text(evidence))
                 summary.append(f" {source.name}: {status}; {source.marginal_cost}")
                 console.print(summary)
-                console.print(Text("    " + detail))
+                indented_detail = "\n".join("    " + line for line in detail.splitlines())
+                console.print(Text(indented_detail))
             else:
                 table.add_row(
                     status_text(evidence), Text(source.name), Text(status), Text(source.marginal_cost), Text(detail)

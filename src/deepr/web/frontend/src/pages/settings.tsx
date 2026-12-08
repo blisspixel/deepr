@@ -51,8 +51,8 @@ export default function Settings() {
       queryClient.invalidateQueries({ queryKey: ['config'] })
       toast.success('Settings saved')
     },
-    onError: () => {
-      toast.error('Failed to save settings')
+    onError: (error: Error) => {
+      toast.error('Failed to save settings', { description: error.message || undefined })
     },
   })
 
@@ -108,6 +108,7 @@ export default function Settings() {
   const providerSetupNeeded = config?.provider_keys
     ? !Object.values(config.provider_keys).some(Boolean)
     : !config?.has_api_key
+  const demoModeEnabled = Boolean(config?.demo_mode_enabled)
   const demoMutationPending = loadDemoMutation.isPending || clearDemoMutation.isPending
 
   const handleChange = (field: string, value: unknown) => {
@@ -319,20 +320,22 @@ export default function Settings() {
                     </Button>
                   </div>
                 )}
-                <div className="border-t pt-4 flex items-center justify-between">
+                <div className="border-t pt-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-foreground">Demo Data</p>
-                    <p className="text-xs text-muted-foreground">Load or clear sample data for exploring the UI. Restart with <code className="px-1 py-0.5 bg-muted rounded text-[10px]">DEEPR_DEMO=1</code> to enable these destructive controls and auto-load on startup.</p>
+                    <p className="text-xs text-muted-foreground">Load or clear sample <code className="px-1 py-0.5 bg-muted rounded text-[10px]">demo-*</code> data for exploring the UI. Restart with <code className="px-1 py-0.5 bg-muted rounded text-[10px]">DEEPR_DEMO=1</code> to enable these controls and auto-load on startup.</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => {
-                        if (window.confirm('Clear ALL demo data? This wipes every queued/completed job and every report in local storage. This cannot be undone.')) {
+                        if (window.confirm('Clear demo data? This removes demo-* sample jobs and demo reports from local storage. Real jobs and experts are preserved.')) {
                           clearDemoMutation.mutate()
                         }
                       }}
-                      disabled={demoMutationPending}
-                      className="inline-flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:opacity-50"
+                      disabled={!demoModeEnabled || demoMutationPending}
+                      title={demoModeEnabled ? 'Clear demo-* sample data' : 'Start with DEEPR_DEMO=1 to enable'}
+                      className="inline-flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {clearDemoMutation.isPending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -342,13 +345,15 @@ export default function Settings() {
                       Clear
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
-                        if (window.confirm('Load demo data? This clears queued/completed jobs and reports, then seeds sample experts and jobs.')) {
+                        if (window.confirm('Load demo data? This replaces demo-* sample jobs and reports with fresh sample data.')) {
                           loadDemoMutation.mutate()
                         }
                       }}
-                      disabled={demoMutationPending}
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium hover:bg-secondary/80 transition-colors disabled:opacity-50"
+                      disabled={!demoModeEnabled || demoMutationPending}
+                      title={demoModeEnabled ? 'Seed demo-* sample data' : 'Start with DEEPR_DEMO=1 to enable'}
+                      className="inline-flex items-center gap-2 px-4 py-2 bg-secondary text-secondary-foreground rounded-lg text-sm font-medium hover:bg-secondary/80 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {loadDemoMutation.isPending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />

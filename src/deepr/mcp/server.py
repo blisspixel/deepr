@@ -107,6 +107,7 @@ from deepr.mcp.state.async_dispatcher import AsyncTaskDispatcher
 from deepr.mcp.state.job_manager import JobPhase
 from deepr.mcp.state.resource_handler import get_resource_handler
 from deepr.mcp.state.task_durability import TaskDurabilityManager
+from deepr.mcp.tasks_store import MCPTaskStore
 from deepr.mcp.tool_call_admission import invalid_argument_response, unknown_tool_response
 from deepr.mcp.tool_errors import ToolError
 from deepr.mcp.tool_errors import make_tool_error as _make_error
@@ -203,8 +204,11 @@ class DeeprMCPServer:
             audit_log=True,
         )
 
-        # Task durability for reconnection support
+        # Task durability for reconnection support and MCP Tasks extension state
         self.durability_manager = TaskDurabilityManager()
+        self.task_store = MCPTaskStore()
+        self._task_runners: dict[str, Any] = {}
+        self._task_hooks: dict[str, dict[str, Any]] = {}
         self.async_dispatcher = AsyncTaskDispatcher()
 
         # Security: instruction signing, output verification, tool allowlist
@@ -832,7 +836,7 @@ class DeeprMCPServer:
     async def deepr_research(
         self,
         prompt: str,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         provider: str = "openai",
         enable_web_search: bool = True,
         enable_code_interpreter: bool = False,
@@ -1038,7 +1042,7 @@ class DeeprMCPServer:
         budget: float = 5.0,
         sources: list[str] | None = None,
         files: list[str] | None = None,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         provider: str = "openai",
     ) -> dict[str, Any]:
         """Start an agentic research workflow."""
@@ -1174,15 +1178,21 @@ class DeeprMCPServer:
     # ------------------------------------------------------------------ #
     # Task Durability Methods
     # ------------------------------------------------------------------ #
+    def _can_access_durable_job(self, job_id: str) -> bool:
+        state = self.resource_handler.jobs.get_state(job_id)
+        return current_mcp_request_can_access_owner(state.owner_id if state else None)
+
     async def deepr_get_task_progress(self, task_id: str) -> dict[str, Any]:
         """Get progress for a durable task."""
         task = await self.durability_manager.get_task(task_id)
-        if not task:
+        if not task or not self._can_access_durable_job(task.job_id):
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
         return task.to_dict()
 
     async def deepr_list_recoverable_tasks(self, job_id: str) -> dict[str, Any]:
         """List recoverable tasks for a job."""
+        if not self._can_access_durable_job(job_id):
+            return {"job_id": job_id, "recoverable_tasks": [], "count": 0}
         tasks = await self.durability_manager.get_recoverable_tasks(job_id)
         return {
             "job_id": job_id,
@@ -1192,6 +1202,9 @@ class DeeprMCPServer:
 
     async def deepr_resume_task(self, task_id: str) -> dict[str, Any]:
         """Resume a paused task."""
+        existing = await self.durability_manager.get_task(task_id)
+        if not existing or not self._can_access_durable_job(existing.job_id):
+            return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found or not resumable")
         task = await self.durability_manager.resume_task(task_id)
         if not task:
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found or not resumable")
@@ -1204,6 +1217,9 @@ class DeeprMCPServer:
 
     async def deepr_pause_task(self, task_id: str) -> dict[str, Any]:
         """Pause a running task."""
+        existing = await self.durability_manager.get_task(task_id)
+        if not existing or not self._can_access_durable_job(existing.job_id):
+            return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
         task = await self.durability_manager.pause_task(task_id)
         if not task:
             return _make_error("TASK_NOT_FOUND", f"Task '{task_id}' not found")
@@ -1270,6 +1286,10 @@ def _validate_expert_name_component(value: str) -> str | None:
 
 async def _list_skills(expert_name: str) -> dict[str, Any]:
     """List available/installed skills for an expert."""
+    identity = current_mcp_request_identity()
+    if identity is not None and identity.authentication == "scoped_key" and identity.expert_allowlist:
+        if not expert_name or expert_name not in set(identity.expert_allowlist):
+            return _make_error("EXPERT_SCOPE_DENIED", "Expert-scoped skill listing requires an allowlisted expert")
     err = _validate_expert_name_component(expert_name or "")
     if err:
         return _make_error("INVALID_PARAMS", err)
@@ -1397,7 +1417,11 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
     6. Output verification - records output hash for integrity verification
     """
     name = params.get("name", "")
-    arguments = params.get("arguments", {})
+    raw_arguments = params.get("arguments")
+    if raw_arguments is not None and not isinstance(raw_arguments, dict):
+        err_text = json.dumps(_make_error("INVALID_ARGUMENTS", "Tool arguments must be a JSON object"))
+        return {"content": [{"type": "text", "text": err_text}], "isError": True}
+    arguments: dict[str, Any] = raw_arguments or {}
     job_id = arguments.get("job_id") or arguments.get("workflow_id")
 
     unknown = unknown_tool_response(name)
@@ -1718,7 +1742,11 @@ async def run_stdio_server() -> None:
 
     stdio.register_streaming_method(
         "subscriptions/listen",
-        make_listen_opener(deepr_server.resource_handler, identity_provider=current_mcp_request_identity),
+        make_listen_opener(
+            deepr_server.resource_handler,
+            identity_provider=current_mcp_request_identity,
+            task_store=deepr_server.task_store,
+        ),
     )
 
     logger.info("Deepr MCP Server v%s started (stdio transport)", SERVER_VERSION)
@@ -1734,6 +1762,7 @@ async def run_stdio_server() -> None:
         except (Exception, asyncio.CancelledError) as exc:
             # Shutdown must not mask the original exit path.
             logger.debug("MCP stdio graceful stop did not complete: %s", exc)
+        deepr_server.task_store.close()
 
 
 def main() -> None:

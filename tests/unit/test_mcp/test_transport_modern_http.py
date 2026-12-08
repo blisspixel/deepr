@@ -98,7 +98,9 @@ class TestModernPostStatuses:
 
         t = StreamingHttpTransport(host="127.0.0.1")
         t.on_message(_make_http_message_handler(MagicMock()))
-        resp = await t._handle_post(_request(_modern_body(method="tasks/get"), _modern_headers(method="tasks/get")))
+        resp = await t._handle_post(
+            _request(_modern_body(method="unknown/method"), _modern_headers(method="unknown/method"))
+        )
         assert resp.status == 404
         assert json.loads(resp.text)["error"]["code"] == pm.METHOD_NOT_FOUND_CODE
 

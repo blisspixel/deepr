@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useParams, useNavigate } from 'react-router'
+import { Link, useParams, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { cn, formatCurrency, formatDuration, formatRelativeTime } from '@/lib/utils'
 import { WaterfallChart } from '@/components/charts/waterfall'
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { DetailSkeleton } from '@/components/ui/skeleton'
 import PartialQueryError from '@/components/shared/partial-query-error'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 
 interface SpanData {
   id: string
@@ -150,16 +151,29 @@ export default function TraceExplorer() {
       <div className={cn('flex-1 p-6 space-y-6', decisionPanelOpen && hasDecisions && 'pr-3')}>
         {/* Header */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => navigate(-1)}
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {id ? (
+              <Link
+                to={`/results/${id}`}
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Result
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/results')}
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Results
+              </button>
+            )}
             {hasDecisions && (
               <button
+                type="button"
+                aria-expanded={decisionPanelOpen}
                 onClick={() => setDecisionPanelOpen(prev => !prev)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-secondary text-muted-foreground hover:text-foreground transition-colors"
               >
@@ -302,51 +316,104 @@ export default function TraceExplorer() {
         )}
       </div>
 
-      {/* Decision Sidebar */}
+      {/* Decision Sidebar (Desktop) + Mobile Sheet */}
       {decisionPanelOpen && hasDecisions && (
-        <div className="hidden lg:block w-80 shrink-0 border-l bg-card p-4 space-y-3 overflow-auto h-[calc(100vh-4rem)]">
-          <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
-            <GitBranch className="w-3.5 h-3.5" />
-            Decisions
-          </h2>
-          <div className="space-y-2">
-            {decisionsData.map((dec) => {
-              const isExpanded = expandedDecision === dec.id
-              return (
-                <button
-                  key={dec.id}
-                  onClick={() => setExpandedDecision(isExpanded ? null : dec.id)}
-                  className="w-full text-left rounded-lg border p-3 space-y-1 hover:bg-muted/30 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="px-1.5 py-0.5 rounded bg-secondary text-[10px] font-medium text-muted-foreground">
-                      {dec.decision_type}
-                    </span>
-                    <ChevronRight className={cn('w-3 h-3 text-muted-foreground transition-transform ml-auto', isExpanded && 'rotate-90')} />
-                  </div>
-                  <p className="text-xs font-medium text-foreground">{dec.title}</p>
-                  <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                    <span>{Math.round(dec.confidence * 100)}%</span>
-                    <span>{formatRelativeTime(dec.timestamp)}</span>
-                  </div>
-                  {isExpanded && (
-                    <div className="pt-2 space-y-1 border-t mt-2">
-                      <p className="text-xs text-muted-foreground">{dec.rationale}</p>
-                      {dec.cost_impact !== 0 && (
-                        <p className="text-[10px] text-muted-foreground">Cost impact: {formatCurrency(Math.abs(dec.cost_impact))}</p>
-                      )}
-                      {dec.alternatives.length > 0 && (
-                        <p className="text-[10px] text-muted-foreground">
-                          Alternatives: {dec.alternatives.join(', ')}
-                        </p>
-                      )}
+        <>
+          <div className="hidden lg:block w-80 shrink-0 border-l bg-card p-4 space-y-3 overflow-auto h-[calc(100vh-4rem)]">
+            <h2 className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
+              <GitBranch className="w-3.5 h-3.5" />
+              Decisions
+            </h2>
+            <div className="space-y-2">
+              {decisionsData.map((dec) => {
+                const isExpanded = expandedDecision === dec.id
+                return (
+                  <button
+                    key={dec.id}
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedDecision(isExpanded ? null : dec.id)}
+                    className="w-full text-left rounded-lg border p-3 space-y-1 hover:bg-muted/30 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded bg-secondary text-[10px] font-medium text-muted-foreground">
+                        {dec.decision_type}
+                      </span>
+                      <ChevronRight className={cn('w-3 h-3 text-muted-foreground transition-transform ml-auto', isExpanded && 'rotate-90')} />
                     </div>
-                  )}
-                </button>
-              )
-            })}
+                    <p className="text-xs font-medium text-foreground">{dec.title}</p>
+                    <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                      <span>{Math.round(dec.confidence * 100)}%</span>
+                      <span>{formatRelativeTime(dec.timestamp)}</span>
+                    </div>
+                    {isExpanded && (
+                      <div className="pt-2 space-y-1 border-t mt-2">
+                        <p className="text-xs text-muted-foreground">{dec.rationale}</p>
+                        {dec.cost_impact !== 0 && (
+                          <p className="text-[10px] text-muted-foreground">Cost impact: {formatCurrency(Math.abs(dec.cost_impact))}</p>
+                        )}
+                        {dec.alternatives.length > 0 && (
+                          <p className="text-[10px] text-muted-foreground">
+                            Alternatives: {dec.alternatives.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
           </div>
-        </div>
+          <div className="lg:hidden">
+            <Sheet open={decisionPanelOpen} onOpenChange={setDecisionPanelOpen}>
+              <SheetContent side="right" className="w-80 overflow-auto p-4 space-y-3">
+                <SheetTitle className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
+                  <GitBranch className="w-3.5 h-3.5" />
+                  Decisions ({decisionsData.length})
+                </SheetTitle>
+                <div className="space-y-2">
+                  {decisionsData.map((dec) => {
+                    const isExpanded = expandedDecision === dec.id
+                    return (
+                      <button
+                        key={dec.id}
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedDecision(isExpanded ? null : dec.id)}
+                        className="w-full text-left rounded-lg border p-3 space-y-1 hover:bg-muted/30 transition-colors"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="px-1.5 py-0.5 rounded bg-secondary text-[10px] font-medium text-muted-foreground">
+                            {dec.decision_type}
+                          </span>
+                          <ChevronRight className={cn('w-3 h-3 text-muted-foreground transition-transform ml-auto', isExpanded && 'rotate-90')} />
+                        </div>
+                        <p className="text-xs font-medium text-foreground">{dec.title}</p>
+                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                          <span>{Math.round(dec.confidence * 100)}%</span>
+                          <span>{formatRelativeTime(dec.timestamp)}</span>
+                        </div>
+                        {isExpanded && (
+                          <div className="pt-2 space-y-1 border-t mt-2">
+                            <p className="text-xs text-muted-foreground">{dec.rationale}</p>
+                            {dec.cost_impact !== 0 && (
+                              <p className="text-[10px] text-muted-foreground">Cost impact: {formatCurrency(Math.abs(dec.cost_impact))}</p>
+                            )}
+                            {dec.alternatives.length > 0 && (
+                              <p className="text-[10px] text-muted-foreground">
+                                Alternatives: {dec.alternatives.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </SheetContent>
+            </Sheet>
+          </div>
+        </>
       )}
     </div>
   )

@@ -13,7 +13,19 @@ function SourceLink({ source }: { source: ExpertSource }) {
     : <span className="break-words">{source.title || 'Retained source'}</span>
 }
 
-function Position({ position, study, sources }: { position: ExpertPosition; study?: ExpertStudy | null; sources?: ExpertSource[] | null }) {
+function Position({
+  position,
+  study,
+  sources,
+  studyPending,
+  sourcesPending,
+}: {
+  position: ExpertPosition
+  study?: ExpertStudy | null
+  sources?: ExpertSource[] | null
+  studyPending?: boolean
+  sourcesPending?: boolean
+}) {
   return (
     <article className="min-w-0 rounded-xl border bg-card p-5 space-y-3">
       <h3 className="text-base font-semibold leading-snug">{position.question || 'Recorded position'}</h3>
@@ -24,8 +36,8 @@ function Position({ position, study, sources }: { position: ExpertPosition; stud
       </div>
       {position.unresolved_dissent && <p className="text-sm leading-relaxed"><span className="font-medium">Unresolved: </span>{position.unresolved_dissent}</p>}
       <details className="text-sm">
-        <summary className="cursor-pointer rounded font-medium text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">Evidence and conditions for revision</summary>
-        <div className="mt-3 space-y-3 text-muted-foreground">
+        <summary className="cursor-pointer rounded py-2 font-medium text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">Evidence and conditions for revision</summary>
+        <div className="mt-2 space-y-3 text-muted-foreground">
           <p><span className="font-medium text-foreground">What would change this view: </span>{position.would_change_my_mind || 'No revision condition recorded.'}</p>
           {position.confidence_basis && <p><span className="font-medium text-foreground">Basis: </span>{position.confidence_basis}</p>}
           {!position.supported_by.length && <p>No supporting findings are linked to this position.</p>}
@@ -33,14 +45,20 @@ function Position({ position, study, sources }: { position: ExpertPosition; stud
             const finding = study?.findings.find((item) => item.finding_id === id)
             return (
               <div key={id} className="rounded-lg border p-3 space-y-2">
-                <p className="font-medium text-foreground">{finding?.title || `Finding ${id} is not available in this study.`}</p>
+                <p className="font-medium text-foreground">
+                  {finding?.title || (studyPending ? 'Loading supporting finding...' : `Finding ${id} is not available in this study.`)}
+                </p>
                 {finding && !finding.is_grounded && <p>A matching source passage has not been verified.</p>}
                 {finding && (finding.ungrounded_anchor_count ?? 0) > 0 && <p>Some recorded excerpts were not found in the retained text. Check their wording and relevance in the source.</p>}
                 {!!finding?.anchors.length && <p className="font-medium">Recorded evidence excerpts</p>}
                 {finding?.anchors.map((anchor, index) => <blockquote key={index} className="border-l pl-3 leading-relaxed">{anchor}</blockquote>)}
                 {finding?.corpus_shas.map((sha) => {
                   const source = sources?.find((item) => item.sha256 === sha)
-                  return <div key={sha}>{source ? <SourceLink source={source} /> : 'Retained source metadata is unavailable.'}</div>
+                  return (
+                    <div key={sha}>
+                      {source ? <SourceLink source={source} /> : (sourcesPending ? 'Loading source metadata...' : 'Retained source metadata is unavailable.')}
+                    </div>
+                  )
                 })}
               </div>
             )
@@ -82,14 +100,23 @@ export function ExpertPerspective({ name }: { name: string }) {
         <section aria-label="Reasoned positions" className="space-y-3">
           <h2 className="text-sm font-semibold">Positions and reasoning</h2>
           {brief.positions.length ? <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            {brief.positions.map((position, index) => <Position key={index} position={position} study={study.data} sources={sources.data} />)}
+            {brief.positions.map((position, index) => (
+              <Position
+                key={index}
+                position={position}
+                study={study.data}
+                sources={sources.data}
+                studyPending={study.isPending}
+                sourcesPending={sources.isPending}
+              />
+            ))}
           </div> : <p className="text-sm text-muted-foreground">This briefing contains no positions.</p>}
         </section>
         {!!brief.anticipated_questions.length && <section className="space-y-3" aria-label="Questions this expert has considered">
           <h2 className="text-sm font-semibold">Questions considered</h2>
           {brief.anticipated_questions.map((question, index) => <details key={index} className="rounded-lg border p-4 text-sm">
-            <summary className="cursor-pointer font-medium rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">{question.question}</summary>
-            <p className="mt-3 text-muted-foreground leading-relaxed">{question.answer}</p>
+            <summary className="cursor-pointer py-1.5 font-medium rounded focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">{question.question}</summary>
+            <p className="mt-2 text-muted-foreground leading-relaxed">{question.answer}</p>
           </details>)}
         </section>}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -106,7 +133,11 @@ export function ExpertPerspective({ name }: { name: string }) {
       {sources.data && <section className="rounded-xl border p-5 space-y-3" aria-label="Retained research">
         <h2 className="text-sm font-semibold">Retained research</h2>
         <p className="text-xs text-muted-foreground">Source availability does not by itself establish coverage or independent corroboration.</p>
-        <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-sm">{sources.data.map((source) => <li key={source.sha256}><SourceLink source={source} /></li>)}</ul>
+        {sources.data.length > 0 ? (
+          <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-sm">{sources.data.map((source) => <li key={source.sha256}><SourceLink source={source} /></li>)}</ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No retained sources are recorded for this expert yet.</p>
+        )}
       </section>}
     </div>
   )

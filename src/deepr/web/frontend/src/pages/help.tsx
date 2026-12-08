@@ -20,6 +20,7 @@ import { healthApi } from '@/api/config'
 interface ProviderKey {
   provider: string
   envVar: string
+  prefix: string
   url: string
   description: string
   models: string[]
@@ -28,16 +29,27 @@ interface ProviderKey {
 
 const API_KEYS: ProviderKey[] = [
   {
+    provider: 'OpenRouter (attended CLI)',
+    envVar: 'OPENROUTER_API_KEY',
+    prefix: 'sk-or-v1-...',
+    url: 'https://openrouter.ai/keys',
+    description: 'Live attended CLI path (`deepr research --provider openrouter`) after key, owner ceiling, wallet credits, and `deepr budget authorize openrouter`',
+    models: ['qwen/qwen3.8-flash'],
+    free: false,
+  },
+  {
     provider: 'OpenAI',
     envVar: 'OPENAI_API_KEY',
+    prefix: 'sk-...',
     url: 'https://platform.openai.com/api-keys',
-    description: 'GPT-6.1 Sol, Terra, and Luna, plus GPT-6 Astra',
-    models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra'],
+    description: 'GPT-6.2 Sol and Astra, plus GPT-6.1 Terra and GPT-6 Luna',
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
     free: false,
   },
   {
     provider: 'Anthropic',
     envVar: 'ANTHROPIC_API_KEY',
+    prefix: 'sk-ant-...',
     url: 'https://console.anthropic.com/settings/keys',
     description: 'Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, and Fable 5.2',
     models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
@@ -46,14 +58,16 @@ const API_KEYS: ProviderKey[] = [
   {
     provider: 'Google Gemini',
     envVar: 'GEMINI_API_KEY',
+    prefix: 'AI...',
     url: 'https://aistudio.google.com/apikey',
     description: 'Gemini 4 Carbon is the Pro alias target. Gemini 3.8 Flash and 3.5 Flash-Lite have a free tier. Deep Research Max stays gated',
-    models: ['gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
+    models: ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
     free: true,
   },
   {
     provider: 'xAI (Grok)',
     envVar: 'XAI_API_KEY',
+    prefix: 'xai-...',
     url: 'https://console.x.ai/',
     description: 'Grok 4.7 frontier and Grok 4.3 cost-sensitive text',
     models: ['grok-4.7', 'grok-4.3'],
@@ -178,7 +192,7 @@ export default function Help() {
           <p className="text-xs text-muted-foreground">
             Deepr can run through local Ollama, explicit plan-quota CLIs, metered API keys, or a mix.
             Add API keys to your <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">.env</code> file only when you want metered cloud capacity.
-            Start with <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">capacity</code>, then use <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">capacity next</code> for local maintenance or <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">capacity fleet</code> for plan-adapter evidence.
+            Start with <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity</code>, then use <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity next</code> for local maintenance or <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity fleet</code> for plan-adapter evidence.
           </p>
           <div className="space-y-3">
             {API_KEYS.map((key) => (
@@ -203,7 +217,7 @@ export default function Help() {
                 </div>
                 <p className="text-xs text-muted-foreground">{key.description}</p>
                 <div className="flex items-center gap-2">
-                  <code className="text-[11px] font-mono bg-muted px-2 py-1 rounded">{key.envVar}=sk-...</code>
+                  <code className="text-[11px] font-mono bg-muted px-2 py-1 rounded">{key.envVar}={key.prefix}</code>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {key.models.map((m) => (
@@ -249,7 +263,7 @@ cp .env.example .env
         <div className="space-y-3">
           <div className="space-y-2">
             {[
-              { cmd: 'deepr research "your question" --auto --dry-run', desc: 'Preview route and cost before spending' },
+              { cmd: 'deepr research "your question" --auto --preview', desc: 'Preview route and cost before spending' },
               { cmd: 'deepr doctor --skip-connectivity', desc: 'Run local diagnostics without provider calls' },
               { cmd: 'deepr capacity', desc: 'Inventory detected, installed, and configured sources' },
               { cmd: 'deepr capacity next --task-class sync', desc: 'Show safe local-maintenance guidance' },

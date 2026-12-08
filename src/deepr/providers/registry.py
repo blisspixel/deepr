@@ -197,13 +197,13 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         specializations=["reasoning", "planning", "analysis", "synthesis"],
         strengths=["Retained so historical usage can still be priced and settled"],
         weaknesses=[
-            "Retiring: OpenAI shuts down gpt-5 on 2026-12-11. Not selected. Use gpt-6.1-sol.",
+            "Retiring: OpenAI shuts down gpt-5 on 2026-12-11. Not selected. Use gpt-6.2-sol.",
         ],
         input_cost_per_1m=1.25,
         output_cost_per_1m=10.00,
         cached_input_cost_per_1m=0.125,
         deprecated=True,
-        successor="openai/gpt-6.1-sol",
+        successor="openai/gpt-6.2-sol",
     ),
     "openai/gpt-5-mini": ModelCapability(
         provider="openai",
@@ -320,12 +320,12 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         specializations=["reasoning", "math", "science", "coding"],
         strengths=["Retained so historical usage can still be priced and settled"],
         weaknesses=[
-            "Retiring: OpenAI shuts down o3 on 2026-12-11. Not selected. Use gpt-6.1-sol.",
+            "Retiring: OpenAI shuts down o3 on 2026-12-11. Not selected. Use gpt-6.2-sol.",
         ],
         input_cost_per_1m=2.00,
         output_cost_per_1m=8.00,
         deprecated=True,
-        successor="openai/gpt-6.1-sol",
+        successor="openai/gpt-6.2-sol",
     ),
     "openai/o4-mini": ModelCapability(
         provider="openai",
@@ -353,7 +353,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         specializations=["research", "analysis", "strategic_planning"],
         strengths=["Retained so historical usage can still be priced and settled"],
         weaknesses=[
-            "Shut down by OpenAI on 2026-07-23. Not selected. Use gpt-6.1-sol.",
+            "Shut down by OpenAI on 2026-07-23. Not selected. Use gpt-6.2-sol.",
             "No direct OpenAI deep-research successor model.",
         ],
         # $5/$20 standard. Source checked 2026-07-12:
@@ -361,7 +361,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         input_cost_per_1m=5.0,
         output_cost_per_1m=20.0,
         deprecated=True,
-        successor="openai/gpt-6.1-sol",
+        successor="openai/gpt-6.2-sol",
     ),
     "openai/o4-mini-deep-research": ModelCapability(
         provider="openai",
@@ -372,7 +372,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         specializations=["research", "analysis", "strategic_planning"],
         strengths=["Retained so historical usage can still be priced and settled"],
         weaknesses=[
-            "Shut down by OpenAI on 2026-07-23. Not selected. Use gpt-6.1-sol.",
+            "Shut down by OpenAI on 2026-07-23. Not selected. Use gpt-6.2-sol.",
             "No direct OpenAI deep-research successor model.",
         ],
         # $1/$4 standard. Source checked 2026-07-12:
@@ -380,7 +380,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         input_cost_per_1m=1.00,
         output_cost_per_1m=4.00,
         deprecated=True,
-        successor="openai/gpt-6.1-sol",
+        successor="openai/gpt-6.2-sol",
     ),
     # xAI Models (Grok)
     # Grok 4.20 - Flagship (March 2026)
@@ -545,13 +545,13 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         ],
         weaknesses=[
             "Weaker than reasoning variant on complex analysis",
-            "DEPRECATED: Retires May 15, 2026. Successor: Grok 4.20 Non-Reasoning",
+            "DEPRECATED: Retires May 15, 2026. Successor: Grok 4.3 (none reasoning effort)",
         ],
         input_cost_per_1m=0.20,
         output_cost_per_1m=0.50,
         cached_input_cost_per_1m=0.05,
         deprecated=True,
-        successor="xai/grok-4-20-non-reasoning",
+        successor="xai/grok-4-3",
     ),
     "xai/grok-build-0-1": ModelCapability(
         provider="xai",
@@ -604,11 +604,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         context_window=1_000_000,
         specializations=["speed", "factual"],
         strengths=["Grok 4 Fast without reasoning overhead"],
-        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: Grok 4.20 Non-Reasoning"],
+        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: Grok 4.3 (none reasoning effort)"],
         input_cost_per_1m=0.50,
         output_cost_per_1m=1.50,
         deprecated=True,
-        successor="xai/grok-4-20-non-reasoning",
+        successor="xai/grok-4-3",
     ),
     "xai/grok-4-0709": ModelCapability(
         provider="xai",
@@ -647,32 +647,25 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
         context_window=8_000,
         specializations=["image_generation"],
         strengths=["Professional image generation"],
-        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: grok-imagine-image"],
+        weaknesses=["DEPRECATED: Retires May 15, 2026. Successor: grok-imagine-image-2.0"],
         input_cost_per_1m=0.0,
         output_cost_per_1m=0.0,
         deprecated=True,
-        successor="xai/grok-imagine-image",
+        successor="xai/grok-imagine-image-2.0",
     ),
     # Google Models (Gemini). Selectable ids are the current lineup.
     # Older rows stay for historical settlement and are not routed.
-    "gemini/gemini-4-argon": ModelCapability(
-        provider="gemini",
-        model="gemini-4-argon",
-        cost_per_query=0.12,
-        latency_ms=4000,
-        context_window=1_048_576,
+    "gemini/gemini-4-argon": _legacy_gemini(
+        "gemini-4-argon",
+        "gemini/gemini-4-carbon",
+        4.00,
+        20.00,
+        0.12,
+        cached=0.20,
+        latency=4000,
+        context=1_048_576,
+        output_limit=65_536,
         specializations=["reasoning", "large_context", "synthesis", "thinking", "agentic"],
-        strengths=["Current Gemini flagship", "Thinking levels are low, medium, or high"],
-        weaknesses=[
-            "Paid tier only",
-            "Registry uses the December 1, 2026 caps ($4/$20/$0.20)",
-            "Explicit context caches are rejected",
-            "Sampling parameters and thinking_budget are rejected",
-        ],
-        input_cost_per_1m=4.00,
-        output_cost_per_1m=20.00,
-        cached_input_cost_per_1m=0.20,
-        max_output_tokens=65_536,
     ),
     "gemini/gemini-3.8-flash": ModelCapability(
         provider="gemini",
@@ -1182,11 +1175,11 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
 MODEL_CAPABILITIES.update(OPENROUTER_CAPABILITIES | REVIEWED_CAPABILITIES)
 
 
-def get_token_pricing(model: str, input_tokens: int | None = None) -> dict[str, float]:
+def get_token_pricing(model: str, input_tokens: int | None = None, *, provider: str | None = None) -> dict[str, float]:
     """Get per-token pricing for a model."""
     from .registry_pricing import get_token_pricing as _get_token_pricing
 
-    return _get_token_pricing(model, input_tokens=input_tokens)
+    return _get_token_pricing(model, input_tokens=input_tokens, provider=provider)
 
 
 def get_cached_input_pricing(model: str, input_tokens: int | None = None) -> float | None:
@@ -1239,10 +1232,14 @@ def is_auto_selectable(provider: str, model: str, *, today: date | None = None) 
     Unregistered ids stay eligible unless a provider retirement record names them;
     dispatch gates still decide whether they can run.
     """
-    from deepr.routing.deprecation import check_deprecation
+    from deepr.routing.deprecation import AZURE_PROVIDERS, check_deprecation, is_shutdown
 
     cap = MODEL_CAPABILITIES.get(f"{provider}/{model}")
-    return _auto_selectable(cap, today) if cap is not None else check_deprecation(model, provider) is None
+    if cap is not None:
+        return _auto_selectable(cap, today)
+    if provider.strip().casefold().replace("_", "-") in AZURE_PROVIDERS:
+        return not is_shutdown(model, provider=provider, today=today)
+    return check_deprecation(model, provider) is None
 
 
 def get_models_by_specialization(specialization: str) -> list[ModelCapability]:

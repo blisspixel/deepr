@@ -320,7 +320,7 @@ class JobPoller:
             f"{base_error}; provider cancellation was not confirmed; {accounting_state}; "
             "manual provider-account reconciliation is required"
         )
-        await self._handle_failure(job, error)
+        await self._handle_failure(job, error, terminal_on_cleanup_failure=True)
 
     async def _handle_queued_job(self, job: ResearchJob) -> None:
         """Cancel a provider job only after it has remained queued too long."""
@@ -452,6 +452,7 @@ class JobPoller:
             # in-process dedup key so a long-running poller does not retain one
             # string for every job it has ever completed.
             self._cost_controller_recorded_job_ids.discard(str(job.id))
+            self._expired_reconciliation_attempted_job_ids.discard(str(job.id))
 
             if report_saved:
                 logger.info("Job %s completed successfully (cost: $%.4f)", job.id, cost or 0.0)
@@ -553,6 +554,7 @@ class JobPoller:
                 logger.error("Failed to persist %s status for job %s", status.value.upper(), job.id)
                 return
             self._cost_controller_recorded_job_ids.discard(str(job.id))
+            self._expired_reconciliation_attempted_job_ids.discard(str(job.id))
 
         except Exception:
             logger.exception("Error handling failure for job %s", job.id)

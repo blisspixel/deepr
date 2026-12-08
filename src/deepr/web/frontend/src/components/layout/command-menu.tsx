@@ -6,6 +6,8 @@ import {
   FileText,
   Users,
   DollarSign,
+  BarChart3,
+  HelpCircle,
   Settings,
   Plus,
   Sun,
@@ -30,7 +32,7 @@ export default function CommandMenu() {
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setOpen((prev) => !prev)
       }
@@ -83,6 +85,14 @@ export default function CommandMenu() {
             <DollarSign className="mr-2 h-4 w-4" />
             <span>Costs</span>
           </CommandItem>
+          <CommandItem onSelect={() => runCommand(() => navigate('/models'))}>
+            <BarChart3 className="mr-2 h-4 w-4" />
+            <span>Models</span>
+          </CommandItem>
+          <CommandItem onSelect={() => runCommand(() => navigate('/help'))}>
+            <HelpCircle className="mr-2 h-4 w-4" />
+            <span>Help</span>
+          </CommandItem>
           <CommandItem onSelect={() => runCommand(() => navigate('/settings'))}>
             <Settings className="mr-2 h-4 w-4" />
             <span>Settings</span>
@@ -109,19 +119,6 @@ export default function CommandMenu() {
             <span className="ml-2">
               Toggle Theme (current: {theme})
             </span>
-          </CommandItem>
-        </CommandGroup>
-
-        <CommandSeparator />
-
-        <CommandGroup heading="Recent">
-          <CommandItem onSelect={() => runCommand(() => navigate('/results'))}>
-            <FileText className="mr-2 h-4 w-4" />
-            <span>Recent Results</span>
-          </CommandItem>
-          <CommandItem onSelect={() => runCommand(() => navigate('/'))}>
-            <LayoutDashboard className="mr-2 h-4 w-4" />
-            <span>Dashboard</span>
           </CommandItem>
         </CommandGroup>
       </CommandList>

@@ -44,11 +44,15 @@ NAME_HEADER = "Mcp-Name"
 _SENTINEL_PREFIX = "=?base64?"
 _SENTINEL_SUFFIX = "?="
 
-# Methods whose Mcp-Name header mirrors a body field, per the spec table.
+# Methods whose Mcp-Name header mirrors a body field, per the spec table
+# (core 2026-07-28 + Tasks extension routing headers).
 _NAME_HEADER_SOURCES: dict[str, str] = {
     "tools/call": "name",
     "resources/read": "uri",
     "prompts/get": "name",
+    "tasks/get": "taskId",
+    "tasks/update": "taskId",
+    "tasks/cancel": "taskId",
 }
 
 ALLOWED_ORIGINS_ENV = "DEEPR_MCP_HTTP_ALLOWED_ORIGINS"

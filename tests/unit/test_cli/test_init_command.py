@@ -279,8 +279,8 @@ class TestInitInteractive:
         with runner.isolated_filesystem():
             from pathlib import Path
 
-            # Gemini: yes + key; decline OpenAI/Grok/Anthropic; budget 4; default data dir.
-            result = runner.invoke(init, ["--local-env"], input="y\nreal-gemini-xyz\nn\nn\nn\n4\n\n")
+            # Decline OpenRouter; Gemini: yes + key; decline OpenAI/Grok/Anthropic; budget 4; default data dir.
+            result = runner.invoke(init, ["--local-env"], input="n\ny\nreal-gemini-xyz\nn\nn\nn\n4\n\n")
             assert result.exit_code == 0
             env = _read_env_file(Path(".env"))
             assert env["GEMINI_API_KEY"] == "real-gemini-xyz"
@@ -292,12 +292,24 @@ class TestInitInteractive:
         with runner.isolated_filesystem():
             from pathlib import Path
 
-            result = runner.invoke(init, ["--local-env"], input="n\nn\nn\nn\n5\n\n")
+            result = runner.invoke(init, ["--local-env"], input="n\nn\nn\nn\nn\n5\n\n")
             assert result.exit_code == 0
             env = _read_env_file(Path(".env"))
             assert "GEMINI_API_KEY" not in env
             assert "DEEPR_REPORTS_PATH" not in env
             assert env["DEEPR_MAX_COST_PER_JOB"] == "5.0"
+
+    def test_malformed_existing_budget_env_does_not_crash_init(self, monkeypatch):
+        monkeypatch.setattr(click, "get_text_stream", lambda _: SimpleNamespace(isatty=lambda: True))
+        runner = CliRunner()
+        with runner.isolated_filesystem():
+            from pathlib import Path
+
+            Path(".env").write_text("DEEPR_MAX_COST_PER_JOB=not-a-number\n", encoding="utf-8")
+            result = runner.invoke(init, ["--local-env"], input="n\nn\nn\nn\nn\n\n\n")
+            assert result.exit_code == 0
+            env = _read_env_file(Path(".env"))
+            assert env["DEEPR_MAX_COST_PER_JOB"] == "1.0"
 
 
 def test_noninteractive_init_explains_yes_before_any_write(tmp_path, monkeypatch):

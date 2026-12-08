@@ -97,6 +97,37 @@ def loads_model_json(raw: str) -> Any:
     raise json.JSONDecodeError("No JSON object found", raw, 0)
 
 
+_ATTRIBUTION_KEYS: tuple[str, ...] = ("speaker", "timestamp", "locator", "source_kind")
+
+
+def normalize_attribution(value: Any) -> dict[str, str]:
+    """Normalize optional speaker/timestamp/locator metadata without semantic parsing."""
+    if not isinstance(value, Mapping):
+        return {}
+    normalized: dict[str, str] = {}
+    for key in _ATTRIBUTION_KEYS:
+        raw = value.get(key)
+        if raw is None:
+            continue
+        text = " ".join(str(raw).split()).strip()
+        if text:
+            normalized[key] = text[:160]
+    return normalized
+
+
+def format_attribution_ref(attribution: Mapping[str, str]) -> str:
+    """Format compact attribution metadata for ``evidence_refs``.
+
+    Always includes whitespace so ``Belief._independent_source_count`` never
+    treats an attribution note as an independent corroborating source origin.
+    """
+    clean = normalize_attribution(attribution)
+    if not clean:
+        return ""
+    parts = [f"{key}={clean[key]}" for key in _ATTRIBUTION_KEYS if key in clean]
+    return "attribution: " + "; ".join(parts)
+
+
 @dataclass
 class CandidateClaim:
     """A claim proposed by extraction, before gating."""
@@ -105,6 +136,7 @@ class CandidateClaim:
     confidence: float
     evidence: list[str] = field(default_factory=list)
     source_refs: list[str] = field(default_factory=list)
+    attribution: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -234,6 +266,32 @@ class GroundingFlag:
 
 
 @dataclass
+class CheckerTraceEntry:
+    """Captured candidate and grounding-checker evidence for one admission check."""
+
+    statement: str
+    evidence: list[str] = field(default_factory=list)
+    attribution: dict[str, str] = field(default_factory=dict)
+    source_refs: list[str] = field(default_factory=list)
+    checker_vendor: str | None = None
+    supported: bool | None = None
+    refuted: bool = False
+    reason: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "statement": self.statement,
+            "evidence": list(self.evidence),
+            "attribution": dict(self.attribution),
+            "source_refs": list(self.source_refs),
+            "checker_vendor": self.checker_vendor,
+            "supported": self.supported,
+            "refuted": self.refuted,
+            "reason": self.reason,
+        }
+
+
+@dataclass
 class AbsorptionResult:
     expert_name: str
     report_id: str
@@ -244,6 +302,7 @@ class AbsorptionResult:
     flagged: list[FlaggedContradiction] = field(default_factory=list)
     insufficient: list[InsufficientGroundingClaim] = field(default_factory=list)
     grounding_flagged: list[GroundingFlag] = field(default_factory=list)
+    checker_trace: list[CheckerTraceEntry] = field(default_factory=list)
     estimated_cost: float = 0.0
     actual_cost: float | None = None
     budget: float = 0.0
@@ -260,7 +319,7 @@ class AbsorptionResult:
         return sum(1 for absorbed in self.absorbed if absorbed.outcome == "merged")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "expert_name": self.expert_name,
             "report_id": self.report_id,
             "dry_run": self.dry_run,
@@ -284,3 +343,6 @@ class AbsorptionResult:
             "budget": round(self.budget, 4),
             "generated_at": self.generated_at.isoformat(),
         }
+        if self.checker_trace:
+            payload["checker_trace"] = [entry.to_dict() for entry in self.checker_trace]
+        return payload

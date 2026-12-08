@@ -776,7 +776,7 @@ export default function Benchmarks() {
             <span className="text-xs text-muted-foreground">({availableUnbenchmarked.length} not yet benchmarked)</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {availableUnbenchmarked
+            {[...availableUnbenchmarked]
               .sort((a, b) => (TIER_PRIORITY[a.tier] ?? 9) - (TIER_PRIORITY[b.tier] ?? 9) || a.cost_per_query - b.cost_per_query)
               .map((m) => (
                 <RegistryCard

@@ -1,6 +1,7 @@
 """SQLite-based queue for local development."""
 
 import asyncio
+import contextlib
 import json
 import logging
 import math
@@ -152,104 +153,103 @@ class SQLiteQueue(QueueBackend):
 
     def _init_db(self) -> None:
         """Initialize database schema."""
-        conn = sqlite3.connect(self.db_path)
-        # Concurrent reader/writer protection. The web app's request
-        # handlers and the background poller hit this DB from different
-        # threads; without WAL the default rollback-journal mode blocks
-        # readers during every write, producing visible UI stalls and
-        # "database is locked" errors. ``synchronous=NORMAL`` keeps WAL
-        # crash-safe within a power-loss window while halving fsync
-        # overhead. PRAGMAs apply per-connection so they're also set in
-        # ``_open_conn`` below.
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA foreign_keys=ON")
-        except sqlite3.DatabaseError:
-            pass
-        cursor = conn.cursor()
-
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS research_queue (
-                id TEXT PRIMARY KEY,
-                prompt TEXT NOT NULL,
-                model TEXT NOT NULL,
-                provider TEXT DEFAULT 'openai',
-                status TEXT NOT NULL,
-                priority INTEGER DEFAULT 5,
-
-                submitted_at DATETIME NOT NULL,
-                started_at DATETIME,
-                completed_at DATETIME,
-
-                documents TEXT,  -- JSON array
-                enable_web_search INTEGER DEFAULT 1,
-                enable_code_interpreter INTEGER DEFAULT 1,
-                cost_limit REAL,
-
-                provider_job_id TEXT,
-                worker_id TEXT,
-                attempts INTEGER DEFAULT 0,
-                last_error TEXT,
-
-                report_paths TEXT,  -- JSON object
-                cost REAL,
-                tokens_used INTEGER,
-
-                tenant_id TEXT,
-                workspace_id TEXT,
-                submitted_by TEXT,
-                tags TEXT,  -- JSON array
-                callback_url TEXT,
-                metadata TEXT,  -- JSON object
-                auto_routed INTEGER DEFAULT 0,
-                routing_decision TEXT,  -- JSON object
-                batch_id TEXT
-            )
-        """)
-
-        # Indexes for performance
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_status_priority
-            ON research_queue(status, priority DESC, submitted_at ASC)
-        """)
-
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_tenant
-            ON research_queue(tenant_id, status)
-        """)
-
-        # Partial unique index on provider_job_id. A retry / resubmit
-        # race previously allowed two distinct queue rows to point at
-        # the same provider job, double-billing the user when the
-        # completion poll landed twice.
-        try:
-            cursor.execute("""
-                CREATE UNIQUE INDEX IF NOT EXISTS uniq_provider_job_id
-                ON research_queue(provider_job_id)
-                WHERE provider_job_id IS NOT NULL
-            """)
-        except sqlite3.OperationalError:
-            # Older SQLite without partial-index support; degrade gracefully.
-            pass
-
-        # Migrations: Add columns that may not exist in older databases
-        _migrations = [
-            ("provider", "ALTER TABLE research_queue ADD COLUMN provider TEXT DEFAULT 'openai'"),
-            ("auto_routed", "ALTER TABLE research_queue ADD COLUMN auto_routed INTEGER DEFAULT 0"),
-            ("routing_decision", "ALTER TABLE research_queue ADD COLUMN routing_decision TEXT"),
-            ("batch_id", "ALTER TABLE research_queue ADD COLUMN batch_id TEXT"),
-        ]
-        for col_name, alter_sql in _migrations:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            # Concurrent reader/writer protection. The web app's request
+            # handlers and the background poller hit this DB from different
+            # threads; without WAL the default rollback-journal mode blocks
+            # readers during every write, producing visible UI stalls and
+            # "database is locked" errors. ``synchronous=NORMAL`` keeps WAL
+            # crash-safe within a power-loss window while halving fsync
+            # overhead. PRAGMAs apply per-connection so they're also set in
+            # ``_open_conn`` below.
             try:
-                # col_name comes from the hardcoded trusted _migrations list above; no user input.
-                cursor.execute(f"SELECT {col_name} FROM research_queue LIMIT 1")
-            except sqlite3.OperationalError:
-                cursor.execute(alter_sql)
-                conn.commit()
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA synchronous=NORMAL")
+                conn.execute("PRAGMA foreign_keys=ON")
+            except sqlite3.DatabaseError:
+                pass
+            cursor = conn.cursor()
 
-        conn.commit()
-        conn.close()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS research_queue (
+                    id TEXT PRIMARY KEY,
+                    prompt TEXT NOT NULL,
+                    model TEXT NOT NULL,
+                    provider TEXT DEFAULT 'openai',
+                    status TEXT NOT NULL,
+                    priority INTEGER DEFAULT 5,
+
+                    submitted_at DATETIME NOT NULL,
+                    started_at DATETIME,
+                    completed_at DATETIME,
+
+                    documents TEXT,  -- JSON array
+                    enable_web_search INTEGER DEFAULT 1,
+                    enable_code_interpreter INTEGER DEFAULT 1,
+                    cost_limit REAL,
+
+                    provider_job_id TEXT,
+                    worker_id TEXT,
+                    attempts INTEGER DEFAULT 0,
+                    last_error TEXT,
+
+                    report_paths TEXT,  -- JSON object
+                    cost REAL,
+                    tokens_used INTEGER,
+
+                    tenant_id TEXT,
+                    workspace_id TEXT,
+                    submitted_by TEXT,
+                    tags TEXT,  -- JSON array
+                    callback_url TEXT,
+                    metadata TEXT,  -- JSON object
+                    auto_routed INTEGER DEFAULT 0,
+                    routing_decision TEXT,  -- JSON object
+                    batch_id TEXT
+                )
+            """)
+
+            # Indexes for performance
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_status_priority
+                ON research_queue(status, priority DESC, submitted_at ASC)
+            """)
+
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_tenant
+                ON research_queue(tenant_id, status)
+            """)
+
+            # Partial unique index on provider_job_id. A retry / resubmit
+            # race previously allowed two distinct queue rows to point at
+            # the same provider job, double-billing the user when the
+            # completion poll landed twice.
+            try:
+                cursor.execute("""
+                    CREATE UNIQUE INDEX IF NOT EXISTS uniq_provider_job_id
+                    ON research_queue(provider_job_id)
+                    WHERE provider_job_id IS NOT NULL
+                """)
+            except sqlite3.OperationalError:
+                # Older SQLite without partial-index support; degrade gracefully.
+                pass
+
+            # Migrations: Add columns that may not exist in older databases
+            _migrations = [
+                ("provider", "ALTER TABLE research_queue ADD COLUMN provider TEXT DEFAULT 'openai'"),
+                ("auto_routed", "ALTER TABLE research_queue ADD COLUMN auto_routed INTEGER DEFAULT 0"),
+                ("routing_decision", "ALTER TABLE research_queue ADD COLUMN routing_decision TEXT"),
+                ("batch_id", "ALTER TABLE research_queue ADD COLUMN batch_id TEXT"),
+            ]
+            for col_name, alter_sql in _migrations:
+                try:
+                    # col_name comes from the hardcoded trusted _migrations list above; no user input.
+                    cursor.execute(f"SELECT {col_name} FROM research_queue LIMIT 1")
+                except sqlite3.OperationalError:
+                    cursor.execute(alter_sql)
+                    conn.commit()
+
+            conn.commit()
 
     def _job_to_dict(self, job: ResearchJob) -> dict[str, Any]:
         """Convert job to dictionary for storage."""
@@ -410,44 +410,41 @@ class SQLiteQueue(QueueBackend):
 
     def _get_job_sync(self, job_id: str) -> ResearchJob | None:
         """Synchronous get job operation. Supports partial ID matching."""
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
 
-        # Try exact match first
-        cursor.execute("SELECT * FROM research_queue WHERE id = ?", (job_id,))
-        row = cursor.fetchone()
+            # Try exact match first
+            cursor.execute("SELECT * FROM research_queue WHERE id = ?", (job_id,))
+            row = cursor.fetchone()
 
-        # If no exact match and ID is short (< 36 chars), try prefix match
-        if not row and len(job_id) < 36:
-            # Escape SQL wildcards in user input before using in LIKE
-            escaped_id = job_id.replace("%", r"\%").replace("_", r"\_")
-            cursor.execute(
-                "SELECT * FROM research_queue WHERE id LIKE ? ESCAPE '\\'",
-                (f"{escaped_id}%",),
-            )
-            rows = cursor.fetchall()
-
-            if len(rows) == 1:
-                row = rows[0]
-            elif len(rows) > 1:
-                # Ambiguous prefix - raise so callers can distinguish
-                # "doesn't exist" from "refusing to guess". The previous
-                # ``return None`` silently looked identical to a missing
-                # job; cancel / status flows treated it as no-op.
-                matched_ids = [r["id"] for r in rows[:5]]
-                conn.close()
-                raise ValueError(
-                    f"Ambiguous job-id prefix {job_id!r} matches {len(rows)} jobs "
-                    f"(e.g., {matched_ids}); supply more characters."
+            # If no exact match and ID is short (< 36 chars), try prefix match
+            if not row and len(job_id) < 36:
+                # Escape SQL escape char and wildcards in user input before using in LIKE
+                escaped_id = job_id.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+                cursor.execute(
+                    "SELECT * FROM research_queue WHERE id LIKE ? ESCAPE '\\'",
+                    (f"{escaped_id}%",),
                 )
+                rows = cursor.fetchall()
 
-        conn.close()
+                if len(rows) == 1:
+                    row = rows[0]
+                elif len(rows) > 1:
+                    # Ambiguous prefix - raise so callers can distinguish
+                    # "doesn't exist" from "refusing to guess". The previous
+                    # ``return None`` silently looked identical to a missing
+                    # job; cancel / status flows treated it as no-op.
+                    matched_ids = [r["id"] for r in rows[:5]]
+                    raise ValueError(
+                        f"Ambiguous job-id prefix {job_id!r} matches {len(rows)} jobs "
+                        f"(e.g., {matched_ids}); supply more characters."
+                    )
 
-        if not row:
-            return None
+            if not row:
+                return None
 
-        return self._dict_to_job(dict(row))
+            return self._dict_to_job(dict(row))
 
     async def update_status(
         self,

@@ -19,6 +19,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import sys
 from pathlib import Path
 
 import click
@@ -217,7 +218,7 @@ def _format_limit_summary(result: dict[str, object]) -> str:
 def _check_extra(result: dict[str, object]) -> str:
     extras = {
         "valid": _format_limit_summary(result),
-        "no_key": f"set {result['env_var']} in .env",
+        "no_key": f"set {result['env_var']} via `deepr keys set {result['provider']}`",
         "invalid": str(result.get("reason") or "rejected by provider (expired, revoked, or endpoint-restricted)"),
         "blocked": "external validation blocked because endpoint and proxy cost cannot be proven",
         "ineligible": str(result.get("reason") or "key metadata failed Deepr's hard-cap checks"),
@@ -261,10 +262,12 @@ def check_keys(only: str | None, required_headroom: float | None, json_output: b
 
 def _print_check_follow_up(result: dict[str, object], *, ceiling: float) -> None:
     if result.get("shadowed"):
+        env_var = str(result.get("env_var") or "the provider API key")
+        windows_note = " and in Windows User environment variables" if sys.platform == "win32" else ""
         console.print(
-            "        warning: exported OPENROUTER_API_KEY shadows .env; "
-            "the exported value was checked. Unset it in this shell and in "
-            "Windows User environment variables to use ~/.deepr/.env.",
+            f"        warning: exported {env_var} shadows .env; "
+            f"the exported value was checked. Unset it in this shell{windows_note} "
+            "to use your configured .env file.",
             markup=False,
         )
     if result.get("status") == "ineligible" and "exceeds Deepr maximum" in str(result.get("reason") or ""):
@@ -286,7 +289,7 @@ def _print_check_follow_up(result: dict[str, object], *, ceiling: float) -> None
 @keys.command("set")
 @click.argument("provider", type=click.Choice(sorted(PROVIDERS)))
 def set_key(provider: str) -> None:
-    """Store a provider key in checkout-local `.env` via a hidden prompt.
+    """Store a provider key in your configured `.env` (default `~/.deepr/.env`) via a hidden prompt.
 
     The secret is never accepted as a command-line argument (that lands in
     shell history). Storing a key does not spend money and does not unfreeze

@@ -163,7 +163,8 @@ def load_brief(path: Path) -> ExpertBrief | None:
     if not path.exists():
         return None
     try:
-        return ExpertBrief.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+        return ExpertBrief.from_dict(parsed) if isinstance(parsed, dict) else None
     except (json.JSONDecodeError, OSError, TypeError, ValueError):
         return None
 
@@ -172,7 +173,8 @@ def load_study(path: Path) -> StudyResult | None:
     if not path.exists():
         return None
     try:
-        return StudyResult.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        parsed = json.loads(path.read_text(encoding="utf-8"))
+        return StudyResult.from_dict(parsed) if isinstance(parsed, dict) else None
     except (json.JSONDecodeError, OSError, TypeError, ValueError):
         return None
 
@@ -234,20 +236,21 @@ def gather_findings(
     query = _tokens(question)
     carried = [by_id[fid] for fid in sorted(cited) if fid in by_id]
     already = {f.finding_id for f in carried}
-    scored = [
+    all_scored = [
         (_overlap(query, _finding_text(f)), index, f)
         for index, f in enumerate(result.findings)
-        if f.finding_id not in already
+        if f.finding_id and f.finding_id in by_id
     ]
-    matched = sorted((s for s in scored if s[0] > 0), key=lambda item: (-item[0], item[1]))
+    all_matched = sorted((s for s in all_scored if s[0] > 0), key=lambda item: (-item[0], item[1]))
+    matched_extra = [item for item in all_matched if item[2].finding_id not in already]
     room = max(0, _MAX_FINDINGS - len(carried))
     if semantic_ranking is None:
-        selected = carried + [f for _, _, f in matched[:room]]
+        selected = carried + [f for _, _, f in matched_extra[:room]]
         # Support remains present, but alphabetical finding IDs must not put a
         # tangential position's bibliography ahead of the question's direct evidence.
         return sorted(selected, key=lambda finding: -_overlap(query, _finding_text(finding)))
-    lexical = [f.finding_id for _, _, f in matched]
-    semantic = [fid for fid in semantic_ranking if fid in by_id][:_MAX_SEMANTIC_CANDIDATES]
+    lexical = [f.finding_id for _, _, f in all_matched]
+    semantic = list(dict.fromkeys(fid for fid in semantic_ranking if fid in by_id))[:_MAX_SEMANTIC_CANDIDATES]
     fused = _fused_ranks(lexical, semantic)
     pool = sorted((fid for fid in fused if fid not in already), key=lambda fid: (-fused[fid], fid))
     selected = carried + [by_id[fid] for fid in pool[:room]]
@@ -264,7 +267,10 @@ def _source_passage(text: str, anchors: list[str], max_chars: int) -> str:
     for anchor in anchors:
         if not isinstance(anchor, str) or not anchor:
             continue
-        pattern = r"\s+".join(re.escape(word) for word in anchor.split())
+        words = anchor.split()
+        if not words:
+            continue
+        pattern = r"\s+".join(re.escape(word) for word in words)
         match = re.search(pattern, text, flags=re.IGNORECASE)
         if match is None:
             continue

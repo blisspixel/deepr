@@ -119,7 +119,7 @@ class ProviderRouter:
 
             # Deep analysis (thorough)
             router.route_task("analysis", "complex")
-            # -> "anthropic" (claude-opus-5-5) or "openai" (gpt-6.1-sol)
+            # -> "anthropic" (claude-opus-5-5) or "openai" (gpt-6.2-sol)
 
             # Final synthesis
             router.route_task("synthesis", "complex")
@@ -204,7 +204,7 @@ class ProviderRouter:
             # -> "gpt-6-luna" (fast, cheap)
 
             get_model_for_task("openai", "analysis")
-            # -> "gpt-6.1-sol" (thorough)
+            # -> "gpt-6.2-sol" (thorough)
 
             get_model_for_task("anthropic", "analysis")
             # -> "claude-opus-5-5" (flagship)
@@ -213,7 +213,7 @@ class ProviderRouter:
             if task_type == "documentation":
                 return "gpt-6-luna"  # Fast, cheap
             else:
-                return "gpt-6.1-sol"  # Thorough
+                return "gpt-6.2-sol"  # Thorough
 
         elif provider == "anthropic":
             if task_type == "documentation":

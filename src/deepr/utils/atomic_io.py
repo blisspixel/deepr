@@ -198,6 +198,7 @@ def append_jsonl_durable(
     fsync: bool = True,
     default: Any = None,
     lock_mode: int | None = None,
+    file_mode: int | None = None,
     prepare_lock: Callable[[Path], None] | None = None,
 ) -> None:
     """Append one JSON record to a JSONL file, flushed and fsync'd.
@@ -209,8 +210,8 @@ def append_jsonl_durable(
 
     Concurrent callers are serialized with a sibling ``*.append.lock`` so
     two processes cannot interleave JSON lines.
-    Trusted private stores may select a lock creation mode and verify/protect
-    the acquired lock before the append file is opened. Defaults are unchanged.
+    Trusted private stores may select lock and file creation modes and
+    verify/protect the acquired lock before the append file is opened.
     """
     from filelock import FileLock
 
@@ -229,11 +230,20 @@ def append_jsonl_durable(
     with lock:
         if prepare_lock is not None:
             prepare_lock(lock_path)
-        with open(target, "a", encoding=encoding) as f:
-            f.write(line)
-            if fsync:
-                f.flush()
-                os.fsync(f.fileno())
+        if file_mode is not None:
+            flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+            fd = os.open(target, flags, file_mode)
+            with os.fdopen(fd, "a", encoding=encoding) as f:
+                f.write(line)
+                if fsync:
+                    f.flush()
+                    os.fsync(f.fileno())
+        else:
+            with open(target, "a", encoding=encoding) as f:
+                f.write(line)
+                if fsync:
+                    f.flush()
+                    os.fsync(f.fileno())
 
 
 __all__ = [

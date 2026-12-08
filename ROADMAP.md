@@ -39,21 +39,36 @@ reader. The live model trial supplied no positive evidence for that path.
   propositions keep their speaker, conditions and locator through a supported
   admission. Compare against a fresh reader with the same passage. The local
   file reference alone cannot recover the Distillr snapshot or video.
+  - **2026-12-07 offline seam repair:** `ReportAbsorber` now captures structured
+    candidate/checker evidence traces (`checker_trace`), requests and normalizes
+    optional speaker/timestamp/locator attribution metadata in extraction without
+    inflating independent source counts, and passes attribution through grounding
+    checks and persisted `evidence_refs`. Offline Oriel fixture parity tests pass;
+    live local-model held-out comparison and upstream Distillr media identity
+    recovery stay open.
 
 - [x] **Delivered source provenance (2026-12-02, v2.51.16).** The fetch-date
   summary follows the passage hashes that fit. The report also respects its
   four-citation limit. Both readers preserve a recorded passage kind. The
   [local comparison](docs/validation/discovery-handoff-2026-12-02.md#asking-about-the-commenter-through-the-consultation-path)
   delivered that label and left a semantic ambiguity in the answer (#315).
-- [ ] **S2 historical evidence packing (2026-12-02).** The [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/result.json)
-  returned later aggregate provenance and corroboration on an earlier cutoff.
-  Keep retrospective history readable. Before qualifying as-known-at answers,
-  compare the actual packed bytes before and after a later write. Exclude
-  later annotations and disclose any source-to-observation links that cannot
-  be reconstructed from legacy data.
+- [x] **S2 historical evidence packing (2026-12-07).** `Edge` now records
+  per-observation provenance links (`provenance_observations`) and
+  `PositionLedger.as_of(at)` projects point-in-time snapshots without future
+  supersession or post-cutoff corroboration (`corroboration_events`) while
+  keeping full retrospective history readable in `history_of` and unfiltered
+  `temporal_edges`. Legacy edges and corroborations lacking observation
+  timestamps are excluded from historical cutoffs and explicitly disclosed.
+  The 2026-12-02 [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/replay.py)
+  now matches byte-for-byte before and after later writes.
 
-The [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md)
-sets restart, ownership, cancellation and input-replay criteria for #367.
+- [x] **MCP Tasks durable lifecycle (#367).** Implemented the pinned
+  `2026-07-28` `io.modelcontextprotocol/tasks` extension (`tasks/get`,
+  `tasks/update`, `tasks/cancel`, `subscriptions/listen` `taskIds`, Streamable
+  HTTP `Mcp-Name` routing, SQLite restart durability, server-derived auth
+  binding, TTL enforcement, and offline conformance) without widening metered
+  dispatch or canonical writes. See the
+  [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md).
 
 **December dependency and protocol checks.** The v2.51.14 wheel lacked the
 two canonical plugin skill files required by #366. Its installed stdio
@@ -115,6 +130,13 @@ what the next comparison measures. In order:
 
 Not next: widening sources, promoting the remaining preview-only rows, or any paid path.
 Those stay behind their existing gates.
+
+**2026-12-07 (#377):** new-request defaults, allow-lists, and CLI choices use
+GPT-6.2 Sol and GPT-6.2 Astra alongside GPT-6.1 Terra and GPT-6 Luna; Grok 4.7;
+Gemini 4 Carbon, Neon, and Hydrogen (`gemini-4-argon` deprecated ahead of the
+2026-12-15 removal with `gemini-4-carbon` as successor). Historical price rows
+(`gpt-6.1-sol`, `gpt-6-astra`) remain. The dashboard `minimatch` override is
+11.0.10. See [model-currency-2026-12-07.md](docs/design/model-currency-2026-12-07.md).
 
 **2026-11-15 (#328):** new-request defaults, allow-lists, and CLI choices use
 GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Luna, and GPT-6 Astra; Grok 4.7; Gemini 4
@@ -1145,7 +1167,18 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.18)
+## Current Status (v2.51.19)
+
+v2.51.19 updates the model registry and new-request defaults (`gpt-6.2-sol`,
+`gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
+deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
+extension (`io.modelcontextprotocol/tasks`, #367), repairs S2 historical evidence
+packing and structured speaker/timestamp attribution with `checker_trace` capture
+(#315 offline seam), upgrades `deepr providers list` with untruncated IDs and
+`--json` (#376), aligns `init`/`capacity`/`doctor` guidance (#375), adopts
+`agent-baseline v1` and `CLAUDE.md` (#378), updates frontend `minimatch` to
+`11.0.10`, and closes two rounds of security, core reliability, CLI, and
+dashboard polish findings.
 
 Modern MCP hosts can discover and read the versioned plugin skill from the
 wheel. Each file has a SHA-256 digest and byte size. Legacy initialization and
@@ -4672,7 +4705,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.18. The active release plan governs work and future criteria; older
+v2.51.19. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

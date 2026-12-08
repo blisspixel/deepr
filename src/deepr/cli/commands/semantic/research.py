@@ -63,7 +63,7 @@ def detect_research_mode(prompt: str) -> str:
 
 
 @click.command()
-@click.argument("query")
+@click.argument("query", required=False)
 @click.argument("company_name", required=False)
 @click.argument("website", required=False)
 @click.option("--model", "-m", default=None, help="Research model to use (defaults based on provider)")
@@ -139,7 +139,7 @@ def detect_research_mode(prompt: str) -> str:
 @output_options
 @research_failure_boundary
 def research(
-    query: str,
+    query: str | None,
     company_name: str | None,
     website: str | None,
     model: str | None,
@@ -163,12 +163,15 @@ def research(
     prefer_speed: bool,
     output_context: OutputContext,
 ):
-    """Preview bounded metered research requests without dispatch.
+    """Preview bounded metered research requests, or run attended OpenRouter.
 
-    The current production metered path fails before provider construction.
     Use --preview to inspect the exact provider, model, tools, and maximum
-    request envelope. Local and safety-eligible plan expert workflows remain
-    executable through the expert commands.
+    request envelope with $0 spend. Attended `deepr research --provider openrouter`
+    can run one pinned no-tool completion after storing a key, setting an owner
+    ceiling, adding wallet credits, and running `deepr budget authorize openrouter`.
+    All other production metered dispatch remains quarantined and fails before
+    provider construction; local expert workflows remain executable through the
+    `deepr expert` commands.
 
     \b
     AUTO MODE (--auto):
@@ -186,7 +189,7 @@ def research(
     PREVIEW MODE (--preview):
         Show the model, provider, and maximum without dispatch. Works with or
         without --auto.
-        deepr research -m gpt-6.1-sol --preview "Quantum computing trends"
+        deepr research -m gpt-6.2-sol --preview "Quantum computing trends"
 
     \b
     COMPANY RESEARCH MODE:
@@ -196,7 +199,7 @@ def research(
 
     \b
     BOUNDED PREVIEW EXAMPLES:
-        deepr research "Analyze AI code editor market" --provider openai --model gpt-6.1-sol --preview
+        deepr research "Analyze AI code editor market" --provider openai --model gpt-6.2-sol --preview
         deepr research "Compare routes" --auto --preview
     """
     from deepr.cli.validation import validate_budget, validate_prompt, validate_upload_files
@@ -206,9 +209,12 @@ def research(
     user_specified_provider = provider is not None
     user_specified_model = model is not None
 
-    if not query.strip():
-        raise click.UsageError("query cannot be empty")
-    query = validate_prompt(query, max_length=50000, field_name="query")
+    if not batch:
+        if not query or not query.strip():
+            raise click.UsageError("Provide a query or --batch <file>.")
+        query = validate_prompt(query, max_length=50000, field_name="query")
+    elif query is not None and query.strip():
+        query = validate_prompt(query, max_length=50000, field_name="query")
 
     if upload:
         upload = tuple(str(f) for f in validate_upload_files(upload))
@@ -469,13 +475,13 @@ def research(
 @click.option(
     "--model",
     "-m",
-    default="gpt-6.1-sol",
-    help="Research model (default: gpt-6.1-sol)",
+    default="gpt-6.2-sol",
+    help="Research model (default: gpt-6.2-sol)",
 )
 @click.option(
     "--provider", default="openai", type=click.Choice(["openai", "azure", "gemini", "xai"]), help="Research provider"
 )
-@click.option("--lead", default="gpt-6.1-sol", help=model_help("Lead planner model", "gpt-6.1-sol"))
+@click.option("--lead", default="gpt-6.2-sol", help=model_help("Lead planner model", "gpt-6.2-sol"))
 @click.option("--phases", "-p", type=int, default=3, help="Number of learning phases")
 @click.option("--yes", "-y", is_flag=True, help="Run noninteractively; never bypasses a budget gate")
 def learn(
@@ -494,7 +500,7 @@ def learn(
     Examples:
         deepr learn "Ford EV strategy for 2026"
         deepr learn "Azure Landing Zones" --phases 4
-        deepr learn "Rust programming language" -m gpt-6.1-sol
+        deepr learn "Rust programming language" -m gpt-6.2-sol
         deepr learn "Machine learning fundamentals"
     """
     click.echo(f"[Learning Mode: Multi-phase research with {phases} phases]")
@@ -506,8 +512,8 @@ def learn(
 @click.option(
     "--model",
     "-m",
-    default="gpt-6.1-sol",
-    help="Research model (default: gpt-6.1-sol)",
+    default="gpt-6.2-sol",
+    help="Research model (default: gpt-6.2-sol)",
 )
 @click.option(
     "--provider", default="openai", type=click.Choice(["openai", "azure", "gemini", "xai"]), help="Research provider"

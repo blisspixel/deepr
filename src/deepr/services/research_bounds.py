@@ -290,7 +290,7 @@ def bounded_research_cost_estimate(
             code="xai_multi_agent_research_budget_unbounded",
         )
 
-    capability = get_resolved_model_capability(request.model)
+    capability = get_resolved_model_capability(request.model, provider=provider_key)
     if capability is None:
         raise ResearchRequestBoundsError(
             f"No exact pricing and context contract exists for research model {request.model!r}",
@@ -301,6 +301,11 @@ def bounded_research_cost_estimate(
             f"Research provider {provider_key!r} cannot execute model {request.model!r}; "
             f"the registry assigns it to {capability.provider!r}",
             code="research_provider_model_mismatch",
+        )
+    if allow_attended_openrouter and (request.tools or request.max_provider_requests != 1):
+        raise ResearchRequestBoundsError(
+            "Attended OpenRouter research cannot include tools, retries, or extra provider requests",
+            code="openrouter_attended_tools_forbidden",
         )
     if capability.preview_only and not allow_preview_only:
         attended_openrouter = (
@@ -314,11 +319,6 @@ def bounded_research_cost_estimate(
                 f"Research provider {provider_key!r} is visible for bounded previews but has no executable adapter",
                 code="research_provider_preview_only",
             )
-    if allow_attended_openrouter and (request.tools or request.max_provider_requests != 1):
-        raise ResearchRequestBoundsError(
-            "Attended OpenRouter research cannot include tools, retries, or extra provider requests",
-            code="openrouter_attended_tools_forbidden",
-        )
     if capability.access_state == "legacy_access_only" and not allow_preview_only:
         raise ResearchRequestBoundsError(
             f"{capability.access_note} Dispatch blocked until account eligibility is proven.",
@@ -404,7 +404,7 @@ def validate_persisted_request_bounds(job_metadata: object, request: ResearchReq
             code="research_request_bounds_missing",
         )
     expected = request_bound_metadata(request)
-    if any(job_metadata.get(key) != value for key, value in expected.items()):
+    if any(type(job_metadata.get(key)) is not int or job_metadata.get(key) != value for key, value in expected.items()):
         raise ResearchRequestBoundsError(
             "Queued research request bounds do not match the provider request",
             code="research_request_bounds_mismatch",

@@ -135,7 +135,7 @@ export default function ResultDetail() {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-7rem)] animate-fade-in">
+    <div className="flex flex-col lg:flex-row h-full min-h-0 animate-fade-in">
       {/* Main content */}
       <div className="flex-1 min-h-0 overflow-auto p-6 space-y-6">
         {/* Header */}
@@ -168,9 +168,11 @@ export default function ResultDetail() {
         </div>
 
         {/* View toggle + Actions */}
-        <div className="flex items-center justify-between">
-          <div className="flex gap-1 p-1 bg-secondary rounded-lg">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="group" aria-label="View format" className="flex gap-1 p-1 bg-secondary rounded-lg">
             <button
+              type="button"
+              aria-pressed={!showRaw}
               onClick={() => setShowRaw(false)}
               className={cn(
                 'px-3 py-1 rounded-md text-xs font-medium transition-all inline-flex items-center gap-1.5',
@@ -181,6 +183,8 @@ export default function ResultDetail() {
               Formatted
             </button>
             <button
+              type="button"
+              aria-pressed={showRaw}
               onClick={() => setShowRaw(true)}
               className={cn(
                 'px-3 py-1 rounded-md text-xs font-medium transition-all inline-flex items-center gap-1.5',
@@ -192,8 +196,9 @@ export default function ResultDetail() {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => {
                 navigator.clipboard.writeText(result.content).then(() => {
                   setCopied(true)
@@ -210,6 +215,9 @@ export default function ResultDetail() {
             </button>
             <div className="relative" ref={exportRef}>
               <button
+                type="button"
+                aria-expanded={showExport}
+                aria-haspopup="menu"
                 onClick={() => setShowExport(!showExport)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground hover:bg-primary-hover transition-colors"
               >
@@ -218,10 +226,12 @@ export default function ResultDetail() {
                 <ChevronDown className="w-3 h-3" />
               </button>
               {showExport && (
-                <div className="absolute right-0 mt-1 w-40 bg-popover border rounded-lg shadow-lg z-10 py-1">
+                <div role="menu" className="absolute right-0 mt-1 w-40 bg-popover border rounded-lg shadow-lg z-10 py-1">
                   {(['markdown', 'json'] as const).map((format) => (
                     <button
                       key={format}
+                      type="button"
+                      role="menuitem"
                       onClick={() => exportMutation.mutate(format)}
                       disabled={exportMutation.isPending}
                       className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent transition-colors"
@@ -305,33 +315,38 @@ export default function ResultDetail() {
                 <div
                   key={index}
                   className={cn(
-                    'p-3 rounded-lg border text-sm transition-colors cursor-pointer',
+                    'p-3 rounded-lg border text-sm transition-colors',
                     activeCitation === index ? 'border-primary bg-primary/5' : 'hover:bg-accent/50'
                   )}
-                  onClick={() => setActiveCitation(activeCitation === index ? null : index)}
                 >
-                  <div className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    aria-expanded={activeCitation === index}
+                    onClick={() => setActiveCitation(activeCitation === index ? null : index)}
+                    className="w-full text-left flex items-start gap-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  >
                     <span className="shrink-0 w-5 h-5 bg-primary/10 text-primary rounded text-[10px] font-semibold flex items-center justify-center">
                       {index + 1}
                     </span>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="font-medium text-foreground text-xs line-clamp-2">{citation.title}</p>
-                      {citation.url && safeHref(citation.url) && (
-                        <a
-                          href={safeHref(citation.url)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[10px] text-primary hover:underline inline-flex items-center gap-0.5 mt-0.5"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <ExternalLink className="w-2.5 h-2.5" />
-                          {safeHostname(citation.url) ?? 'link'}
-                        </a>
-                      )}
-                      {activeCitation === index && citation.snippet && (
-                        <p className="text-xs text-muted-foreground mt-2">{citation.snippet}</p>
-                      )}
                     </div>
+                  </button>
+                  <div className="pl-7">
+                    {citation.url && safeHref(citation.url) && (
+                      <a
+                        href={safeHref(citation.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] text-primary hover:underline inline-flex items-center gap-0.5 mt-0.5"
+                      >
+                        <ExternalLink className="w-2.5 h-2.5" />
+                        {safeHostname(citation.url) ?? 'link'}
+                      </a>
+                    )}
+                    {activeCitation === index && citation.snippet && (
+                      <p className="text-xs text-muted-foreground mt-2">{citation.snippet}</p>
+                    )}
                   </div>
                 </div>
               ))}

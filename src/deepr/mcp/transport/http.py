@@ -263,13 +263,13 @@ class StreamingHttpTransport:
 
         # Close all subscriber streams
         for queue in self._subscribers.values():
-            await queue.put(None)
+            http_sse.enqueue_close_sentinel(queue)
         self._subscribers.clear()
 
         # Signal active subscriptions/listen streams so they end gracefully
         # (spec: server-initiated end sends the empty listen response first).
         for listen_queue in list(self._listen_queues):
-            await listen_queue.put(None)
+            http_sse.enqueue_close_sentinel(listen_queue)
 
         if self._runner:
             await self._runner.cleanup()
@@ -315,14 +315,14 @@ class StreamingHttpTransport:
     def _authenticate_request(self, request: "web.Request") -> tuple[ScopedMCPKeyContext | None, web.Response | None]:
         """Authenticate a request and return scoped context when a key matched."""
         provided = _extract_bearer(request)
+        if self._shared_token_matches(provided):
+            return None, None
         if self._scoped_key_store:
             context = self._scoped_key_store.authenticate(provided)
             if context:
                 return context, None
-            if self._shared_token_matches(provided):
-                return None, None
             return None, self._unauthorized_response()
-        if self._auth_token and not self._shared_token_matches(provided):
+        if self._auth_token:
             return None, self._unauthorized_response()
         return None, None
 
@@ -331,10 +331,14 @@ class StreamingHttpTransport:
     ) -> tuple[ScopedMCPKeyContext | None, web.Response | None]:
         """Authenticate request with concurrency throttling and per-peer rate limiting."""
         peer = request.remote or "unknown"
-        if not _request_peer_is_loopback(request, bind_host=self._host):
+        is_remote = not _request_peer_is_loopback(request, bind_host=self._host)
+        if is_remote:
             now = datetime.now().timestamp()
             recent = [t for t in self._failed_auth_by_peer.get(peer, []) if now - t < 60]
-            self._failed_auth_by_peer[peer] = recent
+            if recent:
+                self._failed_auth_by_peer[peer] = recent
+            else:
+                self._failed_auth_by_peer.pop(peer, None)
             if len(recent) >= 20:
                 return None, web.Response(
                     text=json.dumps({"error": "Too many failed authentication attempts"}),
@@ -343,7 +347,9 @@ class StreamingHttpTransport:
                 )
         async with self._auth_semaphore:
             context, unauthorized = await asyncio.to_thread(self._authenticate_request, request)
-        if unauthorized is not None and not _request_peer_is_loopback(request, bind_host=self._host):
+        if unauthorized is not None and is_remote:
+            if len(self._failed_auth_by_peer) >= 4096 and peer not in self._failed_auth_by_peer:
+                self._failed_auth_by_peer.pop(next(iter(self._failed_auth_by_peer)), None)
             self._failed_auth_by_peer.setdefault(peer, []).append(datetime.now().timestamp())
         return context, unauthorized
 
@@ -815,7 +821,13 @@ class StreamingHttpTransport:
                 return scoped_response
 
         async def _send(payload: dict[str, Any]) -> None:
-            await queue.put(payload)
+            try:
+                queue.put_nowait(payload)
+            except asyncio.QueueFull:
+                logger.warning(
+                    "Dropping stalled subscriptions/listen peer after %d queued events", LISTEN_QUEUE_MAXSIZE
+                )
+                http_sse.enqueue_close_sentinel(queue)
 
         identity_token = bind_mcp_request_identity(self._request_identity(request, auth_context))
         try:
@@ -866,31 +878,32 @@ class StreamingHttpTransport:
             self._release_listen_slot()
             await closer(graceful)
             if graceful:
-                # closer(graceful=True) enqueued the final JSON-RPC response;
-                # drain it onto the stream before closing.
+                # Drain the final JSON-RPC response onto the stream before closing.
                 await http_sse.drain_remaining(response, queue)
         return response
 
     async def _handle_stream(self, request: web.Request) -> web.StreamResponse:
-        """Serve the legacy (pre-2026) SSE notification endpoint.
-
-        Modern clients use ``subscriptions/listen`` instead; this route stays
-        for handshake-era clients that opened a standalone stream.
-        """
+        """Serve the legacy (pre-2026) SSE notification endpoint."""
         origin_rejection = self._origin_rejection(request)
         if origin_rejection is not None:
             return origin_rejection
-        unauthorized = self._check_auth(request)
+        auth_context, unauthorized = await self._authenticate_request_async(request)
         if unauthorized is not None:
             self._stats.errors += 1
             return unauthorized
+        if auth_context is not None and self._admission_store is not None:
+            res = self._admission_store.reserve(auth_context, operation="mcp.stream", arguments={}, tool_name=None)
+            if not res.rate_decision.allowed:
+                self._stats.errors += 1
+                return self._concurrency_limited_response()
+            if res.admission is not None:
+                self._admission_store.settle(res.admission, actual_cost_usd=None, recorder=lambda _: None)
         if not self._try_acquire_listen_slot():
             self._stats.errors += 1
             return self._concurrency_limited_response()
         try:
-            # Namespace the client-supplied id by the authenticated caller so one
-            # client cannot evict another client's stream by guessing its id.
-            identity = self._request_identity(request, self._authenticate_request(request)[0])
+            # Namespace subscriber_id by caller so clients cannot evict each other.
+            identity = self._request_identity(request, auth_context)
             requested_id = request.query.get("subscriber_id", str(id(request)))
             subscriber_id = f"{identity.owner_id or identity.authentication}:{requested_id}"
             return await http_sse.serve_legacy_stream(
@@ -909,8 +922,8 @@ class StreamingHttpTransport:
         if origin_rejection is not None:
             return origin_rejection
         # Saturation counters are operational detail: require the same
-        # credential as the tool surface whenever one is configured.
-        unauthorized = self._check_auth(request)
+        # credential, rate limit, and concurrency guard as the tool surface.
+        _auth_context, unauthorized = await self._authenticate_request_async(request)
         if unauthorized is not None:
             self._stats.errors += 1
             return unauthorized

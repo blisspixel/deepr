@@ -133,6 +133,7 @@ export interface Config {
   has_api_key: boolean
   daily_limit: number
   monthly_limit: number
+  demo_mode_enabled?: boolean
   provider_keys?: Record<string, boolean>
 }
 
@@ -174,6 +175,7 @@ export type ResearchMode = 'research' | 'check' | 'learn' | 'team' | 'docs'
 export interface Expert {
   name: string
   description: string
+  domain?: string
   document_count: number
   finding_count: number
   gap_count: number

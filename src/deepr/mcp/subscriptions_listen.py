@@ -19,6 +19,8 @@ from typing import Any
 
 from deepr.mcp import protocol_modern as pm
 from deepr.mcp.request_context import MCPRequestIdentity
+from deepr.mcp.tasks_protocol import client_supports_tasks
+from deepr.mcp.tasks_store import MCPTaskStore, TaskAccessDeniedError, TaskExpiredError
 
 # One listen request may not register an unbounded number of resource
 # subscriptions: SubscriptionManager registers duplicates independently, so an
@@ -44,6 +46,8 @@ class ListenSession:
     subscription_ids: list[str]
     resource_handler: Any
     identity: MCPRequestIdentity | None = None
+    task_store: MCPTaskStore | None = None
+    task_subscriptions: list[tuple[str, str]] = field(default_factory=list)
     # Gates forwarded notifications until the acknowledgment is on the wire:
     # the spec forbids any notification on the subscription before it.
     acknowledged: asyncio.Event = field(default_factory=asyncio.Event)
@@ -59,6 +63,10 @@ class ListenSession:
         for sub_id in self.subscription_ids:
             await self.resource_handler.handle_unsubscribe(sub_id, identity=self.identity)
         self.subscription_ids.clear()
+        if self.task_store is not None:
+            for task_id, sub_id in self.task_subscriptions:
+                self.task_store.unsubscribe_task(task_id, sub_id)
+        self.task_subscriptions.clear()
 
     def acknowledged_notification(self) -> dict[str, Any]:
         return {
@@ -110,6 +118,50 @@ def _validated_resource_uris(params: dict[str, Any]) -> list[str]:
     return unique_uris
 
 
+def _validated_task_ids(params: dict[str, Any]) -> list[str]:
+    notifications = params.get("notifications")
+    if not isinstance(notifications, dict) or "taskIds" not in notifications:
+        return []
+    raw_ids = notifications.get("taskIds")
+    if not isinstance(raw_ids, list) or not all(isinstance(tid, str) and tid.strip() for tid in raw_ids):
+        raise pm.JsonRpcProtocolError(
+            pm.INVALID_PARAMS_CODE,
+            "notifications.taskIds must be an array of non-empty task IDs",
+        )
+    unique_ids = list(dict.fromkeys(tid.strip() for tid in raw_ids))
+    if len(unique_ids) > MAX_RESOURCE_SUBSCRIPTIONS:
+        raise pm.JsonRpcProtocolError(
+            pm.INVALID_PARAMS_CODE,
+            f"notifications.taskIds exceeds the per-request limit of {MAX_RESOURCE_SUBSCRIPTIONS} unique task IDs",
+            data={"limit": MAX_RESOURCE_SUBSCRIPTIONS, "requested": len(unique_ids)},
+        )
+    context = pm.modern_request_context(params)
+    if not client_supports_tasks(context):
+        raise pm.missing_client_capability_error({pm.TASKS_EXTENSION: {}})
+    return unique_ids
+
+
+def _register_task_subscriptions(
+    session: ListenSession,
+    task_store: MCPTaskStore | None,
+    requested_task_ids: list[str],
+    identity: MCPRequestIdentity | None,
+    forward: SendPayload,
+) -> list[str]:
+    if task_store is None or not requested_task_ids:
+        return []
+    accepted: list[str] = []
+    for task_id in requested_task_ids:
+        try:
+            task_store.get_task_authorized(task_id, identity)
+        except (TaskAccessDeniedError, TaskExpiredError):
+            continue
+        sub_id = task_store.subscribe_task(task_id, forward, identity=identity)
+        session.task_subscriptions.append((task_id, sub_id))
+        accepted.append(task_id)
+    return accepted
+
+
 async def open_listen_session(
     resource_handler: Any,
     request_id: str | int,
@@ -117,6 +169,7 @@ async def open_listen_session(
     send: SendPayload,
     *,
     identity: MCPRequestIdentity | None = None,
+    task_store: MCPTaskStore | None = None,
 ) -> ListenSession:
     """Register the honored filter subset and emit the acknowledgment.
 
@@ -125,6 +178,7 @@ async def open_listen_session(
     JsonRpcProtocolError on a malformed filter before any state is created.
     """
     requested_uris = _validated_resource_uris(params)
+    requested_task_ids = _validated_task_ids(params)
 
     session = ListenSession(
         request_id=request_id,
@@ -132,6 +186,7 @@ async def open_listen_session(
         subscription_ids=[],
         resource_handler=resource_handler,
         identity=identity,
+        task_store=task_store,
     )
 
     async def _forward(notification: dict[str, Any]) -> None:
@@ -160,6 +215,9 @@ async def open_listen_session(
                 accepted_uris.append(uri)
         if accepted_uris:
             session.honored["resourceSubscriptions"] = accepted_uris
+        accepted_task_ids = _register_task_subscriptions(session, task_store, requested_task_ids, identity, _forward)
+        if accepted_task_ids:
+            session.honored["taskIds"] = accepted_task_ids
         await send(session.acknowledged_notification())
     except BaseException:
         # Never leak registered subscriptions when a later subscribe or the
@@ -174,6 +232,7 @@ def make_listen_opener(
     resource_handler: Any,
     *,
     identity_provider: Callable[[], MCPRequestIdentity | None] | None = None,
+    task_store: MCPTaskStore | None = None,
 ) -> StreamOpener:
     """Build the transport-facing opener for ``subscriptions/listen``.
 
@@ -198,6 +257,7 @@ def make_listen_opener(
             params,
             send,
             identity=identity,
+            task_store=task_store,
         )
 
         async def _close(graceful: bool) -> None:

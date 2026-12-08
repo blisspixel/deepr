@@ -73,6 +73,9 @@ async def run_http_server(
     stop_event: asyncio.Event | None = None,
 ) -> None:
     """Run MCP server using Streamable HTTP transport."""
+    from deepr.security.key_quarantine import quarantine_metered_keys
+
+    quarantine_metered_keys()
     mcp_server._server_start_time = time.time()
 
     scoped_key_store = None
@@ -98,6 +101,7 @@ async def run_http_server(
         make_listen_opener(
             deepr_server.resource_handler,
             identity_provider=current_mcp_request_identity,
+            task_store=deepr_server.task_store,
         )
     )
 
@@ -110,3 +114,4 @@ async def run_http_server(
         await (stop_event.wait() if stop_event is not None else asyncio.Event().wait())
     finally:
         await transport.stop()
+        deepr_server.task_store.close()

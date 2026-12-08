@@ -6,6 +6,8 @@ Provides commands for viewing provider status and metrics:
 - deepr providers reset - Reset provider metrics
 """
 
+import json
+
 import click
 from rich.panel import Panel
 from rich.table import Table
@@ -41,13 +43,14 @@ def status(show_all: bool):
     total_requests = status_data["total_requests"]
     total_cost = status_data["total_cost"]
 
-    health_color = "success" if unhealthy == 0 else "warning" if unhealthy < healthy else "error"
+    healthy_color = "success" if healthy > 0 else "muted"
+    unhealthy_color = "error" if unhealthy > 0 else "success"
 
     console.print(
         Panel(
             f"[bold]Provider Health Summary[/bold]\n\n"
-            f"Healthy: [{health_color}]{healthy}[/{health_color}]\n"
-            f"Unhealthy: [{health_color}]{unhealthy}[/{health_color}]\n"
+            f"Healthy: [{healthy_color}]{healthy}[/{healthy_color}]\n"
+            f"Unhealthy: [{unhealthy_color}]{unhealthy}[/{unhealthy_color}]\n"
             f"Total Requests: {total_requests:,}\n"
             f"Total Cost: ${total_cost:.2f}",
             title="Provider Status",
@@ -71,7 +74,7 @@ def status(show_all: bool):
         if not show_all and not metrics["healthy"]:
             continue
 
-        status_icon = "[success]>[/success]" if metrics["healthy"] else "[error]>[/error]"
+        status_icon = "[success]ok[/success]" if metrics["healthy"] else "[error]unhealthy[/error]"
         success_rate = metrics["success_rate"] * 100
         rate_color = "success" if success_rate >= 95 else "warning" if success_rate >= 80 else "error"
 
@@ -143,9 +146,14 @@ def fallbacks(limit: int):
 @click.option("--provider", help="Reset specific provider")
 @click.option("--model", help="Reset specific model")
 @click.option("--all", "reset_all", is_flag=True, help="Reset all metrics")
-@click.confirmation_option(prompt="Are you sure you want to reset provider metrics?")
-def reset(provider: str | None, model: str | None, reset_all: bool):
+@click.option("--yes", "-y", is_flag=True, help="Skip confirmation prompt")
+def reset(provider: str | None, model: str | None, reset_all: bool, yes: bool):
     """Reset provider metrics."""
+    if not reset_all and not (provider and model):
+        raise click.UsageError("Specify --provider and --model, or use --all.")
+    if not yes and not click.confirm("Are you sure you want to reset provider metrics?"):
+        click.echo("Cancelled.")
+        return
 
     router = AutonomousProviderRouter()
 
@@ -162,8 +170,6 @@ def reset(provider: str | None, model: str | None, reset_all: bool):
             console.print(f"[success]OK Metrics reset for {provider}/{model}[/success]")
         else:
             console.print(f"[warning]No metrics found for {provider}/{model}[/warning]")
-    else:
-        console.print("[error]Specify --provider and --model, or use --all[/error]")
 
 
 @providers.command()
@@ -265,7 +271,7 @@ def benchmark(quick: bool, target_provider: str | None, iterations: int, history
             name = f"{b['provider']}/{b['model']}"
             success_pct = b["success_rate"] * 100
             success_color = "success" if success_pct >= 95 else "warning" if success_pct >= 80 else "error"
-            health_icon = "[success]>[/success]" if b["health"]["is_healthy"] else "[error]>[/error]"
+            health_icon = "[success]ok[/success]" if b["health"]["is_healthy"] else "[error]unhealthy[/error]"
 
             table.add_row(
                 name,
@@ -509,11 +515,15 @@ def benchmark(quick: bool, target_provider: str | None, iterations: int, history
 @click.option("--no-stubs", is_flag=True, help="Don't print suggested registry-entry stubs")
 def models(show_all: bool, target_provider: str | None, json_output: bool, no_stubs: bool):
     """Refuse external model discovery until its marginal cost is provable."""
-    _ = show_all, target_provider, json_output, no_stubs
-    raise click.ClickException(
+    _ = show_all, target_provider, no_stubs
+    message = (
         "Live provider model discovery is blocked because endpoint, proxy, retry, and account cost cannot be proven. "
         "Use `deepr providers list` for the offline registry."
     )
+    if json_output:
+        click.echo(json.dumps({"ok": False, "error_code": "LIVE_MODEL_DISCOVERY_BLOCKED", "error": message}))
+        raise click.exceptions.Exit(1)
+    raise click.ClickException(message)
 
 
 def _collect_provider_rows() -> list[dict[str, object]]:

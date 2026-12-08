@@ -122,7 +122,10 @@ def active_source_count(index_text: str) -> int:
             continue
         if not isinstance(payload, dict) or payload.get("schema_version") == CORPUS_SCHEMA_VERSION:
             continue
-        entry = CorpusEntry.from_dict(payload)
+        try:
+            entry = CorpusEntry.from_dict(payload)
+        except (KeyError, TypeError, ValueError):
+            continue
         if entry.sha256:
             entries[entry.sha256] = entry
     return sum(1 for entry in entries.values() if entry.is_active)
@@ -172,9 +175,12 @@ class CorpusStore:
             except json.JSONDecodeError:
                 # A torn line must not make the whole corpus unreadable.
                 continue
-            if payload.get("schema_version") == CORPUS_SCHEMA_VERSION:
+            if not isinstance(payload, dict) or payload.get("schema_version") == CORPUS_SCHEMA_VERSION:
                 continue
-            entry = CorpusEntry.from_dict(payload)
+            try:
+                entry = CorpusEntry.from_dict(payload)
+            except (KeyError, TypeError, ValueError):
+                continue
             if entry.sha256:
                 self.entries[entry.sha256] = entry
 

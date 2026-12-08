@@ -27,9 +27,9 @@ def docs():
 @click.option(
     "--model",
     "-m",
-    default="gpt-6.1-sol",
+    default="gpt-6.2-sol",
     type=research_model_choice(),
-    help="Research model for execution (default: gpt-6.1-sol)",
+    help="Research model for execution (default: gpt-6.2-sol)",
 )
 @click.option("--execute", "-e", is_flag=True, help="Automatically execute without review")
 def analyze(docs_path: str, scenario: str, topics: int, planner: str, model: str, execute: bool):

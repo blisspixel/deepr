@@ -95,7 +95,7 @@ def install_host(
 
         deepr mcp install-host --project .
 
-        deepr mcp install-host --project C:\\GitHub\\NephMesh \\
+        deepr mcp install-host --project /path/to/project \\
           --expert "Meshtastic LoRa Mesh Automation" --json
     """
     from deepr.mcp.host_install import (

@@ -66,13 +66,24 @@ from deepr.experts.metered_mutation_gate import (
     require_metered_expert_mutation,
 )
 
-# Load .env for API keys
+# Load .env for API keys, then quarantine metered keys immediately so
+# dry-run/estimate subprocesses cannot leak live credentials in os.environ.
 try:
     from dotenv import load_dotenv
 
     load_dotenv(PROJECT_ROOT / ".env")
 except ImportError:
     pass  # dotenv not installed, rely on environment variables
+
+from deepr.security.key_quarantine import QUARANTINE_PREFIX, quarantine_metered_keys
+
+quarantine_metered_keys()
+
+
+def _has_configured_api_key(env_var: str) -> bool:
+    """Return True when env_var is set directly or quarantined at startup."""
+    return bool(os.environ.get(env_var) or os.environ.get(f"{QUARANTINE_PREFIX}{env_var}"))
+
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -770,7 +781,7 @@ def warn_if_newer_models_available() -> None:
 
 def check_api_keys() -> dict[str, bool]:
     """Check which provider API keys are configured."""
-    return {provider: bool(os.environ.get(env_var)) for provider, (env_var, _) in _PROVIDER_CONFIG.items()}
+    return {provider: _has_configured_api_key(env_var) for provider, (env_var, _) in _PROVIDER_CONFIG.items()}
 
 
 def select_models(
@@ -1822,12 +1833,12 @@ def pick_judge_model(models_being_tested: list[str], forced_judge: str | None) -
 
     for provider, model, env_var in candidates:
         key = f"{provider}/{model}"
-        if os.environ.get(env_var) and key not in models_being_tested:
+        if _has_configured_api_key(env_var) and key not in models_being_tested:
             return key
 
     # If all cheap models are being tested, still use gpt-4.1-mini as judge
     for provider, model, env_var in candidates:
-        if os.environ.get(env_var):
+        if _has_configured_api_key(env_var):
             return f"{provider}/{model}"
 
     return None

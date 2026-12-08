@@ -14,6 +14,7 @@ from typing import Any
 
 from deepr.experts.report_absorber_contracts import (
     CandidateClaim,
+    normalize_attribution,
     normalize_evidence_items,
     normalize_selected_source_label,
 )
@@ -68,4 +69,5 @@ def candidate_claim_from_item(
         confidence=max(0.0, min(1.0, confidence)),
         evidence=normalize_evidence_items(item.get("evidence")),
         source_refs=selected_source_refs(item, source_ref_catalog),
+        attribution=normalize_attribution(item.get("attribution")),
     )

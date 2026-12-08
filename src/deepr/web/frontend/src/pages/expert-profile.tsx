@@ -92,7 +92,7 @@ const SUPPORT_CLASS_STYLES: Record<SupportClass, { bg: string; text: string; lab
 }
 
 function SupportClassBadge({ support }: { support: SupportClass }) {
-  const style = SUPPORT_CLASS_STYLES[support]
+  const style = SUPPORT_CLASS_STYLES[support] ?? SUPPORT_CLASS_STYLES.uncertain
   return (
     <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-semibold', style.bg, style.text)}>
       {style.label}
@@ -415,7 +415,7 @@ export default function ExpertProfile() {
   const deleteConversationMutation = useMutation({
     mutationFn: (sid: string) => expertsApi.deleteConversation(encodedName, sid),
     onSuccess: () => { refetchConversations(); toast.success('Conversation deleted') },
-    onError: () => toast.error('Failed to delete conversation'),
+    onError: (error: Error) => toast.error('Failed to delete conversation', { description: error.message || undefined }),
   })
 
   const loadConversation = useCallback(async (sid: string) => {
@@ -456,13 +456,13 @@ export default function ExpertProfile() {
   const installSkillMutation = useMutation({
     mutationFn: (skillName: string) => expertsApi.installSkill(encodedName, skillName),
     onSuccess: () => { refetchSkills(); toast.success('Skill installed') },
-    onError: () => toast.error('Failed to install skill'),
+    onError: (error: Error) => toast.error('Failed to install skill', { description: error.message || undefined }),
   })
 
   const removeSkillMutation = useMutation({
     mutationFn: (skillName: string) => expertsApi.removeSkill(encodedName, skillName),
     onSuccess: () => { refetchSkills(); toast.success('Skill removed') },
-    onError: () => toast.error('Failed to remove skill'),
+    onError: (error: Error) => toast.error('Failed to remove skill', { description: error.message || undefined }),
   })
 
   const portraitMutation = useMutation({
@@ -471,7 +471,7 @@ export default function ExpertProfile() {
       refetch()
       toast.success('Portrait generated!')
     },
-    onError: () => toast.error('Failed to generate portrait'),
+    onError: (error: Error) => toast.error('Failed to generate portrait', { description: error.message || undefined }),
   })
 
   const handlePortraitClick = useCallback(() => {
@@ -720,9 +720,11 @@ export default function ExpertProfile() {
               iconClassName="w-6 h-6"
             />
             <button
+              type="button"
               onClick={handlePortraitClick}
               disabled={portraitMutation.isPending}
-              className="absolute inset-0 rounded-lg bg-black/50 flex items-center justify-center opacity-0 group-hover/avatar:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
+              aria-label={expert.portrait_url ? 'Replace portrait' : 'Generate portrait'}
+              className="absolute inset-0 rounded-lg bg-black/50 flex items-center justify-center opacity-75 sm:opacity-0 sm:group-hover/avatar:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring transition-opacity"
               title={expert.portrait_url ? 'Replace portrait' : 'Generate portrait'}
             >
               {portraitMutation.isPending ? (
@@ -733,7 +735,10 @@ export default function ExpertProfile() {
             </button>
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-xl font-semibold text-foreground break-words">{expert.name}</h1>
+            <h1 className="text-xl font-semibold text-foreground break-words">{expert.chosen_name || expert.name}</h1>
+            {expert.chosen_name && expert.chosen_name !== expert.name && (
+              <p className="text-xs text-muted-foreground mt-0.5">{expert.name}</p>
+            )}
             {expert.description && <p className="text-sm text-muted-foreground mt-0.5">{expert.description}</p>}
             <div className="flex flex-wrap items-center gap-4 mt-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1"><FileText className="w-3 h-3" />{expert.source_count ?? expert.document_count} {expert.source_count === undefined ? 'docs' : 'study sources'}</span>
@@ -763,27 +768,29 @@ export default function ExpertProfile() {
         <details className="rounded-lg border bg-muted/20 p-3 text-sm">
           <summary className="cursor-pointer rounded font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">Consult locally with the CLI</summary>
           <div className="mt-3 space-y-2">
-            <p className="text-muted-foreground">Run this in PowerShell on the machine holding this expert. Replace 'Your question' with what you want to know. Local consultation requires Ollama and a local model.</p>
+            <p className="text-muted-foreground">Run this in your terminal on the machine holding this expert. Replace 'Your question' with what you want to know. Local consultation requires Ollama and a local model.</p>
             <code className="block whitespace-pre-wrap break-all rounded border bg-background p-3 text-xs">{localConsultPowerShellCommand(decodedName)}</code>
             <Button variant="outline" size="sm" onClick={async () => {
               try {
                 await navigator.clipboard.writeText(localConsultPowerShellCommand(decodedName))
-                toast.success('PowerShell command copied')
+                toast.success('CLI command copied')
               } catch {
                 toast.error('Copy unavailable. Select the command above and copy it manually.')
               }
-            }}>Copy PowerShell command</Button>
+            }}>Copy CLI command</Button>
             <p className="text-xs text-muted-foreground">This copies text only. <Link to="/help" className="text-primary underline underline-offset-2">Local setup guidance</Link></p>
           </div>
         </details>
 
         {/* Tabs */}
-        <div role="group" aria-label="Expert views" className="flex flex-wrap gap-1 p-1 bg-secondary rounded-lg w-fit max-w-full">
+        <div role="tablist" aria-label="Expert views" className="flex flex-wrap gap-1 p-1 bg-secondary rounded-lg w-fit max-w-full">
           {tabs.map((tab) => (
             <button
               key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.key}
               onClick={() => setActiveTab(tab.key)}
-              aria-pressed={activeTab === tab.key}
               className={cn(
                 'px-3 py-2 rounded-md text-xs font-medium transition-all focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
                 activeTab === tab.key
@@ -1090,15 +1097,16 @@ export default function ExpertProfile() {
             </fieldset>
 
             {/* Input */}
-            <form onSubmit={handleSendMessage} className="p-4 pt-3 flex gap-2 items-end relative">
-              {/* Mode badge */}
-              <span className={cn(
-                'absolute -top-5 left-4 px-2 py-0.5 rounded text-[10px] font-semibold text-white',
-                CHAT_MODES.find(m => m.value === chatMode)?.color || 'bg-cyan-500'
-              )}>
-                {chatMode}
-              </span>
-
+            <form onSubmit={handleSendMessage} className="p-4 pt-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className={cn(
+                  'px-2 py-0.5 rounded text-[10px] font-semibold text-white',
+                  CHAT_MODES.find(m => m.value === chatMode)?.color || 'bg-cyan-500'
+                )}>
+                  {chatMode}
+                </span>
+              </div>
+              <div className="flex gap-2 items-end">
               {/* Slash command autocomplete */}
               <div className="flex-1 relative">
                 <SlashCommandMenu
@@ -1151,6 +1159,7 @@ export default function ExpertProfile() {
                   <Send className="w-4 h-4" />
                 </Button>
               )}
+              </div>
             </form>
             </div>{/* end chat area */}
           </div>
@@ -1378,7 +1387,7 @@ export default function ExpertProfile() {
                     <p className="text-foreground">{event.description}</p>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                       <span>{formatRelativeTime(event.timestamp)}</span>
-                      {event.cost && <span>{formatCurrency(event.cost)}</span>}
+                      {event.cost != null && event.cost > 0 && <span>{formatCurrency(event.cost)}</span>}
                     </div>
                   </div>
                 </div>

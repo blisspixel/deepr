@@ -7,7 +7,7 @@ Examples:
     deepr capacity
     deepr expert next "Expert Name"
     deepr expert consult "What changed?" --expert "Expert Name" --local
-    deepr research "Your question" --provider openai --model gpt-6.1-sol --preview
+    deepr research "Your question" --provider openai --model gpt-6.2-sol --preview
     deepr costs show
 
 Interactive Mode:
@@ -276,7 +276,7 @@ class SectionedGroup(click.Group):
         """Respect the real window while retaining explicit caller width settings."""
         width = shutil.get_terminal_size((80, 24)).columns
         extra.setdefault("terminal_width", width)
-        extra.setdefault("max_content_width", width)
+        extra.setdefault("max_content_width", min(width, 100))
         return super().make_context(info_name, args, parent=parent, **extra)
 
     def list_commands(self, ctx: click.Context) -> list[str]:
@@ -447,10 +447,17 @@ def main():
     if len(sys.argv) == 1:
         stdin = sys.stdin
         is_tty = bool(stdin) and hasattr(stdin, "isatty") and stdin.isatty()
-        if is_tty:
-            cli.main(args=["interactive"], prog_name="deepr", standalone_mode=False)
-        else:
-            cli.main(args=["--help"], prog_name="deepr", standalone_mode=False)
+        try:
+            if is_tty:
+                cli.main(args=["interactive"], prog_name="deepr", standalone_mode=False)
+            else:
+                cli.main(args=["--help"], prog_name="deepr", standalone_mode=False)
+        except click.Abort:
+            click.echo("Aborted.", err=True)
+            sys.exit(1)
+        except click.ClickException as exc:
+            exc.show()
+            sys.exit(exc.exit_code)
     else:
         cli()
 

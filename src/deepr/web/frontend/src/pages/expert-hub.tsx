@@ -57,8 +57,8 @@ export default function ExpertHub() {
       toast.success(profileOnly ? 'Profile created' : 'Profile saved. Open it to follow the research build.')
       setProfileOnly(false)
     },
-    onError: () => {
-      toast.error('Failed to create expert')
+    onError: (error: Error) => {
+      toast.error('Failed to create expert', { description: error.message || undefined })
     },
   })
 
@@ -90,6 +90,8 @@ export default function ExpertHub() {
       const q = debouncedSearch.toLowerCase()
       filtered = filtered.filter(e =>
         e.name.toLowerCase().includes(q) ||
+        e.chosen_name?.toLowerCase().includes(q) ||
+        e.domain?.toLowerCase().includes(q) ||
         e.description?.toLowerCase().includes(q)
       )
     }

@@ -133,6 +133,10 @@ def _is_deep_research_model(model: str) -> bool:
     return "deep-research" in model or model == DEEP_RESEARCH_AGENT
 
 
+_GEMINI_4_MODELS = frozenset({"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon"})
+_GEMINI_3_THINKING_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"})
+
+
 class GeminiProvider(DeepResearchProvider):
     """Google Gemini implementation of the Deep Research provider.
 
@@ -142,9 +146,7 @@ class GeminiProvider(DeepResearchProvider):
     """
 
     provider_key = "gemini"
-    _THINKING_LEVEL_MODELS = frozenset(
-        {"gemini-4-carbon", "gemini-4-argon", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"}
-    )
+    _THINKING_LEVEL_MODELS = _GEMINI_4_MODELS | _GEMINI_3_THINKING_MODELS
 
     def __init__(
         self,
@@ -288,8 +290,8 @@ class GeminiProvider(DeepResearchProvider):
 
     def _get_thinking_config(self, model: str, complexity: str = "medium") -> types.ThinkingConfig | None:
         """Get thinking configuration based on model and task complexity."""
-        if model in {"gemini-4-carbon", "gemini-4-argon"}:
-            # Carbon and Argon reject minimal. Easy work uses low.
+        if model in _GEMINI_4_MODELS:
+            # Gemini 4 models reject minimal. Easy work uses low.
             return types.ThinkingConfig(
                 thinking_level={"easy": types.ThinkingLevel.LOW, "hard": types.ThinkingLevel.HIGH}.get(
                     complexity, types.ThinkingLevel.MEDIUM

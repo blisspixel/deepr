@@ -86,12 +86,22 @@ async def explain_route_tool(
     parsed_top, error = _bounded_int(top_n, name="top_n", default=5, upper=10)
     if error is not None or parsed_top is None:
         return error or _route_error("INVALID_ROUTE_LIMIT", "top_n must be an integer from 1 to 10")
+    from deepr.mcp.request_context import current_mcp_request_identity
+
+    identity = current_mcp_request_identity()
+    effective_allowed = allowed_experts
+    if identity is not None and identity.authentication == "scoped_key" and identity.expert_allowlist:
+        allow_set = set(identity.expert_allowlist)
+        if effective_allowed is None:
+            effective_allowed = list(identity.expert_allowlist)
+        else:
+            effective_allowed = [name for name in effective_allowed if name in allow_set]
     return build_route_explanation(
         query.strip(),
         max_experts=parsed_max,
         top_n=parsed_top,
         admissions_path=admissions_path,
-        allowed_experts=allowed_experts,
+        allowed_experts=effective_allowed,
     )
 
 

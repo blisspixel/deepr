@@ -35,7 +35,7 @@ _PROVIDER_KEY_ENV = {
 # Provider -> preferred model for web research
 _PROVIDER_MODELS = {
     "xai": "grok-4.7",
-    "openai": "gpt-6.1-sol",
+    "openai": "gpt-6.2-sol",
     "gemini": "gemini-3.8-flash",
     "anthropic": "claude-sonnet-5-5",
 }

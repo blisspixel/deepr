@@ -470,7 +470,10 @@ def summarize_audit(
     show_default=True,
     help="No-metered consult backend to instruct the agent to use.",
 )
-@click.option("--plan", help="Plan id when --synthesis-backend=plan; currently executable: claude.")
+@click.option(
+    "--plan",
+    help="Plan id when --synthesis-backend=plan (production plan-quota adapters are currently execution-blocked).",
+)
 @click.option("--output", type=click.Path(dir_okay=False, path_type=str), help="Write the guide to a file.")
 @click.option(
     "--allow-tracked-output",
@@ -563,8 +566,7 @@ def agent_guide(
         "expert_allowlist": list(experts),
         "token_included": False,
         "server_command": (
-            f".\\.venv\\Scripts\\deepr.exe mcp serve --http --host {bind_host} --port {port} "
-            f"--path {normalized_path} --keys-path {keys_path}"
+            f"deepr mcp serve --http --host {bind_host} --port {port} --path {normalized_path} --keys-path {keys_path}"
         ),
         "guide": redacted_guide,
     }
@@ -736,7 +738,10 @@ def smoke_http(url: str, auth_token: str | None, timeout_seconds: float, as_json
     help="No-metered consult backend to validate.",
 )
 @click.option("--local-model", help="Optional Ollama model when --synthesis-backend=local.")
-@click.option("--plan", help="Explicit plan id when --synthesis-backend=plan; currently executable: claude.")
+@click.option(
+    "--plan",
+    help="Explicit plan id when --synthesis-backend=plan (production plan-quota adapters are currently execution-blocked).",
+)
 @click.option("--plan-model", help="Optional model hint for the plan-quota CLI.")
 @click.option("--expert", "experts", multiple=True, help="Expert to target. Repeatable.")
 @click.option(

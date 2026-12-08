@@ -145,7 +145,7 @@ class ResearchOrchestrator:
     async def submit_research(
         self,
         prompt: str,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         documents: list[str] | None = None,
         vector_store_id: str | None = None,
         webhook_url: str | None = None,
@@ -163,7 +163,7 @@ class ResearchOrchestrator:
 
         Args:
             prompt: Research prompt/question
-            model: Model to use (default: gpt-6.1-sol)
+            model: Model to use (default: gpt-6.2-sol)
             documents: List of document file paths to include
             vector_store_id: Existing vector store ID to use (for experts)
             webhook_url: Webhook URL for completion notification

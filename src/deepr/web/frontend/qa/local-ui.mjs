@@ -119,7 +119,7 @@ async function fixture(width, theme) {
         : []
       return json({ results: reports, total: reports.length })
     }
-    if (url.pathname === '/api/config') return json({ config: { has_api_key: state.hasKey, default_model: 'gpt-6.1-sol', monthly_limit: 5 } })
+    if (url.pathname === '/api/config') return json({ config: { has_api_key: state.hasKey, default_model: 'gpt-6.2-sol', monthly_limit: 5 } })
     if (url.pathname === '/api/benchmarks') return json({ benchmarks: [] })
     if (url.pathname === '/api/benchmarks/latest') return json({ result: null })
     if (url.pathname === '/api/benchmarks/status') return json({ status: 'idle' })
@@ -167,22 +167,22 @@ async function fixture(width, theme) {
   assert.notEqual(await card.evaluate((element) => getComputedStyle(element).boxShadow), 'none')
   await page.keyboard.press('Enter')
   await page.getByText('A retained synthetic perspective for interface testing.').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Perspective', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByRole('tab', { name: 'Perspective', exact: true }).getAttribute('aria-selected'), 'true')
   await page.getByText('A mechanism explains why the condition matters.').waitFor()
   await page.getByText('Evidence and conditions for revision', { exact: true }).click()
   await page.getByText('A retained source passage.', { exact: true }).waitFor()
   await page.getByText('Some recorded excerpts were not found in the retained text. Check their wording and relevance in the source.', { exact: true }).waitFor()
   assert.equal(await page.getByRole('link', { name: 'Synthetic reference', exact: true }).first().getAttribute('href'), 'https://example.com/reference')
   await checkLayout('perspective-and-evidence')
-  await page.getByRole('button', { name: 'Claims', exact: true }).click()
+  await page.getByRole('tab', { name: 'Claims', exact: true }).click()
   await page.getByText('This is a retained synthetic claim.').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Claims', exact: true }).getAttribute('aria-pressed'), 'true')
-  assert.equal(await page.getByRole('button', { name: 'Chat (unavailable)', exact: true }).getAttribute('aria-pressed'), 'false')
+  assert.equal(await page.getByRole('tab', { name: 'Claims', exact: true }).getAttribute('aria-selected'), 'true')
+  assert.equal(await page.getByRole('tab', { name: 'Chat (unavailable)', exact: true }).getAttribute('aria-selected'), 'false')
   await page.getByText('Consult locally with the CLI', { exact: true }).click()
   assert.match(await page.locator('details code').innerText(), /--expert='Evidence 100% Laboratory' --local/)
   await checkLayout('claims-and-local-handoff')
   await page.screenshot({ path: resolve(output, `synthetic-profile-${theme}-${width}.png`), animations: 'disabled' })
-  await page.getByRole('button', { name: 'Chat (unavailable)', exact: true }).click()
+  await page.getByRole('tab', { name: 'Chat (unavailable)', exact: true }).click()
   await page.getByText('Browser chat is unavailable in this release.').waitFor()
   assert.ok(await page.getByRole('button', { name: 'Send message', exact: true }).isDisabled())
   if (width < 768) await page.getByRole('combobox', { name: 'Saved conversation' }).selectOption('saved-1')
@@ -190,7 +190,7 @@ async function fixture(width, theme) {
   await page.getByText('Retained conversation evidence.').waitFor()
   await checkLayout('saved-chat')
   await page.goBack()
-  assert.equal(await page.getByRole('button', { name: 'Claims', exact: true }).getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.getByRole('tab', { name: 'Claims', exact: true }).getAttribute('aria-selected'), 'true')
   state.mode = 'claims-error'
   await page.goto(`${base}/experts/${encodeURIComponent(expertName)}?tab=claims`)
   await page.getByText('Claims unavailable', { exact: true }).waitFor()
@@ -305,25 +305,25 @@ async function fixture(width, theme) {
   await page.getByRole('checkbox', { name: /Approve metered OpenAI API use/ }).check()
   assert.ok(await page.getByRole('button', { name: 'Submit', exact: true }).isDisabled())
   await checkLayout('research-preview-funded')
-  await page.getByText('GPT-6 Luna is the cost-sensitive tier. GPT-6.1 Sol is the research default.').waitFor()
+  await page.getByText('GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default.').waitFor()
   await page.getByRole('button', { name: 'Configuration' }).click()
-  const currentResearchModels = ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra']
+  const currentResearchModels = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra']
   const researchValues = await page.locator('#research-configuration select').first().locator('option').evaluateAll((options) => options.map((option) => option.value))
   assert.deepEqual(researchValues, currentResearchModels)
   await page.locator('#research-configuration').getByRole('combobox').first().click()
-  await page.getByRole('listbox').getByText('GPT-6 Astra (Explicit flagship)').waitFor()
+  await page.getByRole('listbox').getByText('GPT-6.2 Astra (Explicit flagship)').waitFor()
   await page.keyboard.press('Escape')
   await page.goto(`${base}/settings`)
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
   await page.getByText('Default Model').waitFor()
-  await page.getByRole('combobox').filter({ hasText: 'GPT-6.1 Sol (current default)' }).click()
-  await page.getByRole('listbox').getByText('GPT-6 Astra', { exact: true }).waitFor()
+  await page.getByRole('combobox').filter({ hasText: 'GPT-6.2 Sol (current default)' }).click()
+  await page.getByRole('listbox').getByText('GPT-6.2 Astra', { exact: true }).waitFor()
   const settingsOptions = await page.getByRole('listbox').getByRole('option').allTextContents()
   assert.deepEqual(settingsOptions, [
-    'GPT-6.1 Sol (current default)',
+    'GPT-6.2 Sol (current default)',
     'GPT-6.1 Terra',
     'GPT-6 Luna',
-    'GPT-6 Astra',
+    'GPT-6.2 Astra',
   ])
   await page.keyboard.press('Escape')
   await page.goto(`${base}/help`)

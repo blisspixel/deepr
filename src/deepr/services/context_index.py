@@ -4,6 +4,7 @@ Provides embedding-based similarity search to find related prior research.
 Uses SQLite for metadata storage and numpy for embedding vectors.
 """
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -88,46 +89,45 @@ class ContextIndex:
 
     def _init_db(self) -> None:
         """Initialize SQLite database schema."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            cursor = conn.cursor()
 
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS reports (
-                report_id TEXT PRIMARY KEY,
-                job_id TEXT NOT NULL,
-                prompt TEXT NOT NULL,
-                model TEXT,
-                created_at TEXT NOT NULL,
-                report_path TEXT NOT NULL,
-                summary TEXT,
-                embedding_idx INTEGER,
-                indexed_at TEXT NOT NULL
-            )
-        """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS reports (
+                    report_id TEXT PRIMARY KEY,
+                    job_id TEXT NOT NULL,
+                    prompt TEXT NOT NULL,
+                    model TEXT,
+                    created_at TEXT NOT NULL,
+                    report_path TEXT NOT NULL,
+                    summary TEXT,
+                    embedding_idx INTEGER,
+                    indexed_at TEXT NOT NULL
+                )
+            """)
 
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_created_at
-            ON reports(created_at DESC)
-        """)
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_created_at
+                ON reports(created_at DESC)
+            """)
 
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_job_id
-            ON reports(job_id)
-        """)
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_job_id
+                ON reports(job_id)
+            """)
 
-        # FTS5 for keyword search
-        cursor.execute("""
-            CREATE VIRTUAL TABLE IF NOT EXISTS reports_fts USING fts5(
-                report_id,
-                prompt,
-                summary,
-                content='reports',
-                content_rowid='rowid'
-            )
-        """)
+            # FTS5 for keyword search
+            cursor.execute("""
+                CREATE VIRTUAL TABLE IF NOT EXISTS reports_fts USING fts5(
+                    report_id,
+                    prompt,
+                    summary,
+                    content='reports',
+                    content_rowid='rowid'
+                )
+            """)
 
-        conn.commit()
-        conn.close()
+            conn.commit()
 
     def _load_embeddings(self) -> None:
         """Load embeddings from disk."""
@@ -204,12 +204,11 @@ class ContextIndex:
 
     def _is_indexed(self, job_id: str) -> bool:
         """Check if a job is already indexed."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        cursor.execute("SELECT 1 FROM reports WHERE job_id = ?", (job_id,))
-        result = cursor.fetchone()
-        conn.close()
-        return result is not None
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM reports WHERE job_id = ?", (job_id,))
+            result = cursor.fetchone()
+            return result is not None
 
     async def index_reports(
         self,
@@ -267,157 +266,164 @@ class ContextIndex:
         semantic_failure: PaidSemanticOperationError | None = None
         semantic_failure_cause: Exception | None = None
 
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-
-        for report_data in reports:
-            metadata = report_data["metadata"]
-            report_path = report_data["path"]
-
-            job_id = metadata.get("job_id", "")
-            prompt = metadata.get("prompt", "")
-            model = metadata.get("model", "")
-            created_at = metadata.get("created_at", datetime.now(UTC).isoformat())
-
-            if not prompt:
-                continue
-
-            report_id = self._generate_report_id(job_id, created_at)
-
-            # Generate summary from report content
-            report_file = report_path / "report.md"
-            summary = ""
-            if report_file.exists():
-                try:
-                    content = report_file.read_text(encoding="utf-8")
-                    # Extract first 500 chars as summary
-                    summary = content[:500].replace("\n", " ").strip()
-                except OSError:
-                    pass
-
-            # Generate an embedding only after the interface explicitly chose
-            # the paid semantic lane. The running estimate is conservative:
-            # failed calls retain their slice so retries cannot exceed the
-            # caller's aggregate ceiling.
-            if include_semantic:
-                embed_text = f"{prompt}\n\n{summary}"[:8000]
-                from openai import AsyncOpenAI
-
-                from deepr.providers.dispatch_authority import default_paid_endpoint, require_official_paid_client
-                from deepr.services.metered_call import execute_reserved_async_call
-                from deepr.services.metered_envelope import bounded_embedding_envelope
-
-                if client is None:
-                    client = AsyncOpenAI(base_url=default_paid_endpoint("openai"), max_retries=0)
-                require_official_paid_client(client, "openai")
-
-                envelope = bounded_embedding_envelope(
-                    model="text-embedding-3-small",
-                    inputs=(embed_text,),
-                )
-                projected_cost = aggregate_embedding_cost + envelope.cost_usd
-                if max_total_cost_usd is not None and projected_cost > max_total_cost_usd + 1e-12:
-                    semantic_failure = PaidSemanticOperationError(
-                        "Paid semantic indexing stopped before another provider call because the aggregate "
-                        f"ceiling of ${max_total_cost_usd:.6f} was exhausted. {indexed_count} report(s) were "
-                        "preserved; increase the explicit ceiling or rerun local keyword indexing."
-                    )
-                    break
-                else:
-                    aggregate_embedding_cost = projected_cost
-                    try:
-
-                        async def create_report_embedding(text: str = embed_text) -> Any:
-                            return await create_embedding(text)
-
-                        response = await execute_reserved_async_call(
-                            operation_prefix="context-index",
-                            provider="openai",
-                            model="text-embedding-3-small",
-                            source="services.context_index.index_reports",
-                            max_cost_per_job=envelope.cost_usd,
-                            call=create_report_embedding,
-                            request_envelope={"model": "text-embedding-3-small", "input": embed_text},
-                        )
-                        embedding = np.array(response.data[0].embedding)
-                        embedding_idx = len(new_embeddings)
-                        if self.embeddings is not None:
-                            embedding_idx += len(self.embeddings)
-                        new_embeddings.append(embedding)
-                    except Exception as e:
-                        logger.error("Paid embedding failed for report %s (%s)", job_id, type(e).__name__)
-                        semantic_failure = PaidSemanticOperationError(
-                            "Paid semantic indexing did not complete under the durable metered boundary. "
-                            "If provider work may have begun, its cost was settled conservatively or remains held; "
-                            f"{indexed_count} earlier report(s) were preserved. Review `deepr budget status` "
-                            "before retrying."
-                        )
-                        semantic_failure_cause = e
-                        break
-            else:
-                embedding_idx = None
-
-            # Insert into database
-            cursor.execute("SAVEPOINT index_report")
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
             try:
-                cursor.execute(
-                    """
-                    INSERT OR REPLACE INTO reports
-                    (report_id, job_id, prompt, model, created_at, report_path, summary, embedding_idx, indexed_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                    (
-                        report_id,
-                        job_id,
-                        prompt,
-                        model,
-                        created_at,
-                        str(report_path),
-                        summary,
-                        embedding_idx,
-                        datetime.now(UTC).isoformat(),
-                    ),
-                )
+                cursor = conn.cursor()
 
-                # Update FTS index
-                cursor.execute(
-                    """
-                    INSERT OR REPLACE INTO reports_fts (report_id, prompt, summary)
-                    VALUES (?, ?, ?)
-                """,
-                    (report_id, prompt, summary),
-                )
+                for report_data in reports:
+                    metadata = report_data["metadata"]
+                    report_path = report_data["path"]
 
-                cursor.execute("RELEASE SAVEPOINT index_report")
-                indexed_count += 1
-            except sqlite3.Error as e:
-                cursor.execute("ROLLBACK TO SAVEPOINT index_report")
-                cursor.execute("RELEASE SAVEPOINT index_report")
-                logger.error("Failed to index report %s (%s)", job_id, type(e).__name__)
-                if include_semantic:
-                    if embedding_idx is not None and new_embeddings:
-                        new_embeddings.pop()
-                    semantic_failure = PaidSemanticOperationError(
-                        "Paid semantic indexing could not persist a completed embedding. Its provider cost is "
-                        "already accounted, earlier reports were preserved, and the run stopped to prevent "
-                        "untracked retry waste. Review the index and `deepr budget status` before retrying."
+                    job_id = metadata.get("job_id", "")
+                    prompt = metadata.get("prompt", "")
+                    model = metadata.get("model", "")
+                    created_at = metadata.get("created_at", datetime.now(UTC).isoformat())
+
+                    if not prompt:
+                        continue
+
+                    report_id = self._generate_report_id(job_id, created_at)
+
+                    # Generate summary from report content
+                    report_file = report_path / "report.md"
+                    summary = ""
+                    if report_file.exists():
+                        try:
+                            content = report_file.read_text(encoding="utf-8")
+                            # Extract first 500 chars as summary
+                            summary = content[:500].replace("\n", " ").strip()
+                        except OSError:
+                            pass
+
+                    # Generate an embedding only after the interface explicitly chose
+                    # the paid semantic lane. The running estimate is conservative:
+                    # failed calls retain their slice so retries cannot exceed the
+                    # caller's aggregate ceiling.
+                    if include_semantic:
+                        embed_text = f"{prompt}\n\n{summary}"[:8000]
+                        from openai import AsyncOpenAI
+
+                        from deepr.providers.dispatch_authority import (
+                            default_paid_endpoint,
+                            require_official_paid_client,
+                        )
+                        from deepr.services.metered_call import execute_reserved_async_call
+                        from deepr.services.metered_envelope import bounded_embedding_envelope
+
+                        if client is None:
+                            client = AsyncOpenAI(base_url=default_paid_endpoint("openai"), max_retries=0)
+                        require_official_paid_client(client, "openai")
+
+                        envelope = bounded_embedding_envelope(
+                            model="text-embedding-3-small",
+                            inputs=(embed_text,),
+                        )
+                        projected_cost = aggregate_embedding_cost + envelope.cost_usd
+                        if max_total_cost_usd is not None and projected_cost > max_total_cost_usd + 1e-12:
+                            semantic_failure = PaidSemanticOperationError(
+                                "Paid semantic indexing stopped before another provider call because the aggregate "
+                                f"ceiling of ${max_total_cost_usd:.6f} was exhausted. {indexed_count} report(s) were "
+                                "preserved; increase the explicit ceiling or rerun local keyword indexing."
+                            )
+                            break
+                        else:
+                            aggregate_embedding_cost = projected_cost
+                            try:
+
+                                async def create_report_embedding(text: str = embed_text) -> Any:
+                                    return await create_embedding(text)
+
+                                response = await execute_reserved_async_call(
+                                    operation_prefix="context-index",
+                                    provider="openai",
+                                    model="text-embedding-3-small",
+                                    source="services.context_index.index_reports",
+                                    max_cost_per_job=envelope.cost_usd,
+                                    call=create_report_embedding,
+                                    request_envelope={"model": "text-embedding-3-small", "input": embed_text},
+                                )
+                                embedding = np.array(response.data[0].embedding)
+                                embedding_idx = len(new_embeddings)
+                                if self.embeddings is not None:
+                                    embedding_idx += len(self.embeddings)
+                                new_embeddings.append(embedding)
+                            except Exception as e:
+                                logger.error("Paid embedding failed for report %s (%s)", job_id, type(e).__name__)
+                                semantic_failure = PaidSemanticOperationError(
+                                    "Paid semantic indexing did not complete under the durable metered boundary. "
+                                    "If provider work may have begun, its cost was settled conservatively or remains held; "
+                                    f"{indexed_count} earlier report(s) were preserved. Review `deepr budget status` "
+                                    "before retrying."
+                                )
+                                semantic_failure_cause = e
+                                break
+                    else:
+                        embedding_idx = None
+
+                    # Insert into database
+                    cursor.execute("SAVEPOINT index_report")
+                    try:
+                        cursor.execute(
+                            """
+                            INSERT OR REPLACE INTO reports
+                            (report_id, job_id, prompt, model, created_at, report_path, summary, embedding_idx, indexed_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                            (
+                                report_id,
+                                job_id,
+                                prompt,
+                                model,
+                                created_at,
+                                str(report_path),
+                                summary,
+                                embedding_idx,
+                                datetime.now(UTC).isoformat(),
+                            ),
+                        )
+
+                        # Update FTS index
+                        cursor.execute(
+                            """
+                            INSERT OR REPLACE INTO reports_fts (report_id, prompt, summary)
+                            VALUES (?, ?, ?)
+                        """,
+                            (report_id, prompt, summary),
+                        )
+
+                        cursor.execute("RELEASE SAVEPOINT index_report")
+                        indexed_count += 1
+                    except sqlite3.Error as e:
+                        cursor.execute("ROLLBACK TO SAVEPOINT index_report")
+                        cursor.execute("RELEASE SAVEPOINT index_report")
+                        logger.error("Failed to index report %s (%s)", job_id, type(e).__name__)
+                        if include_semantic:
+                            if embedding_idx is not None and new_embeddings:
+                                new_embeddings.pop()
+                            semantic_failure = PaidSemanticOperationError(
+                                "Paid semantic indexing could not persist a completed embedding. Its provider cost is "
+                                "already accounted, earlier reports were preserved, and the run stopped to prevent "
+                                "untracked retry waste. Review the index and `deepr budget status` before retrying."
+                            )
+                            semantic_failure_cause = e
+                            break
+
+                conn.commit()
+
+                # Verify embedding index consistency
+                embedded_count = cursor.execute(
+                    "SELECT COUNT(*) FROM reports WHERE embedding_idx IS NOT NULL"
+                ).fetchone()[0]
+                total_embeddings = len(new_embeddings) + (len(self.embeddings) if self.embeddings is not None else 0)
+                if embedded_count != total_embeddings:
+                    logger.warning(
+                        "Embedding index desync: %d DB entries with embedding_idx vs %d embeddings",
+                        embedded_count,
+                        total_embeddings,
                     )
-                    semantic_failure_cause = e
-                    break
-
-        conn.commit()
-
-        # Verify embedding index consistency
-        embedded_count = cursor.execute("SELECT COUNT(*) FROM reports WHERE embedding_idx IS NOT NULL").fetchone()[0]
-        total_embeddings = len(new_embeddings) + (len(self.embeddings) if self.embeddings is not None else 0)
-        if embedded_count != total_embeddings:
-            logger.warning(
-                "Embedding index desync: %d DB entries with embedding_idx vs %d embeddings",
-                embedded_count,
-                total_embeddings,
-            )
-
-        conn.close()
+            except BaseException:
+                conn.rollback()
+                raise
 
         # Update embeddings
         if new_embeddings:
@@ -562,107 +568,103 @@ class ContextIndex:
         top_indices = np.argsort(similarities)[::-1]
 
         results: list[SearchResult] = []
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
 
-        for idx in top_indices:
-            if len(results) >= top_k:
-                break
+            for idx in top_indices:
+                if len(results) >= top_k:
+                    break
 
-            similarity = float(similarities[idx])
-            if similarity < threshold:
-                continue
+                similarity = float(similarities[idx])
+                if similarity < threshold:
+                    continue
 
-            # Validate idx is within bounds
-            if int(idx) < 0 or int(idx) >= len(self.embeddings):
-                continue
+                # Validate idx is within bounds
+                if int(idx) < 0 or int(idx) >= len(self.embeddings):
+                    continue
 
-            # Find report with this embedding index
-            cursor.execute("SELECT * FROM reports WHERE embedding_idx = ?", (int(idx),))
-            row = cursor.fetchone()
-            if not row:
-                continue
+                # Find report with this embedding index
+                cursor.execute("SELECT * FROM reports WHERE embedding_idx = ?", (int(idx),))
+                row = cursor.fetchone()
+                if not row:
+                    continue
 
-            results.append(
-                SearchResult(
-                    report_id=row["report_id"],
-                    job_id=row["job_id"],
-                    prompt=row["prompt"],
-                    created_at=datetime.fromisoformat(row["created_at"]),
-                    similarity=similarity,
-                    report_path=Path(row["report_path"]),
-                    model=row["model"],
-                    summary=row["summary"],
+                results.append(
+                    SearchResult(
+                        report_id=row["report_id"],
+                        job_id=row["job_id"],
+                        prompt=row["prompt"],
+                        created_at=datetime.fromisoformat(row["created_at"]),
+                        similarity=similarity,
+                        report_path=Path(row["report_path"]),
+                        model=row["model"],
+                        summary=row["summary"],
+                    )
                 )
-            )
 
-        conn.close()
         return results
 
     def _keyword_search(self, query: str, top_k: int) -> list[SearchResult]:
         """Perform keyword search using FTS5."""
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
 
-        # FTS5 search
-        try:
-            cursor.execute(
-                """
-                SELECT r.*, bm25(reports_fts) as rank
-                FROM reports_fts fts
-                JOIN reports r ON fts.report_id = r.report_id
-                WHERE reports_fts MATCH ?
-                ORDER BY rank
-                LIMIT ?
-            """,
-                (query, top_k),
-            )
-            rows = cursor.fetchall()
-        except sqlite3.Error:
-            # Fallback to LIKE search if FTS fails
-            cursor.execute(
-                """
-                SELECT * FROM reports
-                WHERE prompt LIKE ? OR summary LIKE ?
-                ORDER BY created_at DESC
-                LIMIT ?
-            """,
-                (f"%{query}%", f"%{query}%", top_k),
-            )
-            rows = cursor.fetchall()
-
-        results = []
-        for row in rows:
-            results.append(
-                SearchResult(
-                    report_id=row["report_id"],
-                    job_id=row["job_id"],
-                    prompt=row["prompt"],
-                    created_at=datetime.fromisoformat(row["created_at"]),
-                    similarity=0.5,  # Fixed score for keyword matches
-                    report_path=Path(row["report_path"]),
-                    model=row["model"],
-                    summary=row["summary"],
+            # FTS5 search
+            try:
+                cursor.execute(
+                    """
+                    SELECT r.*, bm25(reports_fts) as rank
+                    FROM reports_fts fts
+                    JOIN reports r ON fts.report_id = r.report_id
+                    WHERE reports_fts MATCH ?
+                    ORDER BY rank
+                    LIMIT ?
+                """,
+                    (query, top_k),
                 )
-            )
+                rows = cursor.fetchall()
+            except sqlite3.Error:
+                # Fallback to LIKE search if FTS fails
+                cursor.execute(
+                    """
+                    SELECT * FROM reports
+                    WHERE prompt LIKE ? OR summary LIKE ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                """,
+                    (f"%{query}%", f"%{query}%", top_k),
+                )
+                rows = cursor.fetchall()
 
-        conn.close()
-        return results
+            results = []
+            for row in rows:
+                results.append(
+                    SearchResult(
+                        report_id=row["report_id"],
+                        job_id=row["job_id"],
+                        prompt=row["prompt"],
+                        created_at=datetime.fromisoformat(row["created_at"]),
+                        similarity=0.5,  # Fixed score for keyword matches
+                        report_path=Path(row["report_path"]),
+                        model=row["model"],
+                        summary=row["summary"],
+                    )
+                )
+
+            return results
 
     def get_stats(self) -> dict[str, Any]:
         """Get index statistics."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            cursor = conn.cursor()
 
-        cursor.execute("SELECT COUNT(*) FROM reports")
-        report_count = cursor.fetchone()[0]
+            cursor.execute("SELECT COUNT(*) FROM reports")
+            report_count = cursor.fetchone()[0]
 
-        cursor.execute("SELECT MIN(created_at), MAX(created_at) FROM reports")
-        date_range = cursor.fetchone()
-
-        conn.close()
+            cursor.execute("SELECT MIN(created_at), MAX(created_at) FROM reports")
+            date_range = cursor.fetchone()
 
         return {
             "indexed_reports": report_count,
@@ -675,12 +677,15 @@ class ContextIndex:
 
     def clear(self) -> None:
         """Clear the entire index."""
-        conn = sqlite3.connect(self.db_path)
-        cursor = conn.cursor()
-        cursor.execute("DELETE FROM reports")
-        cursor.execute("DELETE FROM reports_fts")
-        conn.commit()
-        conn.close()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            try:
+                cursor = conn.cursor()
+                cursor.execute("DELETE FROM reports")
+                cursor.execute("DELETE FROM reports_fts")
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
 
         self.embeddings = None
         if self.embeddings_path.exists():
@@ -748,31 +753,29 @@ class ContextIndex:
         Returns:
             SearchResult if found, None otherwise
         """
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        cursor = conn.cursor()
-
         # Reject empty/whitespace ids before building a LIKE pattern. An empty
         # prefix becomes LIKE '%' and would resolve to an arbitrary indexed
         # report - the wildcard-selection bug behind deepr_reflect /
         # deepr_expert_absorb. A missing id must mean "no match", not "any".
         if not job_id or not job_id.strip():
-            conn.close()
             return None
 
-        # Escape SQL LIKE wildcards in the caller-controlled prefix so a value
-        # like "%" or "_" is treated literally and cannot match every/any
-        # report. The backslash is the ESCAPE character.
-        if allow_prefix:
-            like_prefix = job_id.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            cursor.execute(
-                "SELECT * FROM reports WHERE job_id = ? OR job_id LIKE ? ESCAPE '\\'",
-                (job_id, f"{like_prefix}%"),
-            )
-        else:
-            cursor.execute("SELECT * FROM reports WHERE job_id = ?", (job_id,))
-        row = cursor.fetchone()
-        conn.close()
+        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+
+            # Escape SQL LIKE wildcards in the caller-controlled prefix so a value
+            # like "%" or "_" is treated literally and cannot match every/any
+            # report. The backslash is the ESCAPE character.
+            if allow_prefix:
+                like_prefix = job_id.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                cursor.execute(
+                    "SELECT * FROM reports WHERE job_id = ? OR job_id LIKE ? ESCAPE '\\'",
+                    (job_id, f"{like_prefix}%"),
+                )
+            else:
+                cursor.execute("SELECT * FROM reports WHERE job_id = ?", (job_id,))
+            row = cursor.fetchone()
 
         if not row:
             return None

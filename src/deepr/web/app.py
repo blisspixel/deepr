@@ -22,12 +22,15 @@ from werkzeug.utils import safe_join, secure_filename
 from deepr.config import load_configuration_environment, runtime_data_path
 from deepr.security.http_auth import (
     SharedSecretDecision,
+    browser_request_csrf_error,
     check_shared_secret,
     dashboard_cookie_token,
+    dashboard_origin_allowed,
     env_flag,
     presented_http_secret,
     presented_secret_from_dashboard_cookie,
 )
+from deepr.security.key_quarantine import quarantine_metered_keys
 from deepr.services.provider_completion import authoritative_completion_usage
 
 # Shared sync-to-async bridge, retaining the historical local alias.
@@ -45,6 +48,7 @@ from deepr.web.metered_expert_gate import metered_expert_mutation_block
 from deepr.web.portrait_api import generate_expert_portrait_response
 
 load_configuration_environment()
+quarantine_metered_keys()
 
 # Serve the Vite-built frontend from frontend/dist/
 _frontend_dist = Path(__file__).parent / "frontend" / "dist"
@@ -64,18 +68,15 @@ _CORS_ORIGINS = [
 
 
 def _socketio_origin_allowed(origin: str | None, environ: dict | None = None) -> bool:
-    """Allow configured origins and same-origin Host matches, never forwarded hosts."""
-    if not origin:
-        return False
-    if origin in _CORS_ORIGINS:
-        return True
-    if not environ:
-        return False
-    host = environ.get("HTTP_HOST")
-    scheme = environ.get("wsgi.url_scheme")
-    if not host or not scheme:
-        return False
-    return origin == f"{scheme}://{host}"
+    """Allow configured origins and loopback same-origin Host matches, never arbitrary DNS-rebound hosts."""
+    host = environ.get("HTTP_HOST") if environ else None
+    scheme = environ.get("wsgi.url_scheme") if environ else None
+    return dashboard_origin_allowed(
+        origin,
+        allowed_origins=_CORS_ORIGINS,
+        host_header=host,
+        scheme=scheme,
+    )
 
 
 _SOCKETIO_CORS_ORIGINS = _socketio_origin_allowed
@@ -83,10 +84,10 @@ _MAX_PROMPT_LENGTH = 50_000  # characters
 _MAX_BATCH_SIZE = 50
 _MAX_QUERY_LIMIT = 1000
 _WEB_OPENAI_RESEARCH_MODELS = {
-    "gpt-6.1-sol",
+    "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",
-    "gpt-6-astra",
+    "gpt-6.2-astra",
 }
 
 app = Flask(
@@ -150,6 +151,18 @@ def _check_auth():
         return
     if not (request.path.startswith("/api/") or request.path.startswith("/portraits/")):
         return
+    csrf_error = browser_request_csrf_error(
+        method=request.method,
+        host_header=request.host,
+        origin=request.headers.get("Origin"),
+        sec_fetch_site=request.headers.get("Sec-Fetch-Site"),
+        allowed_origins=_CORS_ORIGINS,
+        scheme=request.scheme,
+        require_loopback_host=not _API_KEY
+        and (_ALLOW_UNAUTHENTICATED_LOOPBACK or request.path.startswith("/portraits/")),
+    )
+    if csrf_error is not None:
+        return jsonify({"error": csrf_error, "error_code": "ORIGIN_OR_HOST_REJECTED"}), 403
     decision = check_shared_secret(
         configured_secret=_API_KEY,
         presented_secret=_presented_dashboard_secret(),
@@ -160,7 +173,7 @@ def _check_auth():
         g.set_dashboard_cookie = True
         return
     if decision is SharedSecretDecision.NOT_CONFIGURED:
-        if request.path.startswith("/portraits/"):
+        if request.path.startswith("/portraits/") and is_loopback_bind_host(request.remote_addr):
             return
         return jsonify(
             {
@@ -877,7 +890,7 @@ def submit_job():
         if not data:
             return jsonify({"error": "JSON body required"}), 400
         prompt = str(data.get("prompt", "")).strip()
-        model = str(data.get("model", "gpt-6.1-sol"))
+        model = str(data.get("model", "gpt-6.2-sol"))
         priority = max(1, min(10, _safe_int(data.get("priority", 3), 3)))
         from deepr.services.research_bounds import admitted_builtin_web_search
 
@@ -1002,6 +1015,7 @@ def submit_job():
 
 
 @app.route("/api/jobs/batch", methods=["POST"])
+@(limiter.limit("5 per minute") if limiter else (lambda f: f))
 def batch_submit():
     """Submit multiple jobs at once."""
     try:
@@ -1354,7 +1368,7 @@ def estimate_cost():
         if not data:
             return jsonify({"error": "JSON body required"}), 400
         prompt = data.get("prompt", "")
-        model = data.get("model", "gpt-6.1-sol")
+        model = data.get("model", "gpt-6.2-sol")
 
         if not prompt:
             return jsonify({"error": "Prompt required"}), 400
@@ -1676,7 +1690,7 @@ def search_results():
 # In-memory config (would normally be persisted)
 _config_lock = threading.Lock()
 _config = {
-    "default_model": "gpt-6.1-sol",
+    "default_model": "gpt-6.2-sol",
     "default_priority": 1,
     "enable_web_search": False,
     "provider": "openai",
@@ -1696,6 +1710,7 @@ def get_config():
                 **_config,
                 "daily_limit": caps["daily"],
                 "monthly_limit": caps["monthly"],
+                "demo_mode_enabled": _demo_mode_enabled(),
                 "has_api_key": bool(os.getenv("OPENAI_API_KEY")),
                 "provider_keys": {
                     "openai": bool(os.getenv("OPENAI_API_KEY")),
@@ -1924,10 +1939,13 @@ def serve_portrait(filename):
     """Serve a generated portrait image."""
     from deepr.utils.security import InvalidInputError, validate_identifier
 
-    if not filename.endswith(".png"):
+    if not filename.endswith(".png") or "/" in filename or "\\" in filename or "\x00" in filename:
+        return jsonify({"error": "Invalid file type"}), 400
+    stem = Path(filename).stem
+    if filename != f"{stem}.png":
         return jsonify({"error": "Invalid file type"}), 400
     try:
-        validate_identifier(Path(filename).stem, kind="portrait filename")
+        validate_identifier(stem, kind="portrait filename")
     except (InvalidInputError, ValueError):
         return jsonify({"error": "Invalid file type"}), 400
     portraits_dir = runtime_data_path("portraits")
