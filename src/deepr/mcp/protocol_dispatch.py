@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from deepr.mcp import protocol_modern as pm
 from deepr.mcp import published_skill
+from deepr.mcp import tasks_protocol as tp
 from deepr.mcp.protocol_compat import LEGACY_METHOD_MAP
 from deepr.mcp.request_context import current_mcp_request_identity, trusted_stdio_request
 
@@ -39,6 +40,11 @@ def bind_stdio_method(server: DeeprMCPServer, method: str) -> Callable[[dict[str
 _LEGACY_ONLY_METHODS = frozenset({"initialize", "ping", "resources/subscribe", "resources/unsubscribe"})
 
 _SKILL_METHODS = {"skills/list": published_skill.list_skills, "skills/get": published_skill.get_skill}
+_TASK_METHODS: dict[str, MethodHandler] = {
+    "tasks/get": tp.handle_tasks_get,
+    "tasks/update": tp.handle_tasks_update,
+    "tasks/cancel": tp.handle_tasks_cancel,
+}
 
 # subscriptions/listen is opened at the transport layer (it needs a
 # long-lived notification stream), so it is not part of this dispatch table.
@@ -105,7 +111,7 @@ def method_handlers() -> dict[str, MethodHandler]:
 
 def registered_method_names() -> list[str]:
     """Every method name a transport should register, including legacy aliases."""
-    return [*method_handlers(), *_SKILL_METHODS, *LEGACY_METHOD_MAP]
+    return [*method_handlers(), *_SKILL_METHODS, *_TASK_METHODS, *LEGACY_METHOD_MAP]
 
 
 def _legacy_alias_handler(tool_name: str) -> MethodHandler:
@@ -134,6 +140,14 @@ async def dispatch_protocol_method(
 
     if modern and method in _SKILL_METHODS:
         return pm.finalize_modern_result(method, _SKILL_METHODS[method](params))
+
+    if modern and method in _TASK_METHODS:
+        return pm.finalize_modern_result(method, await _TASK_METHODS[method](server, params))
+
+    if modern and method == "tools/call":
+        task_result = await tp.maybe_dispatch_task_tool_call(server, params, context)
+        if task_result is not None:
+            return pm.finalize_modern_result(method, task_result)
 
     handler: MethodHandler | None
     if modern and method in _LEGACY_ONLY_METHODS:

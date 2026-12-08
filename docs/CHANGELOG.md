@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deprecated effective 2026-12-15 with successor `gemini-4-carbon` (#377).
 - Update frontend `minimatch` override to `11.0.10` to resolve Dependabot
   advisory #78.
+- Implement the pinned `2026-07-28` MCP Tasks extension
+  (`io.modelcontextprotocol/tasks`) with SQLite-backed durable tasks and
+  pending input elicitation, server-derived identity/scope reauthorization,
+  idempotent request reconciliation, TTL enforcement, cooperative cancellation
+  race safety, Streamable HTTP `Mcp-Name` routing validation, `subscriptions/listen`
+  `taskIds`, and offline conformance verification without widening metered
+  dispatch or canonical write authority (#367).
 
 ## [2.51.18] - 2026-12-03
 

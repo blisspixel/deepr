@@ -22,6 +22,9 @@ SCOPED_RESOURCE_METHODS = frozenset(
     {
         "skills/list",
         "skills/get",
+        "tasks/get",
+        "tasks/update",
+        "tasks/cancel",
         "resources/list",
         "resources/read",
         "resources/subscribe",

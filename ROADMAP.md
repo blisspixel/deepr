@@ -52,8 +52,13 @@ reader. The live model trial supplied no positive evidence for that path.
   later annotations and disclose any source-to-observation links that cannot
   be reconstructed from legacy data.
 
-The [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md)
-sets restart, ownership, cancellation and input-replay criteria for #367.
+- [x] **MCP Tasks durable lifecycle (#367).** Implemented the pinned
+  `2026-07-28` `io.modelcontextprotocol/tasks` extension (`tasks/get`,
+  `tasks/update`, `tasks/cancel`, `subscriptions/listen` `taskIds`, Streamable
+  HTTP `Mcp-Name` routing, SQLite restart durability, server-derived auth
+  binding, TTL enforcement, and offline conformance) without widening metered
+  dispatch or canonical writes. See the
+  [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md).
 
 **December dependency and protocol checks.** The v2.51.14 wheel lacked the
 two canonical plugin skill files required by #366. Its installed stdio

@@ -23,7 +23,10 @@ async def test_published_skill_matches_every_plugin_file_and_frontmatter():
         return await dispatch_protocol_method(server, method, dict(META, **params))
 
     cap = (await call("server/discover"))["capabilities"]
-    assert cap["extensions"] == {"io.modelcontextprotocol/skills": {}}
+    assert cap["extensions"] == {
+        "io.modelcontextprotocol/skills": {},
+        "io.modelcontextprotocol/tasks": {},
+    }
     assert {"skills/list", "skills/get"} <= set(registered_method_names())
     listed = await call("skills/list")
     (entry,) = listed["skills"]

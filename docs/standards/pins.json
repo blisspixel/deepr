@@ -57,7 +57,7 @@
     },
     "mcp_tasks": {
       "version": "2026-07-28",
-      "status": "Design reference",
+      "status": "Implemented for durable task lifecycle",
       "upstream_revision": "cc9aaac1047a9440b07486e38f37060bbebeef4c",
       "specification": {
         "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-tasks/cc9aaac1047a9440b07486e38f37060bbebeef4c/specification/2026-07-28/tasks.md",

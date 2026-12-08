@@ -33,6 +33,19 @@ distinct retained sources shown in the bounded reader packet. A fetch date
 records when Deepr observed a copy. Historical applicability and the support
 for a particular statement still need evidence.
 
+**MCP Tasks (`io.modelcontextprotocol/tasks`, #367).** Modern hosts that
+declare `io.modelcontextprotocol/tasks` in per-request capabilities discover
+the extension in `server/discover` and can exercise durable `tasks/get`,
+`tasks/update`, `tasks/cancel`, `subscriptions/listen` `taskIds`, and
+Streamable HTTP `Mcp-Name` routing headers backed by SQLite
+(`mcp_tasks.db`). Legacy clients and modern clients that omit the extension
+keep the standard synchronous result shape and receive `-32021` on `tasks/*`.
+Every task binds to server-derived `MCPRequestIdentity`, reauthorizes scopes on
+each operation, enforces TTL expiry, persists pending input requests and
+declines across process restarts, and preserves winning terminal transitions in
+cancel-vs-completion races. Production metered dispatch and canonical expert
+writes retain their existing gates.
+
 **MCP Skills in v2.51.15.** Modern hosts discover `io.modelcontextprotocol/skills`
 and read one packaged skill. `skills/list` enumerates it and `skills/get`
 accepts `skill://deepr-research/SKILL.md`. Each manifest entry has a digest
