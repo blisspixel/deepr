@@ -109,6 +109,8 @@ class AzureProvider(DeepResearchProvider):
 
         # Deployment name mappings (Azure uses deployment names instead of model names)
         self.deployment_mappings = deployment_mappings or {
+            "gpt-6.2-sol": os.getenv("AZURE_DEPLOYMENT_GPT62_SOL", "gpt-6.2-sol"),
+            "gpt-6.2-astra": os.getenv("AZURE_DEPLOYMENT_GPT62_ASTRA", "gpt-6.2-astra"),
             "gpt-6.1-sol": os.getenv("AZURE_DEPLOYMENT_GPT61_SOL", "gpt-6.1-sol"),
             "gpt-6.1-terra": os.getenv("AZURE_DEPLOYMENT_GPT61_TERRA", "gpt-6.1-terra"),
             "gpt-6-luna": os.getenv("AZURE_DEPLOYMENT_GPT6_LUNA", "gpt-6-luna"),
@@ -254,7 +256,7 @@ class AzureProvider(DeepResearchProvider):
                 # raises ``TypeError: argument of type 'NoneType' is not
                 # iterable`` on None, crashing get_status. Default to a
                 # safe deployment-known fallback.
-                model = getattr(response, "model", None) or "gpt-6.1-sol"
+                model = getattr(response, "model", None) or "gpt-6.2-sol"
                 usage = UsageStats(
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,

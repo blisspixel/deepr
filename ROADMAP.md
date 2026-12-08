@@ -116,6 +116,13 @@ what the next comparison measures. In order:
 Not next: widening sources, promoting the remaining preview-only rows, or any paid path.
 Those stay behind their existing gates.
 
+**2026-12-07 (#377):** new-request defaults, allow-lists, and CLI choices use
+GPT-6.2 Sol and GPT-6.2 Astra alongside GPT-6.1 Terra and GPT-6 Luna; Grok 4.7;
+Gemini 4 Carbon, Neon, and Hydrogen (`gemini-4-argon` deprecated ahead of the
+2026-12-15 removal with `gemini-4-carbon` as successor). Historical price rows
+(`gpt-6.1-sol`, `gpt-6-astra`) remain. The dashboard `minimatch` override is
+11.0.10. See [model-currency-2026-12-07.md](docs/design/model-currency-2026-12-07.md).
+
 **2026-11-15 (#328):** new-request defaults, allow-lists, and CLI choices use
 GPT-6.1 Sol, GPT-6.1 Terra, GPT-6 Luna, and GPT-6 Astra; Grok 4.7; Gemini 4
 Carbon for Pro. GPT-6 is selectable. Historical price rows remain. `gpt-6-sol`

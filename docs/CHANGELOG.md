@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   capacity is configured; `init` names OpenRouter as the attended metered
   route, and `capacity` and `doctor` format unknown cloud-disable status as
   `not known yet` instead of `None` (#375).
+- Register `gpt-6.2-sol`, `gpt-6.2-astra`, `gemini-4-neon`, and
+  `gemini-4-hydrogen`; move OpenAI new-request defaults, preview baseline,
+  Azure Foundry deep research default, and `gpt-5`/`o3` successors to
+  `gpt-6.2-sol` (explicit flagship `gpt-6.2-astra`); mark `gemini-4-argon`
+  deprecated effective 2026-12-15 with successor `gemini-4-carbon` (#377).
+- Update frontend `minimatch` override to `11.0.10` to resolve Dependabot
+  advisory #78.
 
 ## [2.51.18] - 2026-12-03
 

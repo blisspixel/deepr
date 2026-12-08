@@ -43,8 +43,10 @@ class ModelChoice(click.Choice[str]):
         return str(selected)
 
 
-_CURRENT_OPENAI = ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6-astra"]
+_CURRENT_OPENAI = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra"]
 _HISTORICAL_OPENAI = [
+    "gpt-6.1-sol",
+    "gpt-6-astra",
     "gpt-5.6-sol",
     "gpt-5.6-terra",
     "gpt-5.6-luna",
@@ -63,7 +65,7 @@ def research_model_choice() -> ModelChoice:
 
 def planner_model_choice() -> ModelChoice:
     """Current planner ids. Retiring GPT-5 ids stay accepted and unadvertised."""
-    return ModelChoice(_CURRENT_OPENAI, historical=_HISTORICAL_OPENAI[:6])
+    return ModelChoice(_CURRENT_OPENAI, historical=_HISTORICAL_OPENAI[:8])
 
 
 def retained_task_models() -> dict[str, tuple[str, str]]:

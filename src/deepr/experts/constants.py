@@ -7,7 +7,7 @@ UTILITY_MODEL = "gpt-6-luna"
 
 # Autonomous learning research models (docs/design/model-lifecycle-2026-10-27.md).
 LEARN_FOCUS_MODEL = "gpt-6.1-terra"
-LEARN_CAMPAIGN_MODEL = "gpt-6.1-sol"
+LEARN_CAMPAIGN_MODEL = "gpt-6.2-sol"
 
 
 def learn_topic_cost(model: str) -> float:

@@ -182,10 +182,25 @@ class TestModelCapabilities:
 
         argon = get_model_capability("gemini", "gemini-4-argon")
         assert argon is not None
-        assert argon.deprecated is False
+        assert argon.deprecated is True
+        assert argon.successor == "gemini/gemini-4-carbon"
         assert argon.input_cost_per_1m == pytest.approx(4.00)
         assert argon.output_cost_per_1m == pytest.approx(20.00)
         assert argon.cached_input_cost_per_1m == pytest.approx(0.20)
+
+        neon = get_model_capability("gemini", "gemini-4-neon")
+        assert neon is not None
+        assert neon.deprecated is False
+        assert neon.input_cost_per_1m == pytest.approx(3.00)
+        assert neon.output_cost_per_1m == pytest.approx(15.00)
+        assert neon.cached_input_cost_per_1m == pytest.approx(0.15)
+
+        hydrogen = get_model_capability("gemini", "gemini-4-hydrogen")
+        assert hydrogen is not None
+        assert hydrogen.deprecated is False
+        assert hydrogen.input_cost_per_1m == pytest.approx(1.50)
+        assert hydrogen.output_cost_per_1m == pytest.approx(7.50)
+        assert hydrogen.cached_input_cost_per_1m == pytest.approx(0.075)
 
         gemini_35_flash_lite = get_model_capability("gemini", "gemini-3.5-flash-lite")
         assert gemini_35_flash_lite is not None
@@ -283,15 +298,15 @@ class TestRetiredModelsNeverAutoSelected:
     RETIRED_OPENAI = {
         "gpt-4.1-nano": "openai/gpt-6-luna",
         "o4-mini": "openai/gpt-6.1-terra",
-        "o3": "openai/gpt-6.1-sol",
-        "gpt-5": "openai/gpt-6.1-sol",
+        "o3": "openai/gpt-6.2-sol",
+        "gpt-5": "openai/gpt-6.2-sol",
         "gpt-5-mini": "openai/gpt-6.1-terra",
         "gpt-5-nano": "openai/gpt-6-luna",
         "gpt-4o-mini": "openai/gpt-6-luna",
         "gpt-4.1": "openai/gpt-6.1-terra",
         "gpt-4.1-mini": "openai/gpt-6-luna",
-        "o3-deep-research": "openai/gpt-6.1-sol",
-        "o4-mini-deep-research": "openai/gpt-6.1-sol",
+        "o3-deep-research": "openai/gpt-6.2-sol",
+        "o4-mini-deep-research": "openai/gpt-6.2-sol",
     }
 
     def test_retired_openai_rows_are_deprecated_with_validated_successor(self):

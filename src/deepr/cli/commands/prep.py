@@ -31,16 +31,16 @@ def prep():
 @click.option(
     "--planner",
     "-p",
-    default="gpt-6.1-sol",
+    default="gpt-6.2-sol",
     type=planner_model_choice(),
-    help=model_help("Reasoning model for planning (default: gpt-6.1-sol)", "gpt-6.1-sol"),
+    help=model_help("Reasoning model for planning (default: gpt-6.2-sol)", "gpt-6.2-sol"),
 )
 @click.option(
     "--model",
     "-m",
-    default="gpt-6.1-sol",
+    default="gpt-6.2-sol",
     type=research_model_choice(),
-    help="Research model (default: gpt-6.1-sol)",
+    help="Research model (default: gpt-6.2-sol)",
 )
 @click.option(
     "--check-docs",
@@ -798,7 +798,7 @@ def continue_research(topics: int, yes: bool):
         click.echo(f"Found {len(completed_results)} completed research tasks")
 
         # Review with GPT-5
-        reviewer = ResearchReviewer(model="gpt-6.1-sol")
+        reviewer = ResearchReviewer(model="gpt-6.2-sol")
         review_result = reviewer.review_and_plan_next(
             scenario=scenario, completed_results=completed_results, current_phase=current_phase, max_tasks=topics
         )
@@ -908,7 +908,7 @@ def auto(scenario: str, rounds: int, topics_per_round: int):
 
         # Generate initial plan
         console.print(f"Using GPT-6.1 Sol to generate {topics_per_round} research topics...")
-        planner_service = ResearchPlanner(model="gpt-6.1-sol")
+        planner_service = ResearchPlanner(model="gpt-6.2-sol")
         tasks = planner_service.plan_research(scenario=scenario, max_tasks=topics_per_round, context=None)
 
         # Add IDs and phases to tasks
@@ -920,7 +920,7 @@ def auto(scenario: str, rounds: int, topics_per_round: int):
             "scenario": scenario,
             "created_at": datetime.now().isoformat(),
             "tasks": tasks,
-            "metadata": {"model": "gpt-6.1-sol", "total_tasks": len(tasks), "planner_type": "openai"},
+            "metadata": {"model": "gpt-6.2-sol", "total_tasks": len(tasks), "planner_type": "openai"},
         }
 
         # Save plan
@@ -944,7 +944,7 @@ def auto(scenario: str, rounds: int, topics_per_round: int):
 
             # Review and plan next phase
             console.print("GPT-6.1 Sol reviewing completed research...")
-            reviewer = ResearchReviewer(model="gpt-6.1-sol")
+            reviewer = ResearchReviewer(model="gpt-6.2-sol")
 
             # Load completed results
             completed_results = _load_completed_results()
@@ -1020,7 +1020,7 @@ def _execute_plan_sync(plan_data: dict, provider_name: str | None = None) -> dic
     config = load_config()
 
     # Determine provider based on model if not specified
-    model = plan_data.get("model", "gpt-6.1-sol")
+    model = plan_data.get("model", "gpt-6.2-sol")
     if provider_name is None:
         is_deep_research = uses_openai_research_provider(model)
         if is_deep_research:
