@@ -20,6 +20,15 @@ GROUP_ORDER = (
 )
 
 
+def _format_cloud_disabled(value: bool | None) -> str:
+    """Format Ollama cloud-disable proof status in plain English."""
+    if value is True:
+        return "yes"
+    if value is False:
+        return "no"
+    return "not known yet"
+
+
 def print_sources(sources: Iterable[CapacitySource]) -> None:
     """Render source evidence without converting presence into eligibility."""
     inventory = list(sources)
@@ -47,7 +56,10 @@ def print_sources(sources: Iterable[CapacitySource]) -> None:
             detail = source.detail
             if source.local_generation is not None:
                 proof = source.local_generation
-                cloud = f"disabled={proof.cloud_disabled}, source={proof.cloud_source or 'unknown'}"
+                cloud = (
+                    f"cloud disabled: {_format_cloud_disabled(proof.cloud_disabled)}, "
+                    f"source: {proof.cloud_source or 'unknown'}"
+                )
                 detail += f"\nLocal generation: {proof.status} ({cloud}). {proof.detail}"
             if narrow:
                 summary = Text("  ")
@@ -81,8 +93,19 @@ def _print_guidance(inventory: list[CapacitySource]) -> None:
     if BackendKind.API_METERED in available_kinds:
         hints.append('deepr research "your question" --auto --preview')
     if not available_kinds:
-        console.print("No source is currently present.")
-    for index, command in enumerate(hints or ["deepr init"]):
+        console.print("No source is currently present. Configure one capacity class to get started:")
+        console.print(
+            '  - Local ($0, preferred): install Ollama (https://ollama.com), set {"disable_ollama_cloud": true} '
+            "in .ollama/server.json, restart Ollama, and pull a model."
+        )
+        console.print(
+            "  - Attended metered API (OpenRouter): store a key, set a ceiling, add wallet credits, "
+            "and run `deepr budget authorize openrouter`."
+        )
+        print_next("deepr keys set openrouter")
+        print_next("deepr doctor --skip-connectivity", also=True)
+        return
+    for index, command in enumerate(hints or ["deepr doctor --skip-connectivity"]):
         print_next(command, also=index > 0)
 
 

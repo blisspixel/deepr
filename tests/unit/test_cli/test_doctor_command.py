@@ -298,6 +298,26 @@ class TestDoctorSeverity:
         assert by_name["Metered API capacity"].severity == "info"
         assert "local" in by_name["Metered API capacity"].message.lower()
 
+    async def test_local_ollama_formats_unknown_cloud_disabled_as_words(self, monkeypatch):
+        from deepr.backends.capacity import OllamaGenerationReadiness
+        from deepr.cli.commands.doctor import check_local_ollama
+
+        monkeypatch.setattr(
+            "deepr.backends.capacity.observe_local_ollama_generation",
+            lambda: OllamaGenerationReadiness(
+                status="unverified",
+                detail="Could not reach Ollama.",
+                reason="unreachable",
+                cloud_disabled=None,
+                cloud_source="",
+            ),
+        )
+        checks = await check_local_ollama(skip_connectivity=False)
+        assert len(checks) == 1
+        details = "\n".join(checks[0].details)
+        assert "Cloud disabled: None" not in details
+        assert "Cloud disabled: not known yet; source: unknown" in details
+
     async def test_one_provider_clears_the_summary_error(self, monkeypatch):
         from deepr.cli.commands.doctor import check_api_keys
 

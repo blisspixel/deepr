@@ -516,45 +516,117 @@ def models(show_all: bool, target_provider: str | None, json_output: bool, no_st
     )
 
 
-@providers.command()
-def list():
-    """List all available providers and models."""
+def _collect_provider_rows() -> list[dict[str, object]]:
+    """Build one canonical registered-model list shared by human and JSON views."""
+    from deepr.cli.model_choices import model_note
     from deepr.providers.registry import MODEL_CAPABILITIES
 
+    rows: list[dict[str, object]] = []
+    for key, cap in sorted(MODEL_CAPABILITIES.items()):
+        if cap.access_note:
+            status_plain = cap.access_note
+            status_markup = cap.access_note
+            model_markup = cap.model
+        elif cap.deprecated:
+            successor_info = f"-> {cap.successor}" if cap.successor else "No successor"
+            status_plain = successor_info
+            status_markup = f"[error]{successor_info}[/error]"
+            model_markup = f"[dim strikethrough]{cap.model}[/dim strikethrough] [error]\\[DEPRECATED][/error]"
+        elif cap.preview_only:
+            status_plain = "Preview only"
+            status_markup = "[warning]Preview only[/warning]"
+            model_markup = cap.model
+        else:
+            status_plain = model_note(cap.model) or "Registered; execution gates apply"
+            status_markup = status_plain
+            model_markup = cap.model
+
+        rows.append(
+            {
+                "key": key,
+                "provider": cap.provider,
+                "model": cap.model,
+                "specializations": list(cap.specializations),
+                "cost_per_query": cap.cost_per_query,
+                "latency_ms": cap.latency_ms,
+                "context_window": cap.context_window,
+                "max_output_tokens": cap.max_output_tokens,
+                "deprecated": cap.deprecated,
+                "successor": cap.successor,
+                "preview_only": cap.preview_only,
+                "access_note": cap.access_note,
+                "status": status_plain,
+                "_model_markup": model_markup,
+                "_status_markup": status_markup,
+            }
+        )
+    return rows
+
+
+def _render_providers_table(rows: list[dict[str, object]]) -> None:
+    """Render a wide table without truncating provider or model identifiers."""
     table = Table(title="Registered Providers & Models")
-    table.add_column("Provider", style="accent")
-    table.add_column("Model")
-    table.add_column("Specialization")
-    table.add_column("Cost/Query", justify="right", style="money")
-    table.add_column("Latency", justify="right")
+    table.add_column("Provider", style="accent", no_wrap=True)
+    table.add_column("Model", no_wrap=True, overflow="ignore")
+    table.add_column("Specialization", overflow="fold")
+    table.add_column("Cost/Query", justify="right", style="money", no_wrap=True)
+    table.add_column("Latency", justify="right", no_wrap=True)
     table.add_column("Status", overflow="fold")
 
-    for _key, cap in sorted(MODEL_CAPABILITIES.items()):
-        specializations = ", ".join(cap.specializations[:2]) if cap.specializations else "-"
-
-        if cap.access_note:
-            model_display = cap.model
-            status = cap.access_note
-        elif cap.deprecated:
-            model_display = f"[dim strikethrough]{cap.model}[/dim strikethrough] [error]\\[DEPRECATED][/error]"
-            successor_info = f"-> {cap.successor}" if cap.successor else "No successor"
-            status = f"[error]{successor_info}[/error]"
-        elif cap.preview_only:
-            model_display = cap.model
-            status = "[warning]Preview only[/warning]"
-        else:
-            from deepr.cli.model_choices import model_note
-
-            model_display = cap.model
-            status = model_note(cap.model) or "Registered; execution gates apply"
-
+    for row in rows:
+        specs = row["specializations"]
+        specializations = ", ".join(specs[:2]) if isinstance(specs, list) and specs else "-"
         table.add_row(
-            cap.provider,
-            model_display,
+            str(row["provider"]),
+            str(row["_model_markup"]),
             specializations,
-            f"${cap.cost_per_query:.2f}",
-            f"{cap.latency_ms:,}ms",
-            status,
+            f"${float(row['cost_per_query']):.2f}",
+            f"{int(row['latency_ms']):,}ms",
+            str(row["_status_markup"]),
         )
-
     console.print(table)
+
+
+def _render_providers_compact(rows: list[dict[str, object]]) -> None:
+    """Render full model IDs without truncation on narrow or piped outputs."""
+    console.print("[bold]Registered Providers & Models[/bold]\n")
+    current_provider: str | None = None
+    for row in rows:
+        provider = str(row["provider"])
+        if provider != current_provider:
+            if current_provider is not None:
+                console.print()
+            console.print(f"[accent]{provider}[/accent]")
+            current_provider = provider
+        specs = row["specializations"]
+        specializations = ", ".join(specs[:2]) if isinstance(specs, list) and specs else "-"
+        console.print(
+            f"  {row['_model_markup']}  "
+            f"[money]${float(row['cost_per_query']):.2f}[/money] | "
+            f"{int(row['latency_ms']):,}ms | {specializations}",
+            soft_wrap=True,
+        )
+        console.print(f"    Status: {row['_status_markup']}", soft_wrap=True)
+
+
+@providers.command(name="list")
+@click.option("--json", "json_output", is_flag=True, help="Output the full registered model list as JSON.")
+def list_providers(json_output: bool):
+    """List all available providers and models."""
+    import json as json_module
+
+    rows = _collect_provider_rows()
+    if json_output:
+        public_rows = [{k: v for k, v in row.items() if not k.startswith("_")} for row in rows]
+        payload = {
+            "schema_version": "deepr-providers-list-v1",
+            "count": len(public_rows),
+            "models": public_rows,
+        }
+        click.echo(json_module.dumps(payload, indent=2))
+        return
+
+    if console.width >= 130:
+        _render_providers_table(rows)
+    else:
+        _render_providers_compact(rows)
