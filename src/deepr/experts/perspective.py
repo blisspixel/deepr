@@ -29,7 +29,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from deepr.experts.belief_edges import EDGE_TYPES, Edge, contradiction_verification
+from deepr.experts.belief_edges import (
+    EDGE_TYPES,
+    Edge,
+    contradiction_verification,
+    filter_edge_provenance_for_contexts,
+)
 from deepr.experts.beliefs import Belief, BeliefStore
 from deepr.experts.edge_temporal import parse_iso_temporal
 
@@ -130,20 +135,38 @@ def _context_matches_temporal_filters(
     return True
 
 
-def _edge_query_summary(edge: Edge, store: BeliefStore, temporal_contexts: list[dict[str, str]]) -> dict[str, Any]:
+def _edge_query_summary(
+    edge: Edge,
+    store: BeliefStore,
+    temporal_contexts: list[dict[str, str]],
+    *,
+    filters_active: bool = False,
+) -> dict[str, Any]:
     source = _edge_endpoint_summary(store, edge.src_id)
     target = _edge_endpoint_summary(store, edge.dst_id)
-    return {
+    provenance, unattributed = filter_edge_provenance_for_contexts(
+        edge,
+        temporal_contexts,
+        filters_active=filters_active,
+    )
+    summary: dict[str, Any] = {
         "edge_type": edge.edge_type,
         "source": source,
         "target": target,
         "source_belief_id": edge.src_id,
         "target_belief_id": edge.dst_id,
         "status": "open" if source["status"] == "open" and target["status"] == "open" else "dangling",
-        "provenance": list(edge.provenance),
+        "provenance": provenance,
         "created_at": edge.created_at.isoformat(),
         "temporal_contexts": [dict(context) for context in temporal_contexts],
     }
+    if unattributed:
+        summary["unattributed_legacy_provenance"] = unattributed
+        summary["provenance_disclosure"] = (
+            "Legacy edge provenance without per-observation timestamps cannot be placed "
+            "before the cutoff and is excluded from provenance."
+        )
+    return summary
 
 
 def temporal_edges(
@@ -203,7 +226,7 @@ def temporal_edges(
                     )
                 ]
             if contexts:
-                matched_edges.append(_edge_query_summary(edge, store, contexts))
+                matched_edges.append(_edge_query_summary(edge, store, contexts, filters_active=filters_active))
 
     filters = {
         "valid_at": valid_at_dt.isoformat() if valid_at_dt is not None else "",

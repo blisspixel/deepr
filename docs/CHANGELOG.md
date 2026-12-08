@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix S2 historical evidence packing so `temporal_edges(..., observed_until=...)`
+  and `PositionLedger.as_of(...)` match byte-for-byte before and after later
+  restatements and revisions while preserving full retrospective history and
+  explicitly disclosing legacy unattributed provenance or corroboration links.
+- Preserve structured speaker, timestamp, and locator attribution metadata and
+  capture verbatim candidate/checker traces (`checker_trace`) across report
+  absorption without inflating independent source counts (#315).
+
 ## [2.51.18] - 2026-12-03
 
 - `expert retain --kind` carries a declared source kind into the canonical

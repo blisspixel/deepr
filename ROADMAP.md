@@ -39,18 +39,28 @@ reader. The live model trial supplied no positive evidence for that path.
   propositions keep their speaker, conditions and locator through a supported
   admission. Compare against a fresh reader with the same passage. The local
   file reference alone cannot recover the Distillr snapshot or video.
+  - **2026-12-07 offline seam repair:** `ReportAbsorber` now captures structured
+    candidate/checker evidence traces (`checker_trace`), requests and normalizes
+    optional speaker/timestamp/locator attribution metadata in extraction without
+    inflating independent source counts, and passes attribution through grounding
+    checks and persisted `evidence_refs`. Offline Oriel fixture parity tests pass;
+    live local-model held-out comparison and upstream Distillr media identity
+    recovery stay open.
 
 - [x] **Delivered source provenance (2026-12-02, v2.51.16).** The fetch-date
   summary follows the passage hashes that fit. The report also respects its
   four-citation limit. Both readers preserve a recorded passage kind. The
   [local comparison](docs/validation/discovery-handoff-2026-12-02.md#asking-about-the-commenter-through-the-consultation-path)
   delivered that label and left a semantic ambiguity in the answer (#315).
-- [ ] **S2 historical evidence packing (2026-12-02).** The [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/result.json)
-  returned later aggregate provenance and corroboration on an earlier cutoff.
-  Keep retrospective history readable. Before qualifying as-known-at answers,
-  compare the actual packed bytes before and after a later write. Exclude
-  later annotations and disclose any source-to-observation links that cannot
-  be reconstructed from legacy data.
+- [x] **S2 historical evidence packing (2026-12-07).** `Edge` now records
+  per-observation provenance links (`provenance_observations`) and
+  `PositionLedger.as_of(at)` projects point-in-time snapshots without future
+  supersession or post-cutoff corroboration (`corroboration_events`) while
+  keeping full retrospective history readable in `history_of` and unfiltered
+  `temporal_edges`. Legacy edges and corroborations lacking observation
+  timestamps are excluded from historical cutoffs and explicitly disclosed.
+  The 2026-12-02 [fixture replay](docs/validation/artifacts/temporal-replay-2026-12-02/replay.py)
+  now matches byte-for-byte before and after later writes.
 
 The [Tasks lifecycle decision](docs/design/mcp-research-task-lifecycle.md)
 sets restart, ownership, cancellation and input-replay criteria for #367.
