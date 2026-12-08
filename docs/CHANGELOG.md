@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Adopt the shared `agent-baseline v1` instructions in `AGENTS.md` and add
+  `CLAUDE.md` pointing directly to `@AGENTS.md` (#378).
+- `deepr providers list` keeps full model IDs and `[DEPRECATED]` markers
+  untruncated at any terminal width or when piped, and adds `--json` output
+  (#376).
+- `deepr init` and `deepr capacity` no longer point at each other when no
+  capacity is configured; `init` names OpenRouter as the attended metered
+  route, and `capacity` and `doctor` format unknown cloud-disable status as
+  `not known yet` instead of `None` (#375).
+
 ## [2.51.18] - 2026-12-03
 
 - `expert retain --kind` carries a declared source kind into the canonical

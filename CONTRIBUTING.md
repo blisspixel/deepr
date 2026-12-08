@@ -112,7 +112,7 @@ A change is done when all of these hold - not "the code works":
 - [ ] CI green after push.
 - [ ] Before closing an issue, including through an auto-closing PR, leave the
       acceptance and verification comment required by
-      [the issue-closeout rule](AGENTS.md#working-loop-and-canonical-seams).
+      [the issue-closeout rule](AGENTS.md#repository-gates).
 
 ## Branches, merges, and hygiene
 

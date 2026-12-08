@@ -208,7 +208,15 @@ def _print_summary(env_file: dict[str, str], presence: _CapacityPresence) -> Non
         console.print("[warning]No capacity detected yet.[/warning] Deepr needs ONE of these (cheapest first):")
         _print_local_setup()
         console.print("  - Plan-style CLI on PATH: cost and adapter posture vary; inspect before use")
-        console.print("  - Cloud API key in .env: OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY  (metered)")
+        console.print("  - Attended metered API (OpenRouter):")
+        console.print("    deepr keys set openrouter", soft_wrap=True)
+        console.print("    deepr budget set 5 && deepr budget credits add --amount 5", soft_wrap=True)
+        console.print("    deepr budget authorize openrouter", soft_wrap=True)
+        console.print(
+            "    (Other provider API keys can be stored with deepr keys set for write-free previews; "
+            "execution stays gated.)"
+        )
+        print_next("deepr capacity")
         print_next("deepr doctor --skip-connectivity", also=True)
         return
     print_success("Capacity sources detected. Workflow-specific gates still decide execution.")
@@ -258,8 +266,6 @@ def _print_local_setup() -> None:
         console.print(
             "    GPU capacity unknown. Check memory before downloading; 18 GB is not the runtime requirement."
         )
-    print_next("deepr capacity")
-    print_next("deepr capacity next --task-class sync", also=True)
     console.print("    Model size and fit do not establish answer quality. See https://ollama.com/library/qwen3.8.")
 
 

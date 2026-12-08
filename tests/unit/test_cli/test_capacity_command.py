@@ -243,6 +243,34 @@ class TestCapacityInventoryLanguage:
             payload = _source_to_dict(source, [])
             assert payload["execution_eligible"] is False
 
+    def test_no_capacity_does_not_loop_back_to_init_and_formats_unknown_cloud_state(self, capsys):
+        from deepr.backends.capacity import OllamaGenerationReadiness
+        from deepr.cli.commands.capacity import _print_sources
+
+        unavailable_local = CapacitySource(
+            name="Ollama",
+            kind=BackendKind.LOCAL,
+            cost_model=CostModel.OWNED_HARDWARE,
+            available=False,
+            detail="No local Ollama server responded.",
+            backend_id="ollama",
+            local_generation=OllamaGenerationReadiness(
+                status="unverified",
+                detail="Could not reach Ollama.",
+                reason="unreachable",
+                cloud_disabled=None,
+                cloud_source="",
+            ),
+        )
+        _print_sources([unavailable_local])
+
+        output = capsys.readouterr().out
+        assert "Next: deepr init" not in output
+        assert "deepr keys set openrouter" in output
+        assert "disable_ollama_cloud" in output
+        assert "disabled=None" not in output
+        assert "not known yet" in output
+
 
 class TestProbePlan:
     def test_registered(self):

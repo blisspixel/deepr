@@ -307,3 +307,15 @@ def test_noninteractive_init_explains_yes_before_any_write(tmp_path, monkeypatch
     assert "deepr init --yes" in result.output
     assert not (tmp_path / ".env").exists()
     assert "Aborted!" not in result.output
+
+
+def test_init_with_no_capacity_names_openrouter_and_avoids_raw_env_keys():
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        result = runner.invoke(init, ["--local-env", "--yes"])
+
+    assert result.exit_code == 0, result.output
+    assert "deepr keys set openrouter" in result.output
+    assert "deepr budget authorize openrouter" in result.output
+    assert "OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY" not in result.output
+    assert "Next: deepr capacity" in result.output

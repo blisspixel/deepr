@@ -51,7 +51,8 @@ async def check_local_ollama(*, skip_connectivity: bool) -> list[DiagnosticCheck
     proof = await asyncio.to_thread(observe_local_ollama_generation)
     check.passed = proof.status == "ready"
     check.message = f"{proof.status}: {proof.detail}"
-    check.details.append(f"Cloud disabled: {proof.cloud_disabled}; source: {proof.cloud_source or 'unknown'}")
+    cloud_state = "yes" if proof.cloud_disabled is True else "no" if proof.cloud_disabled is False else "not known yet"
+    check.details.append(f"Cloud disabled: {cloud_state}; source: {proof.cloud_source or 'unknown'}")
     if proof.status == "ready":
         from deepr.backends.drm import observe_ollama_residency
 
