@@ -25,9 +25,10 @@ from deepr.config import (
     upsert_configuration_env_file,
 )
 
-# Provider label, env var, and where to get a key. Order is the recommended
-# setup order (cheapest-to-validate first); mirrors README + doctor.
+# Provider label, env var, and where to get a key. Order puts the live
+# attended metered path first; mirrors README + doctor.
 _PROVIDERS: list[tuple[str, str, str]] = [
+    ("OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys"),
     ("Gemini", "GEMINI_API_KEY", "https://aistudio.google.com/app/apikey"),
     ("OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys"),
     ("xAI Grok", "XAI_API_KEY", "https://console.x.ai/"),
@@ -136,6 +137,17 @@ def _collect_provider_keys(env_file: dict[str, str], *, yes: bool) -> dict[str, 
     return updates
 
 
+def _safe_budget_float(raw: str | None, fallback: float) -> float:
+    """Parse a positive budget float from env text, falling back safely."""
+    if raw is None or not str(raw).strip():
+        return fallback
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return fallback
+    return value if value >= 0 else fallback
+
+
 def _resolve_budget_updates(env_file: dict[str, str], *, yes: bool, budget: float | None) -> dict[str, str]:
     """Decide budget-ceiling env updates without clobbering existing values."""
     updates: dict[str, str] = {}
@@ -143,7 +155,7 @@ def _resolve_budget_updates(env_file: dict[str, str], *, yes: bool, budget: floa
     if budget is not None:
         updates[_BUDGET_JOB] = f"{budget}"
     elif not yes:
-        default_budget = float(current_job) if current_job else _DEFAULT_JOB_BUDGET
+        default_budget = _safe_budget_float(current_job, _DEFAULT_JOB_BUDGET)
         chosen = click.prompt("\nPer-job budget ceiling (USD)", type=float, default=default_budget)
         updates[_BUDGET_JOB] = f"{chosen}"
     elif not current_job:
@@ -220,7 +232,8 @@ def _print_summary(env_file: dict[str, str], presence: _CapacityPresence) -> Non
         print_next("deepr doctor --skip-connectivity", also=True)
         return
     print_success("Capacity sources detected. Workflow-specific gates still decide execution.")
-    console.print(f"Requested per-job budget ceiling: ${float(env_file.get(_BUDGET_JOB, _DEFAULT_JOB_BUDGET)):.2f}")
+    job_budget = _safe_budget_float(env_file.get(_BUDGET_JOB), _DEFAULT_JOB_BUDGET)
+    console.print(f"Requested per-job budget ceiling: ${job_budget:.2f}")
     console.print(
         "Numeric ceilings do not authorize paid execution; inspect effective limits with `deepr config show`."
     )

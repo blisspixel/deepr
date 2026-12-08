@@ -117,7 +117,8 @@ function NavLink({
 
 export default function Sidebar({ mobile }: { mobile?: boolean }) {
   const location = useLocation()
-  const { sidebarCollapsed, toggleSidebar } = useUIStore()
+  const { sidebarCollapsed, toggleSidebar, setMobileMenuOpen } = useUIStore()
+  const closeMobile = mobile ? () => setMobileMenuOpen(false) : undefined
   const { failedJobCount } = useNotificationStore()
 
   // In mobile mode, always show expanded (not collapsed)
@@ -154,6 +155,7 @@ export default function Sidebar({ mobile }: { mobile?: boolean }) {
         >
           <Link
             to="/"
+            onClick={closeMobile}
             aria-label="Deepr home"
             className={cn('flex items-center text-sidebar-foreground', focusRing, 'rounded-md')}
           >
@@ -169,6 +171,7 @@ export default function Sidebar({ mobile }: { mobile?: boolean }) {
               item={item}
               isActive={isActivePath(item.path)}
               collapsed={collapsed}
+              onClick={closeMobile}
             />
           ))}
         </nav>
@@ -182,6 +185,7 @@ export default function Sidebar({ mobile }: { mobile?: boolean }) {
               item={item}
               isActive={isActivePath(item.path)}
               collapsed={collapsed}
+              onClick={closeMobile}
             />
           ))}
 

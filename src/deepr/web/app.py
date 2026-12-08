@@ -1708,6 +1708,7 @@ def get_config():
                 **_config,
                 "daily_limit": caps["daily"],
                 "monthly_limit": caps["monthly"],
+                "demo_mode_enabled": _demo_mode_enabled(),
                 "has_api_key": bool(os.getenv("OPENAI_API_KEY")),
                 "provider_keys": {
                     "openai": bool(os.getenv("OPENAI_API_KEY")),

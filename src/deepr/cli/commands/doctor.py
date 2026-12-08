@@ -1,6 +1,7 @@
 """Diagnostics command for troubleshooting Deepr configuration."""
 
 import asyncio
+import contextlib
 import json
 import os
 import tempfile
@@ -453,6 +454,17 @@ def diagnostic_report(checks: list[DiagnosticCheck]) -> dict[str, Any]:
     return payload
 
 
+class _NoopProgressBar:
+    def update(self, _n: int) -> None:
+        pass
+
+
+def _doctor_progress(json_output: bool) -> Any:
+    if json_output:
+        return contextlib.nullcontext(_NoopProgressBar())
+    return click.progressbar(length=10, label="Running checks", file=click.get_text_stream("stderr"))
+
+
 @click.command()
 @click.option("--skip-connectivity", is_flag=True, help="Skip all provider network calls (recommended first run)")
 @click.option("--json", "json_output", is_flag=True, help="Emit diagnostic checks and counts as JSON.")
@@ -485,8 +497,8 @@ def doctor(skip_connectivity: bool, json_output: bool, show_all: bool):
         except Exception as exc:
             raise click.ClickException("Could not load configuration. Review local settings and retry.") from exc
 
-        # Run all checks
-        with click.progressbar(length=10, label="Running checks", file=click.get_text_stream("stderr")) as bar:
+        # Run all checks (suppress progress bar in --json mode so stderr stays clean)
+        with _doctor_progress(json_output) as bar:
             all_checks.extend(await check_api_keys(config))
             bar.update(1)
 
@@ -568,13 +580,18 @@ def print_next_step(checks: list[DiagnosticCheck]) -> None:
         return
 
     metered = next((check for check in checks if check.name == "Metered API capacity"), None)
+    local_ollama = next((check for check in checks if check.name == "Local Ollama" and check.passed), None)
     if metered is None:
         return
     if not metered.passed:
-        console.print(
-            "\nNo metered API keys are configured. Local and plan workflows require their own capacity proof."
-        )
-        print_next("deepr capacity")
+        if local_ollama is not None:
+            console.print("\nLocal Ollama is ready for $0 local expert workflows. No metered API keys are configured.")
+            print_next("deepr capacity next --task-class sync")
+        else:
+            console.print(
+                "\nNo metered API keys are configured. Local and plan workflows require their own capacity proof."
+            )
+            print_next("deepr capacity")
     else:
         console.print("\nNo blocking configuration errors. Execution proof remains separate.")
         print_next('deepr research "Your question here" --preview')

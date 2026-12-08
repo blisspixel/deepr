@@ -142,6 +142,17 @@ export default function ResearchStudio() {
     setConfirmMeteredCost(false)
   }, [enableWebSearch, model, prompt])
 
+  const buildSubmissionPrompt = useCallback((basePrompt: string) => {
+    if (uploadedFileContents.length === 0) return basePrompt
+    let combined = `${basePrompt}\n\n---\n\nReference Documents:\n\n`
+    uploadedFileContents.forEach(file => {
+      combined += `\n## ${file.name}\n\`\`\`\n${file.content}\n\`\`\`\n`
+    })
+    return combined
+  }, [uploadedFileContents])
+
+  const estimatePrompt = buildSubmissionPrompt(debouncedPrompt)
+
   // Cost estimate
   const {
     data: costEstimate,
@@ -149,8 +160,8 @@ export default function ResearchStudio() {
     isError: isEstimateError,
     refetch: refetchEstimate,
   } = useQuery({
-    queryKey: ['cost', 'estimate', debouncedPrompt, model, enableWebSearch],
-    queryFn: () => costApi.estimate({ prompt: debouncedPrompt, model, enable_web_search: enableWebSearch }),
+    queryKey: ['cost', 'estimate', estimatePrompt, model, enableWebSearch],
+    queryFn: () => costApi.estimate({ prompt: estimatePrompt, model, enable_web_search: enableWebSearch }),
     enabled: debouncedPrompt.trim().length > 0,
   })
 
@@ -227,6 +238,7 @@ export default function ResearchStudio() {
 
   const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     processFiles(Array.from(e.target.files || []))
+    e.target.value = ''
   }, [processFiles])
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -249,7 +261,7 @@ export default function ResearchStudio() {
         : DEFAULT_MODEL
     )
     setPriority(1)
-    setEnableWebSearch(true)
+    setEnableWebSearch(false)
     setConfirmMeteredCost(false)
     setUploadedFiles([])
     setUploadedFileContents([])
@@ -271,13 +283,7 @@ export default function ResearchStudio() {
     e.preventDefault()
     if (!prompt.trim() || !confirmMeteredCost || debouncedPrompt !== prompt || !costEstimate?.allowed) return
 
-    let fullPrompt = prompt
-    if (uploadedFileContents.length > 0) {
-      fullPrompt += '\n\n---\n\nReference Documents:\n\n'
-      uploadedFileContents.forEach(file => {
-        fullPrompt += `\n## ${file.name}\n\`\`\`\n${file.content}\n\`\`\`\n`
-      })
-    }
+    const fullPrompt = buildSubmissionPrompt(prompt)
 
     submitMutation.mutate({
       prompt: fullPrompt,
@@ -313,36 +319,28 @@ export default function ResearchStudio() {
         <p className="text-sm text-muted-foreground mt-0.5">Draft a research request and inspect its estimated cost</p>
       </div>
 
-      <div className="rounded-lg border bg-card p-4 text-sm space-y-2">
-        <p className="font-medium">Research preview</p>
-        <p className="text-muted-foreground">Paid API dispatch is unavailable in this release. A price estimate or funded budget does not enable submission. For work you can do now, inspect a local expert and use its CLI consultation handoff.</p>
-        <Button asChild variant="outline"><Link to="/experts">Explore Experts</Link></Button>
-      </div>
-
       {paidDispatchBlocked && (
         <div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 flex items-start gap-3">
           <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" />
-          <div className="space-y-1 text-sm text-foreground">
+          <div className="space-y-2 text-sm text-foreground flex-1">
             <p>
               <span className="font-semibold text-warning">
-                {paidApiFrozen ? 'Paid API dispatch is frozen.' : 'Paid API dispatch is blocked.'}
+                {paidApiFrozen ? 'Research preview: paid API dispatch is frozen.' : 'Research preview: paid API dispatch is blocked.'}
               </span>{' '}
               {paidApiFrozen
                 ? (costSummary?.freeze_reason || 'The effective monthly paid API ceiling is $0.')
                 : !moneyKnown
                   ? 'Canonical money state is unknown or still loading; metered submit stays disabled.'
-                  : 'Production metered dispatch is not available; a funded local budget does not enable it.'}
+                  : 'Paid API dispatch is unavailable in this release. A price estimate or funded local budget does not enable submission.'}
             </p>
             <p className="text-muted-foreground">
-              You can retain this draft and inspect estimates. Use the local CLI to consult an expert; browser-local research is not available here.
+              You can retain this draft and inspect estimates. For work you can run now, inspect a local expert and use its CLI consultation handoff.
             </p>
-            <p className="text-muted-foreground">
-              <Link to="/experts" className="text-primary hover:underline">Expert Hub</Link>
-              {' · '}
-              <Link to="/costs" className="text-primary hover:underline">Costs</Link>
-              {' · '}
-              <Link to="/help" className="text-primary hover:underline">Capacity help</Link>
-            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5">
+              <Button asChild variant="outline" size="sm"><Link to="/experts">Explore Experts</Link></Button>
+              <Link to="/costs" className="text-primary hover:underline text-xs">Costs</Link>
+              <Link to="/help" className="text-primary hover:underline text-xs">Capacity help</Link>
+            </div>
           </div>
         </div>
       )}
@@ -564,7 +562,7 @@ export default function ResearchStudio() {
                   <label className="block text-xs font-medium text-muted-foreground mb-1.5">Context Files</label>
                   <div
                     className={cn(
-                      'border-2 border-dashed rounded-lg p-4 text-center transition-colors',
+                      'border-2 border-dashed rounded-lg p-4 text-center transition-colors focus-within:ring-2 focus-within:ring-ring',
                       isDragging ? 'border-primary bg-primary/5' : 'hover:border-primary/30'
                     )}
                     onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
@@ -578,7 +576,7 @@ export default function ResearchStudio() {
                       multiple
                       accept=".txt,.md,.json,.csv"
                       onChange={handleFileUpload}
-                      className="hidden"
+                      className="sr-only"
                     />
                     <label htmlFor="file-upload" className="cursor-pointer">
                       <FileUp className={cn('w-5 h-5 mx-auto mb-1', isDragging ? 'text-primary' : 'text-muted-foreground')} />
@@ -649,8 +647,8 @@ export default function ResearchStudio() {
                   type="checkbox"
                   checked={confirmMeteredCost}
                   onChange={(event) => setConfirmMeteredCost(event.target.checked)}
-                  disabled={!hasCurrentEstimate || !costEstimate?.allowed}
-                  className="h-4 w-4 rounded border-input"
+                  disabled={paidDispatchBlocked || !hasCurrentEstimate || !costEstimate?.allowed}
+                  className="h-4 w-4 rounded border-input disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <span>
                   Approve metered OpenAI API use up to the displayed maximum
@@ -660,9 +658,11 @@ export default function ResearchStudio() {
             </div>
 
             <div className="flex items-center gap-2 self-end sm:self-auto">
-              <kbd className="hidden sm:inline text-[10px] text-muted-foreground/60 font-mono">
-                {navigator.platform?.includes('Mac') ? '\u2318+\u21A9' : 'Ctrl+\u21B5'}
-              </kbd>
+              {!paidDispatchBlocked && (
+                <kbd className="hidden sm:inline text-[10px] text-muted-foreground/60 font-mono">
+                  {navigator.platform?.includes('Mac') ? '\u2318+\u21A9' : 'Ctrl+\u21B5'}
+                </kbd>
+              )}
               <Button
                 type="submit"
                 disabled={!canSubmit}

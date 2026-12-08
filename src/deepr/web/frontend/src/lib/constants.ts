@@ -35,13 +35,6 @@ export const TIME_RANGES = [
   { value: '90d', label: 'Last 90 Days' },
 ] as const
 
-/** Default budget limits - used as fallbacks when backend is unreachable */
-export const BUDGET_DEFAULTS = {
-  PER_JOB: 5,
-  DAILY: 10,
-  MONTHLY: 20,
-} as const
-
 export const CHAT_MODES = [
   { value: 'ask', label: 'Ask', description: 'Quick answers - KB search only', color: 'bg-green-500' },
   { value: 'research', label: 'Research', description: 'Default - full tool access', color: 'bg-cyan-500' },

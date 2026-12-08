@@ -8,8 +8,21 @@ import { useJobWebSocket } from '@/hooks/use-websocket'
 import Sidebar from '@/components/layout/sidebar'
 import StatusBar from '@/components/layout/status-bar'
 import CommandMenu from '@/components/layout/command-menu'
+import { ErrorBoundary } from '@/components/error-boundary'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+
+const ROUTE_TITLES: [RegExp, string][] = [
+  [/^\/$/, 'Overview'],
+  [/^\/research/, 'Research Studio'],
+  [/^\/results/, 'Results'],
+  [/^\/experts/, 'Experts'],
+  [/^\/costs/, 'Cost Intelligence'],
+  [/^\/models/, 'Models'],
+  [/^\/traces/, 'Trace Explorer'],
+  [/^\/settings/, 'Settings'],
+  [/^\/help/, 'Help'],
+]
 
 export default function AppShell() {
   const { theme, cycleTheme, mobileMenuOpen, setMobileMenuOpen } = useUIStore()
@@ -24,9 +37,11 @@ export default function AppShell() {
   // Invalidate React Query caches on WebSocket events
   useJobWebSocket()
 
-  // Close mobile menu on route change
+  // Close mobile menu and update document title on route change
   useEffect(() => {
     setMobileMenuOpen(false)
+    const matched = ROUTE_TITLES.find(([pattern]) => pattern.test(location.pathname))
+    document.title = matched ? `${matched[1]} - Deepr` : 'Deepr'
   }, [location.pathname, setMobileMenuOpen])
 
   const themeIcon = () => {
@@ -130,14 +145,16 @@ export default function AppShell() {
         </header>
 
         {/* Main content */}
-        <main id="main-content" className="flex-1 overflow-auto">
-          <Suspense fallback={
-            <div className="flex items-center justify-center h-[60vh]">
-              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-            </div>
-          }>
-            <Outlet />
-          </Suspense>
+        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto focus:outline-hidden">
+          <ErrorBoundary key={location.pathname}>
+            <Suspense fallback={
+              <div className="flex items-center justify-center h-[60vh]">
+                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+              </div>
+            }>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
 
         {/* Status bar */}
