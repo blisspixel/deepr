@@ -323,9 +323,10 @@ export default function ResearchStudio() {
         <div role="alert" className="rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 flex items-start gap-3">
           <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" />
           <div className="space-y-2 text-sm text-foreground flex-1">
+            <p className="font-semibold text-warning">Research preview</p>
             <p>
-              <span className="font-semibold text-warning">
-                {paidApiFrozen ? 'Research preview: paid API dispatch is frozen.' : 'Research preview: paid API dispatch is blocked.'}
+              <span className="font-medium">
+                {paidApiFrozen ? 'Paid API dispatch is frozen.' : 'Paid API dispatch is blocked.'}
               </span>{' '}
               {paidApiFrozen
                 ? (costSummary?.freeze_reason || 'The effective monthly paid API ceiling is $0.')
@@ -647,7 +648,7 @@ export default function ResearchStudio() {
                   type="checkbox"
                   checked={confirmMeteredCost}
                   onChange={(event) => setConfirmMeteredCost(event.target.checked)}
-                  disabled={paidDispatchBlocked || !hasCurrentEstimate || !costEstimate?.allowed}
+                  disabled={!hasCurrentEstimate || !costEstimate?.allowed}
                   className="h-4 w-4 rounded border-input disabled:cursor-not-allowed disabled:opacity-50"
                 />
                 <span>
