@@ -278,7 +278,7 @@ def make_expert(
             expert_config = temp_config.expert
 
             # docs and quick are both FOCUS mode (current cheapest capable model)
-            # deep is CAMPAIGN mode (gpt-6.1-sol; budget uses deep_research_cost, about $2.50)
+            # deep is CAMPAIGN mode (gpt-6.2-sol; budget uses deep_research_cost, about $2.50)
             calculated_budget = (
                 (docs_count * expert_config.quick_research_cost)
                 + (quick_count * expert_config.quick_research_cost)

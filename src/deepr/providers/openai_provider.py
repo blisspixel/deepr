@@ -82,6 +82,8 @@ class OpenAIProvider(DeepResearchProvider):
             # The bare "o3" and "o4-mini" ids are their own (retiring) models
             # and are never expanded to a shut-down deep-research id; that
             # expansion also mismatched the reserved price.
+            "gpt-6.2-sol": "gpt-6.2-sol",
+            "gpt-6.2-astra": "gpt-6.2-astra",
             "gpt-6.1-sol": "gpt-6.1-sol",
             "gpt-6.1-terra": "gpt-6.1-terra",
             "gpt-6-luna": "gpt-6-luna",

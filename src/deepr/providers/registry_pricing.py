@@ -31,6 +31,8 @@ class _TokenPricingTier:
 
 
 _TIERED_PRICING: dict[str, _TokenPricingTier] = {
+    "gpt-6.2-astra": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
+    "gpt-6.2-sol": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6-astra": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6.1-sol": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6-luna": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),

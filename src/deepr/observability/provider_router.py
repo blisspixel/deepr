@@ -391,7 +391,7 @@ class AutonomousProviderRouter:
     # Default fallback chain (provider, model) tuples
     # Only includes actually supported providers: openai, azure, gemini, xai
     DEFAULT_FALLBACK_CHAIN = [
-        ("openai", "gpt-6.1-sol"),
+        ("openai", "gpt-6.2-sol"),
         ("openai", "gpt-6.1-terra"),
         ("xai", "grok-4.3"),
         ("gemini", "gemini-3.5-flash-lite"),
@@ -399,7 +399,7 @@ class AutonomousProviderRouter:
 
     # Task-specific preferences (only supported providers)
     TASK_PREFERENCES = {
-        "research": [("openai", "gpt-6.1-sol"), ("openai", "gpt-6.1-terra")],
+        "research": [("openai", "gpt-6.2-sol"), ("openai", "gpt-6.1-terra")],
         "chat": [
             ("openai", "gpt-6.1-terra"),
             ("xai", "grok-4.3"),
@@ -615,7 +615,7 @@ class AutonomousProviderRouter:
             for fallback in self.fallback_chain:
                 if fallback not in exclude:
                     return fallback
-            return ("openai", "gpt-6.1-sol")
+            return ("openai", "gpt-6.2-sol")
 
         # Score candidates
         scored = []

@@ -31,8 +31,8 @@ const API_KEYS: ProviderKey[] = [
     provider: 'OpenAI',
     envVar: 'OPENAI_API_KEY',
     url: 'https://platform.openai.com/api-keys',
-    description: 'GPT-6.1 Sol, Terra, and Luna, plus GPT-6 Astra',
-    models: ['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-astra'],
+    description: 'GPT-6.2 Sol and Astra, plus GPT-6.1 Terra and GPT-6 Luna',
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
     free: false,
   },
   {
@@ -48,7 +48,7 @@ const API_KEYS: ProviderKey[] = [
     envVar: 'GEMINI_API_KEY',
     url: 'https://aistudio.google.com/apikey',
     description: 'Gemini 4 Carbon is the Pro alias target. Gemini 3.8 Flash and 3.5 Flash-Lite have a free tier. Deep Research Max stays gated',
-    models: ['gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
+    models: ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
     free: true,
   },
   {

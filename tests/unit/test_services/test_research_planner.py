@@ -40,7 +40,7 @@ class TestResearchPlanner:
                 with patch("deepr.services.research_planner.get_bearer_token_provider"):
                     from deepr.services.research_planner import ResearchPlanner
 
-                    for model in ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6-astra"]:
+                    for model in ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra"]:
                         p = ResearchPlanner(model=model)
                         assert p.model == model
                     assert all(call.kwargs.get("max_retries") == 0 for call in client.call_args_list)
@@ -196,7 +196,7 @@ class TestCreatePlanner:
 
                     p = create_planner(provider="openai")
                     assert p.use_azure is False
-                    assert p.model == "gpt-6.1-sol"
+                    assert p.model == "gpt-6.2-sol"
 
     def test_create_azure(self, mock_openai_env):
         """Creates ResearchPlanner with use_azure=True."""

@@ -28,7 +28,7 @@ def test_research_choices_hide_shutdown_ids_but_keep_explicit_notice(module, com
     option = next(p for p in cmd.params if p.name == "model")
     assert isinstance(option.type, click.Choice)
     assert all(not is_shutdown(model) for model in option.type.choices)
-    assert "gpt-6.1-sol" in option.type.choices
+    assert "gpt-6.2-sol" in option.type.choices
     assert "gpt-5.6-sol" not in option.type.choices
     assert "gpt-5" not in option.type.choices
     for retired in ("o3-deep-research", "o4-mini-deep-research"):
@@ -42,7 +42,7 @@ def test_research_choices_hide_shutdown_ids_but_keep_explicit_notice(module, com
         assert result.exit_code == 0, result.output
         assert result.stdout.strip() == retired
         assert "2026-07-23" in result.stderr
-        assert "gpt-6.1-sol" in result.stderr
+        assert "gpt-6.2-sol" in result.stderr
 
 
 def test_choice_rejects_unknown_names_and_does_not_advertise_retired_completions():
@@ -154,6 +154,7 @@ async def test_doctor_reports_gemini_25_flash_shutdown_date(monkeypatch):
 
 def test_explicit_restricted_preview_keeps_json_stdout_and_access_notice():
     import json
+
     from deepr.cli.main import cli
 
     result = CliRunner().invoke(
@@ -178,7 +179,7 @@ def test_planner_choices_stay_non_empty_after_gpt5_shutdown(module, command):
     cmd = getattr(import_module(f"deepr.cli.commands.{module}"), command)
     option = next(p for p in cmd.params if p.name == "planner")
     after_shutdown = [m for m in option.type.accepted if not is_shutdown(m, today=date(2026, 12, 12))]
-    assert {"gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6-astra"} <= set(after_shutdown)
+    assert {"gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra"} <= set(after_shutdown)
     assert option.default in after_shutdown
     assert option.default.startswith("gpt-6")
     assert "gpt-5" in option.type.accepted
@@ -245,7 +246,7 @@ def test_cli_model_defaults_have_no_retirement_record(module, command, option_na
     mod = import_module(f"deepr.cli.commands.{module}")
     cmd = getattr(mod, command)
     option = next(p for p in cmd.params if p.name == option_name)
-    assert option.default == "gpt-6.1-sol"
+    assert option.default == "gpt-6.2-sol"
     assert check_deprecation(option.default) is None
 
 

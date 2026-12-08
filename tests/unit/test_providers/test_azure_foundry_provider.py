@@ -108,9 +108,10 @@ class TestAzureFoundryProvider:
                 project_endpoint="https://test.services.ai.azure.com/api/projects/test",
             )
 
-        assert provider.deep_research_deployment == "gpt-6.1-sol"
+        assert provider.deep_research_deployment == "gpt-6.2-sol"
         assert provider.gpt_deployment == "gpt-4.1"
-        assert provider.get_model_name("gpt-6.1-sol") == "gpt-6.1-sol"
+        assert provider.get_model_name("gpt-6.2-sol") == "gpt-6.2-sol"
+        assert provider.get_model_name("gpt-6.1-sol") == "gpt-6.2-sol"
 
     def test_model_name_mapping(self, provider):
         """Test model name mapping."""

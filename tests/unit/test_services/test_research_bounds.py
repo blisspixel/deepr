@@ -179,6 +179,11 @@ def test_current_gemini_aliases_enforce_provider_output_limit(model: str) -> Non
     [
         ("gemini-4-argon", "gemini", 200_000, 2.0),
         ("gemini-4-argon", "gemini", 200_001, 2.000008),
+        # Reviewed $2/$10 and $8/$40 per MTok; above 272K, input is 2x and output 1.5x.
+        ("gpt-6.2-sol", "openai", 272_000, 1.288),
+        ("gpt-6.2-sol", "openai", 272_001, 2.476008),
+        ("gpt-6.2-astra", "openai", 272_000, 5.152),
+        ("gpt-6.2-astra", "openai", 272_001, 9.904032),
         # Reviewed $4/$20 per MTok; above 272K, input is 2x and output 1.5x.
         ("gpt-5.6", "openai", 272_000, 2.576),
         ("gpt-5.6", "openai", 272_001, 4.952016),
@@ -219,7 +224,7 @@ def test_tiered_research_reservation_covers_maximum_settlement(
         max_provider_requests=max_provider_requests,
     )
 
-    historical = model == "grok-build-0.1"
+    historical = model in {"grok-build-0.1", "gemini-4-argon"}
     if historical:
         with pytest.raises(ResearchRequestBoundsError) as refused:
             bounded_research_cost_estimate(request=request, provider=provider)

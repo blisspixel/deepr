@@ -116,7 +116,7 @@ class TestProviderRouter:
 
     def test_get_model_openai_analysis(self, router_multi):
         """OpenAI analysis tasks use o3."""
-        assert router_multi.get_model_for_task("openai", "analysis") == "gpt-6.1-sol"
+        assert router_multi.get_model_for_task("openai", "analysis") == "gpt-6.2-sol"
 
     def test_get_model_azure_documentation(self, router_multi):
         """Azure documentation uses same models as OpenAI."""

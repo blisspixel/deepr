@@ -32,7 +32,10 @@ class TestGeminiProvider:
         """Test provider initializes correctly."""
         assert provider.api_key == "test-gemini-key"
         assert provider.client is not None
-        assert "gemini-4-argon" in provider.model_mappings
+        assert "gemini-4-carbon" in provider.model_mappings
+        assert "gemini-4-neon" in provider.model_mappings
+        assert "gemini-4-hydrogen" in provider.model_mappings
+        assert "gemini-4-argon" not in provider.model_mappings
         assert "gemini-3.8-flash" in provider.model_mappings
         assert "gemini-3.5-flash-lite" in provider.model_mappings
         assert "gemini-2.5-pro" not in provider.model_mappings
@@ -157,6 +160,9 @@ class TestGeminiProvider:
     @pytest.mark.parametrize(
         ("model", "complexity", "expected_level"),
         [
+            ("gemini-4-carbon", "easy", types.ThinkingLevel.LOW),
+            ("gemini-4-neon", "medium", types.ThinkingLevel.MEDIUM),
+            ("gemini-4-hydrogen", "hard", types.ThinkingLevel.HIGH),
             ("gemini-4-argon", "easy", types.ThinkingLevel.LOW),
             ("gemini-4-argon", "medium", types.ThinkingLevel.MEDIUM),
             ("gemini-4-argon", "hard", types.ThinkingLevel.HIGH),
@@ -175,7 +181,10 @@ class TestGeminiProvider:
         assert config.thinking_budget is None
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("model", ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.5-flash-lite"])
+    @pytest.mark.parametrize(
+        "model",
+        ["gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"],
+    )
     async def test_new_models_omit_deprecated_sampling_parameters(self, provider, model):
         """The new model family must not receive temperature, top_p, or top_k."""
         request = ResearchRequest(

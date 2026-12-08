@@ -19,6 +19,8 @@ from deepr.routing.auto_mode import _enrich_with_provisional
 @pytest.mark.parametrize(
     "model,input_rate,cached_rate,output_rate",
     [
+        ("gpt-6.2-astra", 8.0, 0.4, 40.0),
+        ("gpt-6.2-sol", 2.0, 0.1, 10.0),
         ("gpt-6-astra", 10.0, 1.0, 50.0),
         ("gpt-6.1-sol", 2.0, 0.1, 10.0),
         ("gpt-6-luna", 0.1, 0.01, 0.5),
@@ -29,6 +31,9 @@ from deepr.routing.auto_mode import _enrich_with_provisional
         ("claude-sonnet-5-5", 2.0, 0.1, 10.0),
         ("claude-haiku-5-5", 0.5, 0.05, 2.5),
         ("grok-4.7", 2.0, 0.5, 6.0),
+        ("gemini-4-carbon", 4.0, 0.2, 20.0),
+        ("gemini-4-neon", 3.0, 0.15, 15.0),
+        ("gemini-4-hydrogen", 1.5, 0.075, 7.5),
     ],
 )
 def test_reviewed_releases_resolve_exact_prices(model, input_rate, cached_rate, output_rate):
@@ -39,7 +44,10 @@ def test_reviewed_releases_resolve_exact_prices(model, input_rate, cached_rate, 
     assert "/".join(identity) in REVIEWED_CAPABILITIES
 
 
-@pytest.mark.parametrize("model", ["gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"])
+@pytest.mark.parametrize(
+    "model",
+    ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"],
+)
 def test_reviewed_openai_long_context_boundary(model):
     base = get_token_pricing(model)
     cached = get_cached_input_pricing(model)
@@ -77,6 +85,10 @@ def test_reviewed_grok_uses_conservative_long_context_cap():
 def test_promoted_releases_are_selectable_and_preview_rows_stay_out():
     promoted = {key for key, cap in REVIEWED_CAPABILITIES.items() if not cap.preview_only}
     preview = {key for key, cap in REVIEWED_CAPABILITIES.items() if cap.preview_only}
+    assert "openai/gpt-6.2-sol" in promoted
+    assert "openai/gpt-6.2-astra" in promoted
+    assert "gemini/gemini-4-neon" in promoted
+    assert "gemini/gemini-4-hydrogen" in promoted
     assert "openai/gpt-6.1-sol" in promoted
     assert "openai/gpt-6-sol" in preview
     assert "anthropic/claude-fable-5-1" in preview
@@ -122,6 +134,17 @@ def test_deprecated_opus_4_5_retains_historical_pricing_without_provisional_prom
     assert capability.deprecated
     assert capability.successor == "anthropic/claude-opus-5-5"
     assert get_token_pricing(capability.model) == {"input": 5.0, "output": 25.0}
+    rankings = _enrich_with_provisional(None)
+    assert rankings is not None
+    assert all(model != capability.model for rows in rankings.values() for _, model, _, _ in rows)
+
+
+def test_deprecated_gemini_4_argon_retains_historical_pricing_without_provisional_promotion():
+    capability = get_model_capability("gemini", "gemini-4-argon")
+    assert capability is not None
+    assert capability.deprecated is True
+    assert capability.successor == "gemini/gemini-4-carbon"
+    assert get_token_pricing(capability.model) == {"input": 4.0, "output": 20.0}
     rankings = _enrich_with_provisional(None)
     assert rankings is not None
     assert all(model != capability.model for rows in rankings.values() for _, model, _, _ in rows)

@@ -221,8 +221,8 @@ class TestModelSelection:
     def test_research_uses_deep_research_model(self, router):
         """Test that research queries use deep research model."""
         config = router.select_model("Research the latest AI trends comprehensively")
-        # Research uses the current gpt-6.1-sol default when budget allows.
-        assert config.model == "gpt-6.1-sol" or config.cost_estimate >= 0.5
+        # Research uses the current gpt-6.2-sol default when budget allows.
+        assert config.model == "gpt-6.2-sol" or config.cost_estimate >= 0.5
 
     def test_complex_uses_high_reasoning(self, router):
         """Test that complex queries use high reasoning effort."""
@@ -249,12 +249,12 @@ class TestModelSelection:
         assert config.provider == "openai"
 
     def test_openai_constraint_research_uses_deep_research(self, router):
-        """OpenAI research uses gpt-6.1-sol (o3-deep-research shut down 2026-07-23)."""
+        """OpenAI research uses gpt-6.2-sol (o3-deep-research shut down 2026-07-23)."""
         config = router.select_model(
             "Research the latest AI trends comprehensively", provider_constraint="openai", budget_remaining=5.0
         )
         assert config.provider == "openai"
-        assert config.model == "gpt-6.1-sol"
+        assert config.model == "gpt-6.2-sol"
 
     def test_large_context_uses_gemini(self, router):
         """Test that large context uses Gemini."""
@@ -292,7 +292,7 @@ class TestModelSelection:
             provider_constraint="openai",
             budget_remaining=5.0,
         )
-        assert config.model == "gpt-6.1-sol"
+        assert config.model == "gpt-6.2-sol"
 
 
 class TestFallbackModel:

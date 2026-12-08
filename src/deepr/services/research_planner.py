@@ -3,7 +3,7 @@ from typing import Any
 """
 Research Planner Service
 
-Uses the current GPT-6 planning models (gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna, gpt-6-astra)
+Uses the current GPT-6 planning models (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, gpt-6.2-astra)
 to decompose high-level scenarios into multiple targeted research tasks. This is the "Prep" feature.
 
 Example:
@@ -25,19 +25,19 @@ from openai import OpenAI
 logger = logging.getLogger(__name__)
 
 # Current planning family (docs/design/model-currency-2026-11-15.md).
-PLANNER_MODELS: tuple[str, ...] = ("gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6-astra")
+PLANNER_MODELS: tuple[str, ...] = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra")
 
 
 class ResearchPlanner:
     """
     Uses the current GPT-6 planning models to plan multi-angle research strategies.
 
-    Only gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna, and gpt-6-astra are accepted.
+    Only gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, and gpt-6.2-astra are accepted.
     """
 
     def __init__(
         self,
-        model: str = "gpt-6.1-sol",
+        model: str = "gpt-6.2-sol",
         use_azure: bool = False,
         azure_endpoint: str | None = None,
     ):
@@ -45,7 +45,7 @@ class ResearchPlanner:
         Initialize the research planner.
 
         Args:
-            model: Planning model (gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna, or gpt-6-astra)
+            model: Planning model (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, or gpt-6.2-astra)
             use_azure: Whether to use Azure OpenAI
             azure_endpoint: Azure OpenAI endpoint (if using Azure)
         """
@@ -164,18 +164,18 @@ Return your response as a JSON array of objects with this structure:
 
 Example:
 [
-  {"title": "Latest EV sales data", "prompt": "Document latest EV sales numbers and projections for 2025", "type": "documentation", "model": "gpt-6.1-sol", "phase": 1, "depends_on": []},
-  {"title": "Key players market share", "prompt": "Document market share and financials for top EV manufacturers", "type": "documentation", "model": "gpt-6.1-sol", "phase": 1, "depends_on": []},
-  {"title": "Technology landscape", "prompt": "Research battery tech and charging infrastructure trends", "type": "analysis", "model": "gpt-6.1-sol", "phase": 1, "depends_on": []},
-  {"title": "Competitive dynamics", "prompt": "Using market data and player profiles, analyze competitive dynamics and strategic positioning", "type": "analysis", "model": "gpt-6.1-sol", "phase": 2, "depends_on": [1,2]},
-  {"title": "Strategic synthesis", "prompt": "Synthesize all findings into strategic implications", "type": "analysis", "model": "gpt-6.1-sol", "phase": 3, "depends_on": [1,2,3,4]}
+  {"title": "Latest EV sales data", "prompt": "Document latest EV sales numbers and projections for 2025", "type": "documentation", "model": "gpt-6.2-sol", "phase": 1, "depends_on": []},
+  {"title": "Key players market share", "prompt": "Document market share and financials for top EV manufacturers", "type": "documentation", "model": "gpt-6.2-sol", "phase": 1, "depends_on": []},
+  {"title": "Technology landscape", "prompt": "Research battery tech and charging infrastructure trends", "type": "analysis", "model": "gpt-6.2-sol", "phase": 1, "depends_on": []},
+  {"title": "Competitive dynamics", "prompt": "Using market data and player profiles, analyze competitive dynamics and strategic positioning", "type": "analysis", "model": "gpt-6.2-sol", "phase": 2, "depends_on": [1,2]},
+  {"title": "Strategic synthesis", "prompt": "Synthesize all findings into strategic implications", "type": "analysis", "model": "gpt-6.2-sol", "phase": 3, "depends_on": [1,2,3,4]}
 ]
 
 MODEL SELECTION RULES:
 - Documentation (facts): Use gpt-6.1-terra (balanced, sufficient for factual gathering)
 - Simple analysis: Use gpt-6.1-terra (good for straightforward comparisons)
-- Deep analysis: Use gpt-6.1-sol (thorough reasoning, complex trade-offs)
-- Synthesis: Use gpt-6.1-sol (integrates multiple sources, strategic insights)
+- Deep analysis: Use gpt-6.2-sol (thorough reasoning, complex trade-offs)
+- Synthesis: Use gpt-6.2-sol (integrates multiple sources, strategic insights)
 
 Be thorough but cost-conscious. Maximum value, zero waste."""
 
@@ -328,7 +328,7 @@ Please analyze this scenario and generate {max_tasks} distinct research tasks th
 
 
 def create_planner(
-    model: str = "gpt-6.1-sol",
+    model: str = "gpt-6.2-sol",
     provider: str = "openai",
     azure_endpoint: str | None = None,
 ) -> ResearchPlanner:
@@ -336,7 +336,7 @@ def create_planner(
     Factory function to create a research planner.
 
     Args:
-        model: Planning model. The default is gpt-6.1-sol.
+        model: Planning model. The default is gpt-6.2-sol.
         provider: 'openai' or 'azure'
         azure_endpoint: Azure endpoint if using Azure
 

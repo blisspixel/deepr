@@ -938,7 +938,7 @@ SMART ALLOCATION (optimized for budget and quality):
 
 AVAILABLE MODELS:
 
-1. **CAMPAIGN** (gpt-6.1-sol): ${deep_cost:.2f}, 30-45 min
+1. **CAMPAIGN** (gpt-6.2-sol): ${deep_cost:.2f}, 30-45 min
    - Extended reasoning + web browsing
    - Use for: WHY questions, architectural reasoning, foundational principles
    - Best for: Core concepts that require deep understanding

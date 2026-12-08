@@ -47,6 +47,8 @@ _BUDGET = 0.66
 # price-tier heuristic in auto_mode._estimate_quality.
 QUALITY_PRIORS: dict[str, float] = {
     # Frontier flagships + deep-research (near-parity at the top of the index).
+    "openai/gpt-6.2-astra": _FRONTIER,
+    "openai/gpt-6.2-sol": _FRONTIER,
     "openai/gpt-6-astra": _FRONTIER,
     "openai/gpt-6.1-sol": _FRONTIER,
     "openai/gpt-5.6-sol": _FRONTIER,
@@ -64,6 +66,8 @@ QUALITY_PRIORS: dict[str, float] = {
     "anthropic/claude-opus-4-7": _FRONTIER,
     "anthropic/claude-opus-4-6": _FRONTIER,
     "gemini/gemini-4-carbon": _FRONTIER,
+    "gemini/gemini-4-neon": _STRONG,
+    "gemini/gemini-4-hydrogen": _EFFICIENT,
     "gemini/gemini-4-argon": _STRONG,
     "gemini/gemini-3.1-pro-preview": _FRONTIER,
     "gemini/deep-research": _FRONTIER,

@@ -79,7 +79,7 @@ def test_benchmark_preferences_keep_gpt6_research_name_guard(tmp_path, monkeypat
 
     config = ProviderConfig()
 
-    assert config.TASK_MODEL_MAP["deep_research"] == ("openai", "gpt-6.1-sol")
+    assert config.TASK_MODEL_MAP["deep_research"] == ("openai", "gpt-6.2-sol")
     _shipped_default_unchanged()
 
 
@@ -137,11 +137,11 @@ def test_benchmark_preferences_need_the_provider_key(tmp_path, monkeypatch):
 
 def test_deep_research_model_env_beats_a_selectable_preference(tmp_path, monkeypatch):
     _isolate_routing(monkeypatch, tmp_path)
-    monkeypatch.setenv("DEEPR_DEEP_RESEARCH_MODEL", "gpt-6.1-sol")
+    monkeypatch.setenv("DEEPR_DEEP_RESEARCH_MODEL", "gpt-6.2-sol")
     monkeypatch.setenv("GEMINI_API_KEY", "present")
     _write_preferences(tmp_path, {"comprehensive_research": "gemini/deep-research"})
 
     config = ProviderConfig()
 
-    assert config.TASK_MODEL_MAP["deep_research"] == ("openai", "gpt-6.1-sol")
-    assert config.deep_research_model == "gpt-6.1-sol"
+    assert config.TASK_MODEL_MAP["deep_research"] == ("openai", "gpt-6.2-sol")
+    assert config.deep_research_model == "gpt-6.2-sol"

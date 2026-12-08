@@ -912,12 +912,12 @@ class AutoModeRouter:
 
         # Retained OpenAI research default (o4-mini-deep-research shut down 2026-07-23).
         if complexity in ("complex", "moderate") and self._is_provider_usable("openai"):
-            if self._provider_router.is_circuit_available("openai", "gpt-6.1-sol"):
+            if self._provider_router.is_circuit_available("openai", "gpt-6.2-sol"):
                 return (
                     "openai",
-                    "gpt-6.1-sol",
-                    MODEL_CAPABILITIES["openai/gpt-6.1-sol"].cost_per_query,
-                    "Fallback to gpt-6.1-sol (primary circuit open)",
+                    "gpt-6.2-sol",
+                    MODEL_CAPABILITIES["openai/gpt-6.2-sol"].cost_per_query,
+                    "Fallback to gpt-6.2-sol (primary circuit open)",
                 )
 
         # Try grok as universal fallback
