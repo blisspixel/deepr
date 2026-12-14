@@ -43,7 +43,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.record_identity import normalize_text, position_thread_id, version_id
 from deepr.experts.record_time import END_OF_TIME, contains, is_open, parse_iso, utc_now
 
@@ -228,7 +227,7 @@ def _project_version_as_of(
     for event in version.corroboration_events:
         fp = str(event.get("corpus_fingerprint") or "").strip()
         rec_at = str(event.get("recorded_at") or "").strip()
-        rec_dt = parse_iso_temporal(rec_at)
+        rec_dt = parse_iso(rec_at)
         if not fp or rec_dt is None:
             continue
         tracked_fps.add(fp)
@@ -317,7 +316,7 @@ class PositionLedger:
         corroborations do not leak into an earlier cutoff while ``versions``
         and ``history_of`` keep the full retrospective record intact.
         """
-        at_dt = parse_iso_temporal(at)
+        at_dt = parse_iso(at)
         projected: list[PositionVersion] = []
         for version in self.versions:
             if not contains(version.recorded_at, version.superseded_at, at):

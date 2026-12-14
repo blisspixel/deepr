@@ -466,11 +466,11 @@ def _pick_llm(preference: str = "auto") -> dict | None:
     if xai_key:
         options.append(
             {
-                "name": "Grok (xAI)",
+                "name": "Grok 4.3 (xAI)",
                 "provider": "xai",
                 "api_key": xai_key,
                 "base_url": "https://api.x.ai/v1",
-                "model": "grok-3-mini",
+                "model": "grok-4.3",
                 "auth_header": "Authorization",
                 "auth_prefix": "Bearer ",
             }
@@ -480,11 +480,11 @@ def _pick_llm(preference: str = "auto") -> dict | None:
     if openai_key:
         options.append(
             {
-                "name": "GPT-4.1-mini (OpenAI)",
+                "name": "GPT-6 Luna (OpenAI)",
                 "provider": "openai",
                 "api_key": openai_key,
                 "base_url": "https://api.openai.com/v1",
-                "model": "gpt-4.1-mini",
+                "model": "gpt-6-luna",
                 "auth_header": "Authorization",
                 "auth_prefix": "Bearer ",
             }
@@ -494,11 +494,11 @@ def _pick_llm(preference: str = "auto") -> dict | None:
     if anthropic_key:
         options.append(
             {
-                "name": "Claude Haiku 4.5 (Anthropic)",
+                "name": "Claude Haiku 5.5 (Anthropic)",
                 "provider": "anthropic",
                 "api_key": anthropic_key,
                 "base_url": "https://api.anthropic.com/v1",
-                "model": "claude-haiku-4-5",
+                "model": "claude-haiku-5-5",
                 "auth_header": "x-api-key",
                 "auth_prefix": "",
             }
@@ -533,12 +533,17 @@ def _call_llm(config: dict, prompt: str, requests_mod) -> str:
         url = f"{config['base_url']}/messages"
     else:
         # OpenAI-compatible (OpenAI, xAI)
-        payload = {
-            "model": config["model"],
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 4096,
-            "temperature": 0.1,
-        }
+        from deepr.providers.openai_params import compatible_chat_kwargs
+
+        payload = compatible_chat_kwargs(
+            config["model"],
+            {
+                "model": config["model"],
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 4096,
+                "temperature": 0.1,
+            },
+        )
         url = f"{config['base_url']}/chat/completions"
 
     resp = requests_mod.post(url, headers=headers, json=payload, timeout=60)

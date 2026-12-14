@@ -17,6 +17,7 @@ from typing import Any
 import requests
 
 from deepr.providers.dispatch_authority import default_paid_endpoint, require_official_paid_endpoint
+from deepr.providers.openai_params import accepts_sampling_params
 from deepr.providers.openrouter_catalog import OPENROUTER_UPSTREAM_TAGS
 from deepr.providers.registry_pricing import get_resolved_model_capability
 from deepr.utils.pinned_http import close_pinned_response, pinned_post
@@ -120,25 +121,30 @@ def build_openrouter_completion_request(
         raise OpenRouterCompletionError(f"No pinned upstream tag for OpenRouter model {slug!r}")
     if max_tokens <= 0 or max_tokens > 16_000:
         raise OpenRouterCompletionError("OpenRouter max_tokens is outside the attended bound")
-    return {
+    body: dict[str, Any] = {
         "model": slug,
         "messages": [
             {"role": "system", "content": system_message},
             {"role": "user", "content": prompt},
         ],
         "max_tokens": max_tokens,
-        "temperature": 0.2,
         "stream": False,
         "provider": {
             "order": [tag],
+            "only": [tag],
             "allow_fallbacks": False,
             "require_parameters": True,
+            "data_collection": "deny",
             "max_price": {
                 "prompt": _money(prompt_max_price, field_name="provider.max_price.prompt"),
                 "completion": _money(completion_max_price, field_name="provider.max_price.completion"),
+                "request": 0.0,
             },
         },
     }
+    if accepts_sampling_params(slug):
+        body["temperature"] = 0.2
+    return body
 
 
 def _reject_forbidden_headers(headers: Mapping[str, Any]) -> None:

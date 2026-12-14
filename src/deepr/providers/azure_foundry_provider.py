@@ -38,6 +38,8 @@ from .base import (
     ResearchResponse,
     UsageStats,
     VectorStore,
+    classify_provider_exception,
+    coerce_usage_int,
 )
 from .dispatch_authority import require_official_paid_endpoint, require_unproxied_paid_transport
 
@@ -108,6 +110,7 @@ class AzureFoundryProvider(DeepResearchProvider):
         self.bing_resource_name = bing_resource_name or os.getenv("AZURE_BING_RESOURCE_NAME")
 
         self.model_mappings = model_mappings or {
+            "gpt-6.3-astra": self.deep_research_deployment,
             "gpt-6.2-sol": self.deep_research_deployment,
             "gpt-6.1-sol": self.deep_research_deployment,
             "gpt-5.6-sol": self.deep_research_deployment,
@@ -262,12 +265,14 @@ class AzureFoundryProvider(DeepResearchProvider):
         if _is_deep_research_model(model):
             return self.deep_research_cost_estimate
 
-        # Look up pricing by model name
-        prices = None
-        for key in self.pricing:
-            if key in model:
-                prices = self.pricing[key]
-                break
+        from .registry_pricing import get_resolved_token_pricing
+
+        prices = get_resolved_token_pricing(model, input_tokens=input_tokens, provider=self.provider_key)
+        if not prices:
+            for key in sorted(self.pricing, key=len, reverse=True):
+                if key in model:
+                    prices = self.pricing[key]
+                    break
 
         if not prices:
             prices = self.pricing.get("gpt-4o", {"input": 2.50, "output": 10.00})
@@ -439,8 +444,8 @@ class AzureFoundryProvider(DeepResearchProvider):
                     usage_data = None
                     if hasattr(run, "usage") and run.usage:
                         usage_data = {
-                            "prompt_tokens": getattr(run.usage, "prompt_tokens", 0),
-                            "completion_tokens": getattr(run.usage, "completion_tokens", 0),
+                            "prompt_tokens": coerce_usage_int(getattr(run.usage, "prompt_tokens", 0)),
+                            "completion_tokens": coerce_usage_int(getattr(run.usage, "completion_tokens", 0)),
                         }
 
                     return "completed", text, citations, None, usage_data
@@ -499,7 +504,22 @@ class AzureFoundryProvider(DeepResearchProvider):
                 job_data["status"] = "in_progress"
 
         except Exception as e:
+            category, retryable, _ = classify_provider_exception(e)
+            status_code = getattr(e, "status_code", None)
+            is_fatal = (
+                category == "auth"
+                or status_code in (400, 401, 403, 404)
+                or (not retryable and isinstance(e, (TypeError, ValueError, KeyError, AttributeError)))
+            )
             logger.warning("Error polling Foundry run %s: %s", job_id, e)
+            if is_fatal:
+                job_data.update(
+                    {
+                        "status": "failed",
+                        "error": str(e),
+                        "completed_at": datetime.now(UTC),
+                    }
+                )
 
         return self._build_response(job_id, job_data)
 

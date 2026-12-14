@@ -10,7 +10,8 @@ from typing import Any
 
 def accepts_sampling_params(model: str) -> bool:
     """Whether ``model`` accepts non-default temperature/top_p."""
-    return not model.startswith(("gpt-5", "gpt-6"))
+    base = model.strip().lower().rsplit("/", 1)[-1]
+    return not base.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
 
 
 def compatible_chat_kwargs(model: str, kwargs: Mapping[str, Any]) -> dict[str, Any]:

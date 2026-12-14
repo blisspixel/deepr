@@ -25,11 +25,13 @@ def test_completion_request_pins_one_route_and_forbids_tools() -> None:
     assert body["model"] == "qwen/qwen3.8-flash"
     assert body["provider"]["allow_fallbacks"] is False
     assert body["provider"]["order"] == ["alibaba"]
+    assert body["provider"]["only"] == ["alibaba"]
+    assert body["provider"]["data_collection"] == "deny"
     assert "tools" not in body
     assert "plugins" not in body
     assert "models" not in body
     assert body["stream"] is False
-    assert body["provider"]["max_price"] == {"prompt": 0.15, "completion": 0.47}
+    assert body["provider"]["max_price"] == {"prompt": 0.15, "completion": 0.47, "request": 0.0}
     assert "max_price" not in body
 
 
@@ -129,7 +131,7 @@ def test_completion_settles_reported_cost(monkeypatch: pytest.MonkeyPatch) -> No
     url, options = calls[0]
     assert url == "https://openrouter.ai/api/v1/chat/completions"
     body = json.loads(options["data"])
-    assert body["provider"]["max_price"] == {"prompt": 0.15, "completion": 0.47}
+    assert body["provider"]["max_price"] == {"prompt": 0.15, "completion": 0.47, "request": 0.0}
     assert "max_price" not in body
     assert options["headers"]["X-OpenRouter-Cache"] == "false"
     assert options["allow_redirects"] is False

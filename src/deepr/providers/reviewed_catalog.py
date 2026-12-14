@@ -50,6 +50,20 @@ def _candidate(
 
 
 REVIEWED_CAPABILITIES: dict[str, ModelCapability] = {
+    "openai/gpt-6.3-astra": _candidate(
+        "openai",
+        "gpt-6.3-astra",
+        1_050_000,
+        128_000,
+        8.0,
+        0.4,
+        40.0,
+        10.0,
+        "922K max input; long-context rates above 272K; 30-minute cache write is $10; 12-hour write is $20",
+        reviewed_on="2026-12-14",
+        preview_only=False,
+        query_cost=1.20,
+    ),
     "openai/gpt-6.2-astra": _candidate(
         "openai",
         "gpt-6.2-astra",

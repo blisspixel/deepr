@@ -67,6 +67,7 @@ def test_completion_pricing_uses_canonical_queued_model() -> None:
         20,
         "o3-deep-research",
         cached_input_tokens=10,
+        provider="openai",
     )
 
 

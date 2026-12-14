@@ -31,6 +31,7 @@ class _TokenPricingTier:
 
 
 _TIERED_PRICING: dict[str, _TokenPricingTier] = {
+    "gpt-6.3-astra": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6.2-astra": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6.2-sol": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
     "gpt-6-astra": _TokenPricingTier(272_000, 2.0, 1.5, inclusive=False),
@@ -217,19 +218,29 @@ def get_resolved_token_pricing(
     return None
 
 
-def get_cached_input_pricing(model: str, input_tokens: int | None = None) -> float | None:
+def get_cached_input_pricing(
+    model: str,
+    input_tokens: int | None = None,
+    *,
+    provider: str | None = None,
+) -> float | None:
     """Get per-1M-token cached-input pricing for a model if documented."""
-    cap = _find_model_capability(model, require_token_pricing=True)
+    cap = _find_model_capability(model, require_token_pricing=True, provider=provider)
     if cap is None or cap.cached_input_cost_per_1m is None:
         return None
     prices = _with_token_tier(model, {"cached_input": cap.cached_input_cost_per_1m}, input_tokens)
     return prices["cached_input"]
 
 
-def get_cost_estimate(model: str, input_tokens: int | None = None) -> float:
+def get_cost_estimate(
+    model: str,
+    input_tokens: int | None = None,
+    *,
+    provider: str | None = None,
+) -> float:
     """Get the preflight per-query cost estimate for a model."""
     needle = _resolved_model_needle(model)
-    cap = _find_model_capability(model)
+    cap = _find_model_capability(model, provider=provider)
     base = cap.cost_per_query if cap is not None else 0.20
 
     if input_tokens is not None:
@@ -245,7 +256,11 @@ def get_resolved_model_capability(model: str, *, provider: str | None = None) ->
     return _find_model_capability(model, require_token_pricing=True, provider=provider)
 
 
-def get_resolved_model_contract_identity(model: str) -> tuple[str, str] | None:
+def get_resolved_model_contract_identity(
+    model: str,
+    *,
+    provider: str | None = None,
+) -> tuple[str, str] | None:
     """Return the canonical provider and model identity for priced usage.
 
     Chat and research models resolve through their registry capability.
@@ -253,10 +268,11 @@ def get_resolved_model_contract_identity(model: str) -> tuple[str, str] | None:
     routing intentionally excludes them.
     """
     normalized = _resolved_model_needle(model)
-    for model_name, provider in _SPECIALIZED_MODEL_PROVIDERS.items():
+    for model_name, spec_provider in _SPECIALIZED_MODEL_PROVIDERS.items():
         if _normalize_model_name(model_name) == normalized:
-            return provider, model_name
-    capability = _find_model_capability(model, require_token_pricing=True)
+            if provider is None or provider_matches_model_contract(provider, spec_provider):
+                return spec_provider, model_name
+    capability = _find_model_capability(model, require_token_pricing=True, provider=provider)
     if capability is None:
         return None
     return capability.provider, capability.model

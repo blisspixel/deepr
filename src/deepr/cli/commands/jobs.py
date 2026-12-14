@@ -244,6 +244,10 @@ async def _get_results(job_id: str):
 
         if job.report_paths and "markdown" in job.report_paths:
             md_path = Path(job.report_paths["markdown"])
+            if not await asyncio.to_thread(md_path.exists) and not md_path.is_absolute():
+                candidate = Path(config.get("results_dir") or "data/reports") / job.id / md_path
+                if await asyncio.to_thread(candidate.exists):
+                    md_path = candidate
             if await asyncio.to_thread(md_path.exists):
                 content = await asyncio.to_thread(md_path.read_text, encoding="utf-8")
                 click.echo(content)

@@ -390,7 +390,7 @@ class TestRetiredModelsNeverAutoSelected:
         assert not is_auto_selectable("openai", "gpt-4.1", today=date(2026, 10, 27))
         assert check_deprecation("o3-deep-research", "azure-foundry").sunset_date == "2026-11-19"
         assert check_deprecation("o3-deep-research").sunset_date == "2026-07-23"
-        assert check_deprecation("gpt-4o-2024-05-13", "azure").sunset_date == "2026-12-09"
+        assert check_deprecation("gpt-4o-2024-05-13", "azure").sunset_date == "2027-01-14"
         assert check_deprecation("gpt-4o-2024-08-06", "azure").sunset_date == "2027-04-14"
         # Deprecated Azure rows stay blocked by their own registry flag.
         assert not is_auto_selectable("azure-foundry", "o3-deep-research", today=date(2026, 10, 27))

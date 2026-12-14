@@ -37,6 +37,12 @@ from deepr.experts.belief_edges import (
 )
 from deepr.experts.beliefs import Belief, BeliefStore
 from deepr.experts.edge_temporal import parse_iso_temporal
+from deepr.experts.historical_evidence import (
+    pack_historical_evidence as pack_historical_evidence,
+)
+from deepr.experts.historical_evidence import (
+    reconstruct_endpoint_as_of as reconstruct_endpoint_as_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -344,19 +350,27 @@ def what_changed(store: BeliefStore, since: datetime, *, expert_name: str = "") 
         if ts <= since:
             continue
 
-        # The host-facing confidence must be the trust-floored *effective* value
-        # (get_current_confidence), never the extractor's raw self-rating: a
-        # tertiary web-sourced belief caps at 0.60/0.80 no matter what the model
-        # claimed, and every other read surface (digest, okf, perspective, why)
-        # already shows the floored value. Fall back to the recorded change value
-        # only for archived beliefs, where there is no live belief left to floor.
+        # The host-facing confidence must be the trust-floored *effective* value,
+        # never the extractor's raw self-rating: a tertiary web-sourced belief
+        # caps at 0.60/0.80 no matter what the model claimed. Use the event's
+        # own recorded confidence (not a later revision's live confidence) so
+        # future edits do not leak backward into earlier events.
         current = store.beliefs.get(change.belief_id)
-        effective_confidence = (
-            current.get_current_confidence(as_of=ts) if current is not None else change.new_confidence
-        )
+        if current is not None:
+            trust_ceiling = current._trust_ceiling()
+        elif isinstance(change.snapshot, dict):
+            try:
+                trust_ceiling = Belief.from_dict(change.snapshot)._trust_ceiling()
+            except (KeyError, TypeError, ValueError):
+                trust_ceiling = 1.0
+        else:
+            trust_ceiling = 1.0
+        raw_conf = change.old_confidence if change.change_type == "archived" else change.new_confidence
+        effective_confidence = max(0.0, min(trust_ceiling, float(raw_conf)))
+        claim_text = (change.old_claim or change.new_claim) if change.change_type == "archived" else change.new_claim
         entry: dict[str, Any] = {
             "belief_id": change.belief_id,
-            "claim": change.new_claim,
+            "claim": claim_text,
             "confidence": round(effective_confidence, 3),
             "reason": change.reason,
             "timestamp": ts.isoformat(),
@@ -371,9 +385,12 @@ def what_changed(store: BeliefStore, since: datetime, *, expert_name: str = "") 
         elif change.change_type in ("updated", "revised"):
             if change.old_claim:
                 entry["old_claim"] = change.old_claim
-            entry["old_confidence"] = round(change.old_confidence, 3)
+            floored_old = max(0.0, min(trust_ceiling, float(change.old_confidence)))
+            entry["old_confidence"] = round(floored_old, 3)
             delta.revised.append(entry)
         elif change.change_type == "archived":
+            if change.old_claim:
+                entry["old_claim"] = change.old_claim
             delta.archived.append(entry)
         else:  # unknown change types stay visible rather than silently dropped
             entry["change_type"] = change.change_type

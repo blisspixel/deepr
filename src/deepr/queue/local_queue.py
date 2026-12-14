@@ -151,9 +151,20 @@ class SQLiteQueue(QueueBackend):
             logger.warning("Failed to update legacy cost dashboard for job %s: %s", job_id, e)
         return True
 
+    def _open_conn(self) -> sqlite3.Connection:
+        """Open a SQLite connection with consistent busy timeout and PRAGMAs."""
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
+        try:
+            conn.execute("PRAGMA busy_timeout=5000")
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+        except sqlite3.DatabaseError:
+            pass
+        return conn
+
     def _init_db(self) -> None:
         """Initialize database schema."""
-        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+        with contextlib.closing(self._open_conn()) as conn:
             # Concurrent reader/writer protection. The web app's request
             # handlers and the background poller hit this DB from different
             # threads; without WAL the default rollback-journal mode blocks
@@ -327,7 +338,7 @@ class SQLiteQueue(QueueBackend):
 
     def _enqueue_sync(self, job: ResearchJob) -> None:
         """Synchronous enqueue operation."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             cursor = conn.cursor()
 
@@ -354,10 +365,11 @@ class SQLiteQueue(QueueBackend):
 
     def _dequeue_sync(self, worker_id: str) -> ResearchJob | None:
         """Synchronous dequeue operation."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
+            conn.execute("BEGIN IMMEDIATE")
 
             # Select job with highest priority
             cursor.execute("""
@@ -370,6 +382,7 @@ class SQLiteQueue(QueueBackend):
             row = cursor.fetchone()
 
             if not row:
+                conn.rollback()
                 return None
 
             job_id = row["id"]
@@ -388,7 +401,7 @@ class SQLiteQueue(QueueBackend):
             )
 
             if cursor.rowcount == 0:
-                # Job was claimed by another worker
+                conn.rollback()
                 return None
 
             conn.commit()
@@ -410,7 +423,7 @@ class SQLiteQueue(QueueBackend):
 
     def _get_job_sync(self, job_id: str) -> ResearchJob | None:
         """Synchronous get job operation. Supports partial ID matching."""
-        with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
+        with contextlib.closing(self._open_conn()) as conn:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
 
@@ -461,7 +474,7 @@ class SQLiteQueue(QueueBackend):
         return await asyncio.to_thread(self._claim_submission_sync, job_id)
 
     def _claim_submission_sync(self, job_id: str) -> bool:
-        connection = sqlite3.connect(self.db_path)
+        connection = self._open_conn()
         try:
             cursor = connection.execute(
                 """
@@ -489,7 +502,7 @@ class SQLiteQueue(QueueBackend):
         return await asyncio.to_thread(self._cancel_queued_submission_sync, job_id)
 
     def _cancel_queued_submission_sync(self, job_id: str) -> bool:
-        connection = sqlite3.connect(self.db_path)
+        connection = self._open_conn()
         try:
             cursor = connection.execute(
                 """
@@ -516,7 +529,7 @@ class SQLiteQueue(QueueBackend):
         self, job_id: str, status: JobStatus, error: str | None, provider_job_id: str | None
     ) -> bool:
         """Synchronous status update. Terminal rows are left unchanged."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             cursor = conn.cursor()
 
@@ -591,7 +604,7 @@ class SQLiteQueue(QueueBackend):
         an entry for a row that didn't land - far less harmful than the
         inverse, and idempotency_key prevents a retry from double-billing.
         """
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             cursor = conn.cursor()
             cursor.execute("SELECT provider, model, cost FROM research_queue WHERE id = ?", (job_id,))
@@ -653,7 +666,7 @@ class SQLiteQueue(QueueBackend):
         self, status: JobStatus | None, tenant_id: str | None, limit: int, offset: int
     ) -> list[ResearchJob]:
         """Synchronous list jobs."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             conn.row_factory = sqlite3.Row
             cursor = conn.cursor()
@@ -688,7 +701,7 @@ class SQLiteQueue(QueueBackend):
         return await asyncio.to_thread(self._cancel_active_job_sync, job_id)
 
     def _cancel_active_job_sync(self, job_id: str) -> bool:
-        connection = sqlite3.connect(self.db_path)
+        connection = self._open_conn()
         try:
             cursor = connection.execute(
                 """
@@ -717,10 +730,12 @@ class SQLiteQueue(QueueBackend):
         return await asyncio.to_thread(self._clear_cleanup_metadata_sync, job_id)
 
     def _clear_cleanup_metadata_sync(self, job_id: str) -> bool:
-        connection = sqlite3.connect(self.db_path)
+        connection = self._open_conn()
         try:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute("SELECT metadata FROM research_queue WHERE id = ?", (job_id,)).fetchone()
             if row is None:
+                connection.rollback()
                 return False
             metadata: dict[str, Any] = _safe_json_loads(row[0], {}, f"job {job_id} metadata")
             for key in ("cleanup_vector_store", "provider_file_ids", "uploaded_files", "vector_store_id"):
@@ -743,7 +758,7 @@ class SQLiteQueue(QueueBackend):
 
     def _get_stats_sync(self) -> dict[str, Any]:
         """Synchronous stats calculation."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             cursor = conn.cursor()
 
@@ -775,7 +790,7 @@ class SQLiteQueue(QueueBackend):
 
     def _cleanup_sync(self, days: int) -> int:
         """Synchronous cleanup."""
-        conn = sqlite3.connect(self.db_path)
+        conn = self._open_conn()
         try:
             cursor = conn.cursor()
 

@@ -547,7 +547,7 @@ def _collect_provider_rows() -> list[dict[str, object]]:
             status_markup = "[warning]Preview only[/warning]"
             model_markup = cap.model
         else:
-            status_plain = model_note(cap.model) or "Registered; execution gates apply"
+            status_plain = model_note(cap.model, provider=cap.provider) or "Registered; execution gates apply"
             status_markup = status_plain
             model_markup = cap.model
 

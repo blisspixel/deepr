@@ -14,12 +14,12 @@ from deepr.routing.deprecation import check_deprecation, is_shutdown
 __all__ = ["ModelChoice", "is_shutdown", "model_help", "model_note", "planner_model_choice", "research_model_choice"]
 
 
-def model_note(model: str) -> str:
+def model_note(model: str, *, provider: str | None = None) -> str:
     """Return the existing lifecycle notice without changing the selected ID."""
-    capability = get_resolved_model_capability(model)
+    capability = get_resolved_model_capability(model, provider=provider)
     if capability and capability.access_note:
         return capability.access_note
-    entry = check_deprecation(capability.model if capability else model)
+    entry = check_deprecation(capability.model if capability else model, provider=provider)
     return entry.warning if entry and entry.sunset_date else ""
 
 
@@ -43,8 +43,9 @@ class ModelChoice(click.Choice[str]):
         return str(selected)
 
 
-_CURRENT_OPENAI = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra"]
+_CURRENT_OPENAI = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra"]
 _HISTORICAL_OPENAI = [
+    "gpt-6.2-astra",
     "gpt-6.1-sol",
     "gpt-6-astra",
     "gpt-5.6-sol",
@@ -65,7 +66,7 @@ def research_model_choice() -> ModelChoice:
 
 def planner_model_choice() -> ModelChoice:
     """Current planner ids. Retiring GPT-5 ids stay accepted and unadvertised."""
-    return ModelChoice(_CURRENT_OPENAI, historical=_HISTORICAL_OPENAI[:8])
+    return ModelChoice(_CURRENT_OPENAI, historical=_HISTORICAL_OPENAI[:9])
 
 
 def retained_task_models() -> dict[str, tuple[str, str]]:

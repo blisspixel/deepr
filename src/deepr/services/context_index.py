@@ -72,7 +72,12 @@ class ContextIndex:
                 ``DEEPR_REPORTS_PATH``) - the same root the CLI and web
                 writers save to.
         """
-        self.data_dir = Path(data_dir) if data_dir else Path("data")
+        if data_dir is not None:
+            self.data_dir = Path(data_dir)
+        else:
+            from deepr.config import runtime_data_root
+
+            self.data_dir = runtime_data_root()
         if reports_dir is None:
             from deepr.config import load_config
 
@@ -137,9 +142,12 @@ class ContextIndex:
             self.embeddings = None
 
     def _save_embeddings(self) -> None:
-        """Save embeddings to disk."""
+        """Save embeddings atomically to disk."""
         if self.embeddings is not None:
-            np.save(self.embeddings_path, self.embeddings)
+            tmp_path = self.embeddings_path.with_suffix(".npy.tmp")
+            with open(tmp_path, "wb") as handle:
+                np.save(handle, self.embeddings)
+            tmp_path.replace(self.embeddings_path)
 
     @staticmethod
     def _generate_report_id(job_id: str, created_at: str) -> str:
@@ -363,6 +371,19 @@ class ContextIndex:
                     # Insert into database
                     cursor.execute("SAVEPOINT index_report")
                     try:
+                        existing = cursor.execute(
+                            "SELECT rowid, report_id, prompt, summary FROM reports WHERE report_id = ?",
+                            (report_id,),
+                        ).fetchone()
+                        if existing is not None:
+                            cursor.execute(
+                                """
+                                INSERT INTO reports_fts (reports_fts, rowid, report_id, prompt, summary)
+                                VALUES ('delete', ?, ?, ?, ?)
+                            """,
+                                (existing[0], existing[1], existing[2], existing[3]),
+                            )
+
                         cursor.execute(
                             """
                             INSERT OR REPLACE INTO reports
@@ -382,13 +403,14 @@ class ContextIndex:
                             ),
                         )
 
-                        # Update FTS index
+                        # Update FTS index using the exact content table rowid
+                        new_rowid = cursor.lastrowid
                         cursor.execute(
                             """
-                            INSERT OR REPLACE INTO reports_fts (report_id, prompt, summary)
-                            VALUES (?, ?, ?)
+                            INSERT INTO reports_fts (rowid, report_id, prompt, summary)
+                            VALUES (?, ?, ?, ?)
                         """,
-                            (report_id, prompt, summary),
+                            (new_rowid, report_id, prompt, summary),
                         )
 
                         cursor.execute("RELEASE SAVEPOINT index_report")
@@ -680,8 +702,8 @@ class ContextIndex:
         with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
             try:
                 cursor = conn.cursor()
+                cursor.execute("INSERT INTO reports_fts(reports_fts) VALUES('delete-all')")
                 cursor.execute("DELETE FROM reports")
-                cursor.execute("DELETE FROM reports_fts")
                 conn.commit()
             except BaseException:
                 conn.rollback()

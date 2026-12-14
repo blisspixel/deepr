@@ -580,7 +580,13 @@ def _edge_already_applied(store: BeliefStore, raw_edge: dict[str, Any], operatio
     temporal_context = _edge_temporal_context(raw_edge)
     if temporal_context and temporal_context not in edge.temporal_contexts:
         return False
-    return not provenance or provenance in edge.provenance
+    if provenance and provenance not in edge.provenance:
+        return False
+    if provenance and temporal_context:
+        expected_obs = {"provenance": provenance, "temporal_context": temporal_context}
+        if expected_obs not in edge.provenance_observations:
+            return False
+    return True
 
 
 def _operation_fully_applied(operation: dict[str, Any], store: BeliefStore) -> bool:

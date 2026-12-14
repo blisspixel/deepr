@@ -11,8 +11,17 @@ from pathlib import Path
 from typing import Any
 
 from deepr.config import runtime_data_path
+from deepr.utils.atomic_io import atomic_write_text
 
 logger = logging.getLogger(__name__)
+
+
+def _parse_utc_timestamp(value: str) -> datetime:
+    """Parse an ISO timestamp and normalize naive values to UTC."""
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 @dataclass
@@ -231,7 +240,7 @@ class JobManager:
                     continue
 
         # Sort by timestamp (newest first)
-        jobs.sort(key=lambda j: datetime.fromisoformat(j.timestamp), reverse=True)
+        jobs.sort(key=lambda j: _parse_utc_timestamp(j.timestamp), reverse=True)
 
         return jobs[:limit]
 
@@ -248,7 +257,7 @@ class JobManager:
             for line in f:
                 try:
                     record = json.loads(line)
-                    timestamp = datetime.fromisoformat(record.get("timestamp", ""))
+                    timestamp = _parse_utc_timestamp(record.get("timestamp", ""))
 
                     # Keep if not completed or not old enough
                     if record.get("status") != "completed" or timestamp >= cutoff:
@@ -259,7 +268,6 @@ class JobManager:
                     retained.append(line)
 
         if cleaned > 0:
-            with open(self.log_path, "w", encoding="utf-8") as f:
-                f.writelines(retained)
+            atomic_write_text(self.log_path, "".join(retained))
 
         return cleaned

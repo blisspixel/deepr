@@ -24,8 +24,8 @@ from openai import OpenAI
 
 logger = logging.getLogger(__name__)
 
-# Current planning family (docs/design/model-currency-2026-11-15.md).
-PLANNER_MODELS: tuple[str, ...] = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra")
+# Current planning family (docs/design/model-currency-2026-12-14.md).
+PLANNER_MODELS: tuple[str, ...] = ("gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra", "gpt-6.2-astra")
 
 
 class ResearchPlanner:

@@ -4,6 +4,60 @@
 
 ## Next round
 
+**2026-12-14 research, strict S2 evidence, model currency, and bug-hunt wave.**
+The [TKG, harness, and knowledge-system review](docs/research/tkg-harnesses-knowledge-2026-12-14.md)
+synthesizes late-2026 developments in bitemporal/epistemic graphs (Graphiti/Zep,
+Kumiho AGM belief revision, BeliefMem, TECQA, provenance-capped memory defenses),
+agentic harnesses (Hermes Agent + Honcho, OpenClaw `v2026.12.9` structured
+9-section task-state compaction, Pi session trees, OpenCode, Letta, Goose, MCP
+`2026-07-28` Tasks), and Karpathy's LLM Wiki compiler + periodic linting pattern.
+It aligns Deepr's active S1-S4 sequence with #386 (conversation-proposed
+research admitted as its own durable job), structured episode compaction,
+diff-oriented wiki/belief linting, and review-gated procedural methods while
+keeping unattended canonical writes, self-modifying skills, and unverified
+autonomy blocked.
+
+- [x] **Strict S2 historical endpoint qualification (#387, 2026-12-14).** Added
+  `src/deepr/experts/historical_evidence.py` (`pack_historical_evidence`,
+  `reconstruct_endpoint_as_of`, `reconstruct_beliefs_as_of`) so point-in-time
+  strict packets reconstruct endpoint claim, confidence, status, evidence refs,
+  and observation timestamps exclusively from retained revision events at or
+  before `observed_until` without copying live store fields. Legacy endpoints
+  without retained revision history are explicitly marked `"unknown"`. Verified
+  with the synthetic hardware offline fixture (pre-cutoff positive control,
+  post-cutoff benchmark correction + confidence-change invariance, later
+  retrospective cutoff, independent vendor statement, unrelated device isolation,
+  and preserved `temporal_edges` qualifier API).
+- [x] **Model currency and script/lifecycle repair (#388, 2026-12-14).**
+  Registered and promoted `openai/gpt-6.3-astra` (released 2026-12-11) as the
+  explicit flagship alongside `gpt-6.2-sol`, corrected Azure Foundry
+  `gpt-4o-2024-05-13` retirement from `2026-12-09` to `2027-01-14`, threaded
+  `provider` through token/cache/contract pricing and CLI notices, and moved
+  `scripts/benchmark_models.py` and `scripts/discover_models.py` off retiring
+  `gpt-4.1`/`gpt-4.1-mini`/`gpt-5-mini`/`o3` with persisted `judge_model`
+  attribution. See [model-currency-2026-12-14.md](docs/design/model-currency-2026-12-14.md).
+- [x] **Codebase bug-hunt and hardening round (2026-12-14).** Fixed provider
+  identity mismatch in `ResearchOrchestrator`, Anthropic prompt-cache prefix
+  overbilling and multi-turn block serialization, OpenRouter routing-policy
+  alignment and GPT-5/6 sampling exclusion, `NaN` bypasses in spend/admission
+  gates, key-quarantine blindness across `deepr capacity` / `auto_mode` /
+  `/api/config` / `deepr init`, live scoped-key revocation rechecks on MCP
+  `subscriptions/listen` task streams, `ContextIndex` FTS5 external-content
+  corruption on reindex/clear, CLI/UI queue priority inversion, and expert
+  temporal/perspective/corpus locking bugs.
+- [ ] **Structured episode compaction and conversation-admitted research (#386, S1-S2).**
+  Adopt OpenClaw-style structured task-state compaction (decisions, open
+  questions, bounded exact quotes, corpus/belief pointers, rejected options)
+  for long expert conversations, and admit conversation-proposed research as
+  its own durable job (queue / MCP Task) whose receipts return to the thread
+  with Pi-style branch/steering lineage.
+- [ ] **Diff-oriented knowledge and wiki linter (S2-S3).** Add a `$0`
+  structural + optional local-model lint pass across `BeliefStore`,
+  `PositionLedger`, `CorpusStore`, and `knowledge_wiki.py` flagging dangling
+  edges, unverified contradiction pairs, stale claims, orphan beliefs, and
+  superseded sources cited by live positions as reviewable proposals (never
+  silent auto-edits).
+
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
 timestamp. In a separate run the public CLI retained the identical passage

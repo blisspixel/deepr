@@ -36,7 +36,7 @@ class ResearchReviewer:
         Args:
             model: GPT-6 model to use for reasoning (gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, or gpt-6.2-astra)
         """
-        valid_models = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-astra"]
+        valid_models = ["gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.3-astra", "gpt-6.2-astra"]
         if model not in valid_models:
             raise ValueError(f"Invalid model: {model}. Must be one of {valid_models}")
 

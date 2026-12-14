@@ -141,12 +141,49 @@ def _validated_task_ids(params: dict[str, Any]) -> list[str]:
     return unique_ids
 
 
+def _make_live_task_authorizer(
+    task_store: MCPTaskStore,
+    task_id: str,
+    identity: MCPRequestIdentity | None,
+    scoped_key_store: Any | None,
+) -> Callable[[], bool] | None:
+    if (
+        scoped_key_store is None
+        or identity is None
+        or identity.authentication != "scoped_key"
+        or not identity.scoped_key_id
+    ):
+        return None
+    key_id = identity.scoped_key_id
+
+    def _still_authorized() -> bool:
+        from dataclasses import replace
+
+        try:
+            records = scoped_key_store.list_keys()
+        except Exception:
+            return False
+        record = next((item for item in records if item.key_id == key_id), None)
+        if record is None or record.revoked:
+            return False
+        live_identity = replace(identity, expert_allowlist=tuple(record.expert_allowlist))
+        try:
+            task_store.get_task_authorized(task_id, live_identity)
+        except (TaskAccessDeniedError, TaskExpiredError):
+            return False
+        return True
+
+    return _still_authorized
+
+
 def _register_task_subscriptions(
     session: ListenSession,
     task_store: MCPTaskStore | None,
     requested_task_ids: list[str],
     identity: MCPRequestIdentity | None,
     forward: SendPayload,
+    *,
+    scoped_key_store: Any | None = None,
 ) -> list[str]:
     if task_store is None or not requested_task_ids:
         return []
@@ -156,7 +193,8 @@ def _register_task_subscriptions(
             task_store.get_task_authorized(task_id, identity)
         except (TaskAccessDeniedError, TaskExpiredError):
             continue
-        sub_id = task_store.subscribe_task(task_id, forward, identity=identity)
+        is_authorized = _make_live_task_authorizer(task_store, task_id, identity, scoped_key_store)
+        sub_id = task_store.subscribe_task(task_id, forward, identity=identity, is_authorized=is_authorized)
         session.task_subscriptions.append((task_id, sub_id))
         accepted.append(task_id)
     return accepted
@@ -170,6 +208,7 @@ async def open_listen_session(
     *,
     identity: MCPRequestIdentity | None = None,
     task_store: MCPTaskStore | None = None,
+    scoped_key_store: Any | None = None,
 ) -> ListenSession:
     """Register the honored filter subset and emit the acknowledgment.
 
@@ -215,7 +254,14 @@ async def open_listen_session(
                 accepted_uris.append(uri)
         if accepted_uris:
             session.honored["resourceSubscriptions"] = accepted_uris
-        accepted_task_ids = _register_task_subscriptions(session, task_store, requested_task_ids, identity, _forward)
+        accepted_task_ids = _register_task_subscriptions(
+            session,
+            task_store,
+            requested_task_ids,
+            identity,
+            _forward,
+            scoped_key_store=scoped_key_store,
+        )
         if accepted_task_ids:
             session.honored["taskIds"] = accepted_task_ids
         await send(session.acknowledged_notification())
@@ -233,6 +279,7 @@ def make_listen_opener(
     *,
     identity_provider: Callable[[], MCPRequestIdentity | None] | None = None,
     task_store: MCPTaskStore | None = None,
+    scoped_key_store: Any | None = None,
 ) -> StreamOpener:
     """Build the transport-facing opener for ``subscriptions/listen``.
 
@@ -258,6 +305,7 @@ def make_listen_opener(
             send,
             identity=identity,
             task_store=task_store,
+            scoped_key_store=scoped_key_store,
         )
 
         async def _close(graceful: bool) -> None:

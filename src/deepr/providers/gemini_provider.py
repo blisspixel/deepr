@@ -85,6 +85,15 @@ class _FallbackGenerateContentConfig(dict[str, Any]):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
 
+    def model_dump(self, *, mode: str = "json", exclude_none: bool = True) -> dict[str, Any]:
+        del mode
+        out: dict[str, Any] = {}
+        for key, value in self.items():
+            if exclude_none and value is None:
+                continue
+            out[key] = vars(value) if isinstance(value, _FallbackThinkingConfig) else value
+        return out
+
 
 class _UnavailableGeminiClient:
     """Client shim that fails with a clear error when SDK is unavailable."""
@@ -742,16 +751,11 @@ class GeminiProvider(DeepResearchProvider):
             return citations
 
         for output in interaction.outputs:
-            if hasattr(output, "grounding_metadata"):
-                metadata = output.grounding_metadata
-                if hasattr(metadata, "grounding_chunks"):
-                    for chunk in metadata.grounding_chunks:
-                        if hasattr(chunk, "web") and chunk.web:
-                            url = getattr(chunk.web, "uri", "")
-                            title = getattr(chunk.web, "title", "")
-                            if url:
-                                citations.append({"url": url, "title": title})
-
+            metadata = getattr(output, "grounding_metadata", None)
+            for chunk in getattr(metadata, "grounding_chunks", None) or ():
+                web = getattr(chunk, "web", None)
+                if web and (url := getattr(web, "uri", "")):
+                    citations.append({"url": url, "title": getattr(web, "title", "")})
         return citations
 
     def _extract_search_query_count(self, interaction: Any) -> int:
@@ -759,13 +763,9 @@ class GeminiProvider(DeepResearchProvider):
         count = 0
         if not hasattr(interaction, "outputs") or not interaction.outputs:
             return count
-
         for output in interaction.outputs:
-            if hasattr(output, "grounding_metadata"):
-                metadata = output.grounding_metadata
-                if hasattr(metadata, "web_search_queries"):
-                    count += len(metadata.web_search_queries)
-
+            metadata = getattr(output, "grounding_metadata", None)
+            count += len(getattr(metadata, "web_search_queries", None) or ())
         return count
 
     # =========================================================================

@@ -38,7 +38,7 @@ def research():
     type=research_model_choice(),
     help="Research model (default: gpt-6.2-sol; retired deep-research ids warn)",
 )
-@click.option("--priority", "-p", default=3, type=click.IntRange(1, 5), help="Priority (1=high, 5=low)")
+@click.option("--priority", "-p", default=3, type=click.IntRange(1, 5), help="Priority (5=high, 1=low)")
 @click.option("--web-search/--no-web-search", default=True, help="Enable web search (default: enabled)")
 @click.option(
     "--cost-limit",
@@ -107,7 +107,7 @@ def submit(
     click.echo("\nConfiguration:")
     click.echo(f"   Provider: {resolved_provider}")
     click.echo(f"   Model: {model}")
-    click.echo(f"   Priority: {priority} ({'high' if priority <= 2 else 'normal' if priority <= 4 else 'low'})")
+    click.echo(f"   Priority: {priority} ({'high' if priority >= 4 else 'normal' if priority >= 2 else 'low'})")
     click.echo(f"   Web Search: {'enabled' if web_search else 'disabled'}")
     click.echo(f"   Research Mode: {research_mode}")
     if entropy_threshold is not None:
@@ -308,9 +308,9 @@ def submit(
         emitter.complete_task(op)
 
         # Save trace for later analysis
-        from pathlib import Path
+        from deepr.config import runtime_data_path
 
-        trace_path = Path(f"data/traces/submit_{job_id[:8]}.json")
+        trace_path = runtime_data_path("traces", f"submit_{job_id[:8]}.json")
         emitter.save_trace(trace_path)
 
         print_success("Job submitted successfully!")
@@ -407,7 +407,6 @@ def result(job_id: str):
         db_path = config.get("queue_db_path", "queue/research_queue.db")
         _ensure_parent_dir(db_path)
         queue = create_queue("local", db_path=db_path)
-        provider = create_provider(config.get("provider", "openai"), api_key=config.get("api_key"))
 
         async def get_result():
             full_id = await _resolve_job_id(queue, job_id)
@@ -417,6 +416,8 @@ def result(job_id: str):
             if not job or job.status is not JobStatus.COMPLETED:
                 return job, None
             if job.provider_job_id:
+                job_provider = job.provider or config.get("provider", "openai")
+                provider = create_provider(job_provider, api_key=config.get("api_key"))
                 resp = await provider.get_status(job.provider_job_id)
                 return job, resp
             return job, None
@@ -487,7 +488,6 @@ def cancel(job_id: str, yes: bool):
         db_path = config.get("queue_db_path", "queue/research_queue.db")
         _ensure_parent_dir(db_path)
         queue = create_queue("local", db_path=db_path)
-        provider = create_provider(config.get("provider", "openai"), api_key=config.get("api_key"))
         default_provider = str(config.get("provider", "openai"))
 
         loop = asyncio.new_event_loop()
@@ -510,6 +510,7 @@ def cancel(job_id: str, yes: bool):
                 return
 
             print_success("Cancelling job...")
+            provider = create_provider(job.provider or default_provider, api_key=config.get("api_key"))
             loop.run_until_complete(research_support.close_research_cancel(queue, provider, job, default_provider))
             print_success("Job cancelled successfully!")
         finally:
@@ -546,7 +547,6 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
         db_path = config.get("queue_db_path", "queue/research_queue.db")
         _ensure_parent_dir(db_path)
         queue = create_queue("local", db_path=db_path)
-        provider = create_provider(config.get("provider", "openai"), api_key=config.get("api_key"))
 
         start_time = time.time()
 
@@ -561,6 +561,7 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
         if not job:
             print_error(f"Job not found: {job_id}")
             raise click.Abort()
+        provider = create_provider(job.provider or config.get("provider", "openai"), api_key=config.get("api_key"))
 
         # Use real-time progress tracker if requested and we have a provider job ID
         if progress and job.provider_job_id:
@@ -601,6 +602,8 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
                         return updated_job, None
                     if updated_job.status is JobStatus.FAILED:
                         return updated_job, "Job failed"
+                    if updated_job.status is JobStatus.CANCELLED:
+                        return updated_job, "Job cancelled"
                     click.echo(f"  [{int(elapsed)}s] Status: {updated_job.status.name}...")
                     await asyncio.sleep(check_interval)
 
@@ -612,7 +615,7 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
         if response == "Timeout":
             print_error(f"Timeout after {timeout}s")
             raise click.Abort()
-        if response == "Job failed" or (isinstance(response, str) and response.startswith("Error:")):
+        if response in ("Job failed", "Job cancelled") or (isinstance(response, str) and response.startswith("Error:")):
             print_error(response if isinstance(response, str) else "Job failed")
             # Record failure with provider router
             try:
@@ -706,8 +709,10 @@ def trace(
 
     print_section_header(f"Trace: {job_id[:8]}...")
 
+    from deepr.config import runtime_data_path
+
     # Find trace file
-    trace_dir = Path("data/traces")
+    trace_dir = runtime_data_path("traces")
     trace_files = list(trace_dir.glob(f"*{job_id[:8]}*.json"))
 
     if not trace_files:

@@ -18,6 +18,7 @@ quality lands with the waterfall router; this module is the $0 substrate.
 
 from __future__ import annotations
 
+import asyncio
 import os
 import time
 from collections.abc import Awaitable, Callable
@@ -25,6 +26,7 @@ from typing import Any
 
 from deepr.backends.capacity import (
     _OLLAMA_DEFAULT_URL,
+    available_local_models,
     ollama_status,
     validate_owned_local_ollama_cloud_status,
     validate_owned_local_ollama_url,
@@ -229,7 +231,9 @@ def default_local_model(base_url: str | None = None, *, task_class: str = "extra
     running, detail = ollama_status(url)
     if not running:
         return None
-    names = _status_model_names(detail)
+    names = available_local_models(url) if detail.endswith(", ...") else _status_model_names(detail)
+    if not names:
+        names = _status_model_names(detail)
     if not names:
         return None
     from deepr.backends.local_fit import prefer_local_model
@@ -514,7 +518,7 @@ async def probe_local(
         owned_base_url = _base_url(base_url)
     except ValueError as error:
         return {"ok": False, "model": model, "reply": "", "latency_ms": 0, "error": str(error)}
-    chosen = model or default_local_model(owned_base_url)
+    chosen = model or await asyncio.to_thread(default_local_model, owned_base_url)
     if not chosen:
         return {"ok": False, "model": None, "reply": "", "latency_ms": 0, "error": "no local model available"}
 

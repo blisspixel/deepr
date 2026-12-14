@@ -218,9 +218,17 @@ def show(unified: bool, legacy: bool):
             click.echo("\nProvider:")
             click.echo(f"   Type: {config.get('provider', 'openai')}")
 
-            api_key = config.get("api_key") or os.getenv("OPENAI_API_KEY")
-            if api_key:
-                masked = api_key[:7] + "..." + api_key[-4:] if len(api_key) > 11 else "***"
+            from deepr.cli.commands.provider_factory import credential_presence
+
+            provider_name = str(config.get("provider", "openai"))
+            has_key, _ = credential_presence(provider_name)
+            if has_key:
+                raw_key = config.get("api_key")
+                masked = (
+                    raw_key[:7] + "..." + raw_key[-4:]
+                    if isinstance(raw_key, str) and raw_key != "***" and len(raw_key) > 11
+                    else "***"
+                )
                 click.echo(f"   API Key: {masked}")
 
             click.echo("\nStorage:")

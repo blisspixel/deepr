@@ -307,23 +307,23 @@ async function fixture(width, theme) {
   await checkLayout('research-preview-funded')
   await page.getByText('GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default.').waitFor()
   await page.getByRole('button', { name: 'Configuration' }).click()
-  const currentResearchModels = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra']
+  const currentResearchModels = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra']
   const researchValues = await page.locator('#research-configuration select').first().locator('option').evaluateAll((options) => options.map((option) => option.value))
   assert.deepEqual(researchValues, currentResearchModels)
   await page.locator('#research-configuration').getByRole('combobox').first().click()
-  await page.getByRole('listbox').getByText('GPT-6.2 Astra (Explicit flagship)').waitFor()
+  await page.getByRole('listbox').getByText('GPT-6.3 Astra (Explicit flagship)').waitFor()
   await page.keyboard.press('Escape')
   await page.goto(`${base}/settings`)
   await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor()
   await page.getByText('Default Model').waitFor()
   await page.getByRole('combobox').filter({ hasText: 'GPT-6.2 Sol (current default)' }).click()
-  await page.getByRole('listbox').getByText('GPT-6.2 Astra', { exact: true }).waitFor()
+  await page.getByRole('listbox').getByText('GPT-6.3 Astra', { exact: true }).waitFor()
   const settingsOptions = await page.getByRole('listbox').getByRole('option').allTextContents()
   assert.deepEqual(settingsOptions, [
     'GPT-6.2 Sol (current default)',
     'GPT-6.1 Terra',
     'GPT-6 Luna',
-    'GPT-6.2 Astra',
+    'GPT-6.3 Astra',
   ])
   await page.keyboard.press('Escape')
   await page.goto(`${base}/help`)

@@ -390,7 +390,7 @@ SAMPLE_JOBS = [
     # Today
     {
         "prompt": "Comprehensive analysis of quantum error correction breakthroughs in 2025-2026, including surface codes, topological approaches, and implications for fault-tolerant quantum computing",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.05,
         "tokens": 45200,
         "hours_ago": 2,
@@ -404,7 +404,7 @@ SAMPLE_JOBS = [
     },
     {
         "prompt": "Deep dive into React Server Components vs traditional SSR: performance benchmarks, developer experience, and migration strategies",
-        "model": "openai/o4-mini-deep-research",
+        "model": "openai/gpt-6.1-terra",
         "cost": 0.19,
         "tokens": 38400,
         "hours_ago": 8,
@@ -412,7 +412,7 @@ SAMPLE_JOBS = [
     # Yesterday
     {
         "prompt": "State of autonomous vehicle regulation worldwide: liability frameworks, safety standards, and insurance models as of early 2026",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.05,
         "tokens": 51000,
         "hours_ago": 18,
@@ -427,14 +427,14 @@ SAMPLE_JOBS = [
     # 2 days ago
     {
         "prompt": "Analysis of global semiconductor supply chain resilience post-CHIPS Act: TSMC, Samsung, and Intel foundry strategies",
-        "model": "openai/o4-mini-deep-research",
+        "model": "openai/gpt-6.1-terra",
         "cost": 0.21,
         "tokens": 42000,
         "hours_ago": 52,
     },
     {
         "prompt": "CRISPR gene therapy clinical trial outcomes 2024-2026: sickle cell, beta-thalassemia, and hereditary blindness",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.06,
         "tokens": 47500,
         "hours_ago": 55,
@@ -442,7 +442,7 @@ SAMPLE_JOBS = [
     # 3 days ago
     {
         "prompt": "Comprehensive guide to Rust async runtime internals: Tokio vs async-std vs smol architecture comparisons",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.05,
         "tokens": 39500,
         "hours_ago": 75,
@@ -458,14 +458,14 @@ SAMPLE_JOBS = [
     # 5-6 days ago
     {
         "prompt": "Impact of generative AI on software engineering productivity: empirical studies, developer surveys, and economic modeling",
-        "model": "openai/o4-mini-deep-research",
+        "model": "openai/gpt-6.1-terra",
         "cost": 0.2,
         "tokens": 35000,
         "hours_ago": 125,
     },
     {
         "prompt": "Comparative analysis of central bank digital currencies: technical architectures, privacy models, and adoption timelines",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.07,
         "tokens": 52000,
         "hours_ago": 140,
@@ -473,7 +473,7 @@ SAMPLE_JOBS = [
     # 7-8 days ago
     {
         "prompt": "Behavioral economics of subscription pricing: nudge theory applications, churn prediction models, and ethical considerations",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.06,
         "tokens": 44000,
         "hours_ago": 170,
@@ -488,14 +488,14 @@ SAMPLE_JOBS = [
     # 9-10 days ago
     {
         "prompt": "Post-quantum cryptography migration strategies for enterprise systems: NIST standards, hybrid approaches, and timeline planning",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.07,
         "tokens": 48000,
         "hours_ago": 220,
     },
     {
         "prompt": "Microplastics in human tissue: latest epidemiological findings, health risk models, and regulatory responses worldwide",
-        "model": "openai/o4-mini-deep-research",
+        "model": "openai/gpt-6.1-terra",
         "cost": 0.17,
         "tokens": 37000,
         "hours_ago": 240,
@@ -510,7 +510,7 @@ SAMPLE_JOBS = [
     },
     {
         "prompt": "WebAssembly beyond the browser: edge computing, plugin systems, and server-side adoption patterns in 2025-2026",
-        "model": "openai/o3-deep-research",
+        "model": "openai/gpt-6.2-sol",
         "cost": 0.04,
         "tokens": 36000,
         "hours_ago": 290,

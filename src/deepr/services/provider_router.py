@@ -181,6 +181,9 @@ class ProviderRouter:
 
             scores[provider_name] = score
 
+        if not scores:
+            return self.available_providers[0]
+
         # Return highest-scoring provider
         return max(scores.items(), key=lambda x: x[1])[0]
 
@@ -246,10 +249,10 @@ def create_router_from_env() -> ProviderRouter:
     if os.getenv("ANTHROPIC_API_KEY"):
         available.append("anthropic")
 
-    if os.getenv("AZURE_OPENAI_API_KEY"):
+    if os.getenv("AZURE_OPENAI_KEY") or os.getenv("AZURE_OPENAI_API_KEY"):
         available.append("azure")
 
     if not available:
-        raise ValueError("No provider API keys found. Set OPENAI_API_KEY, ANTHROPIC_API_KEY, or AZURE_OPENAI_API_KEY")
+        raise ValueError("No provider API keys found. Set OPENAI_API_KEY, ANTHROPIC_API_KEY, or AZURE_OPENAI_KEY")
 
     return ProviderRouter(available)

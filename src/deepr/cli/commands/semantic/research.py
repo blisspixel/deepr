@@ -250,7 +250,7 @@ def research(
     if preview and model and not auto_mode:
         from deepr.cli.model_choices import model_note
 
-        if note := model_note(model):
+        if note := model_note(model, provider=provider or None):
             click.echo(note, err=True)
 
     # Handle auto mode for single query
@@ -560,11 +560,7 @@ def check(claim: str, sources: str | None, provider: str | None, model: str | No
     from deepr.cli.validation import validate_prompt
 
     # Validate claim
-    try:
-        claim = validate_prompt(claim, max_length=5000, field_name="claim")
-    except click.UsageError as e:
-        click.echo(f"Error: {e}", err=True)
-        return
+    claim = validate_prompt(claim, max_length=5000, field_name="claim")
 
     require_metered_interface("Fact verification")
 
@@ -850,7 +846,7 @@ def _run_batch_research(
                 for r in result.results
             ],
         }
-        console.print(json.dumps(output, indent=2))
+        click.echo(json.dumps(output, indent=2))
 
 
 def _run_auto_research(

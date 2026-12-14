@@ -119,7 +119,12 @@ class FindingsStore:
         Args:
             db_path: Path to database file (default: data/findings.db)
         """
-        self._db_path = db_path or DEFAULT_DB_PATH
+        if db_path is not None:
+            self._db_path = db_path
+        else:
+            from deepr.config import runtime_data_path
+
+            self._db_path = runtime_data_path("findings.db")
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(
             str(self._db_path),
@@ -298,22 +303,25 @@ class FindingsStore:
             return []
 
         # Score candidates using TF-IDF-like scoring
-        scored = []
-        total_docs = len(self._doc_lengths)
+        with self._lock:
+            scored = []
+            total_docs = len(self._doc_lengths)
 
-        for finding_id in candidates:
-            score = self._calculate_relevance_score(finding_id, query_tokens, total_docs)
-            scored.append((finding_id, score))
+            for finding_id in candidates:
+                score = self._calculate_relevance_score(finding_id, query_tokens, total_docs)
+                scored.append((finding_id, score))
 
         # Sort by score
         scored.sort(key=lambda x: x[1], reverse=True)
 
-        # Retrieve top findings
-        result = []
-        for finding_id, _score in scored[:top_k]:
+        # Retrieve top findings that meet min_confidence
+        result: list[StoredFinding] = []
+        for finding_id, _score in scored:
             finding = await self._get_finding(finding_id)
             if finding and finding.confidence >= min_confidence:
                 result.append(finding)
+                if len(result) >= top_k:
+                    break
 
         return result
 
@@ -331,14 +339,15 @@ class FindingsStore:
         Returns:
             List of findings
         """
-        rows = self._conn.execute(
-            """SELECT id, job_id, phase, text, confidence, source,
-                      finding_type, timestamp, metadata_json
-               FROM findings
-               WHERE job_id = ? AND phase = ?
-               ORDER BY timestamp""",
-            (job_id, phase),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                """SELECT id, job_id, phase, text, confidence, source,
+                          finding_type, timestamp, metadata_json
+                   FROM findings
+                   WHERE job_id = ? AND phase = ?
+                   ORDER BY timestamp""",
+                (job_id, phase),
+            ).fetchall()
 
         return [StoredFinding.from_row(row) for row in rows]
 
@@ -354,14 +363,15 @@ class FindingsStore:
         Returns:
             List of all findings
         """
-        rows = self._conn.execute(
-            """SELECT id, job_id, phase, text, confidence, source,
-                      finding_type, timestamp, metadata_json
-               FROM findings
-               WHERE job_id = ?
-               ORDER BY phase, timestamp""",
-            (job_id,),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                """SELECT id, job_id, phase, text, confidence, source,
+                          finding_type, timestamp, metadata_json
+                   FROM findings
+                   WHERE job_id = ?
+                   ORDER BY phase, timestamp""",
+                (job_id,),
+            ).fetchall()
 
         return [StoredFinding.from_row(row) for row in rows]
 
@@ -412,27 +422,28 @@ class FindingsStore:
         Returns:
             Statistics dictionary
         """
-        if job_id:
-            row = self._conn.execute(
-                """SELECT COUNT(*), AVG(confidence), COUNT(DISTINCT phase)
-                   FROM findings WHERE job_id = ?""",
-                (job_id,),
-            ).fetchone()
-        else:
-            row = self._conn.execute(
-                """SELECT COUNT(*), AVG(confidence), COUNT(DISTINCT job_id)
-                   FROM findings"""
-            ).fetchone()
+        with self._lock:
+            if job_id:
+                row = self._conn.execute(
+                    """SELECT COUNT(*), AVG(confidence), COUNT(DISTINCT phase)
+                       FROM findings WHERE job_id = ?""",
+                    (job_id,),
+                ).fetchone()
+            else:
+                row = self._conn.execute(
+                    """SELECT COUNT(*), AVG(confidence), COUNT(DISTINCT job_id)
+                       FROM findings"""
+                ).fetchone()
 
-        count, avg_conf, distinct = row
+            count, avg_conf, distinct = row
 
-        return {
-            "total_findings": count or 0,
-            "average_confidence": avg_conf or 0.0,
-            "distinct_jobs_or_phases": distinct or 0,
-            "unique_tokens": len(self._token_index),
-            "indexed_documents": len(self._doc_lengths),
-        }
+            return {
+                "total_findings": count or 0,
+                "average_confidence": avg_conf or 0.0,
+                "distinct_jobs_or_phases": distinct or 0,
+                "unique_tokens": len(self._token_index),
+                "indexed_documents": len(self._doc_lengths),
+            }
 
     async def _get_candidates(
         self,
@@ -450,22 +461,23 @@ class FindingsStore:
         Returns:
             Set of candidate finding IDs
         """
-        candidates: set[str] = set()
+        with self._lock:
+            candidates: set[str] = set()
 
-        for token in query_tokens:
-            if token in self._token_index:
-                candidates.update(self._token_index[token].keys())
+            for token in query_tokens:
+                if token in self._token_index:
+                    candidates.update(self._token_index[token].keys())
 
-        # Filter to job and phase
-        if phase is not None:
-            rows = self._conn.execute(
-                "SELECT id FROM findings WHERE job_id = ? AND phase = ?", (job_id, phase)
-            ).fetchall()
-        else:
-            rows = self._conn.execute("SELECT id FROM findings WHERE job_id = ?", (job_id,)).fetchall()
+            # Filter to job and phase
+            if phase is not None:
+                rows = self._conn.execute(
+                    "SELECT id FROM findings WHERE job_id = ? AND phase = ?", (job_id, phase)
+                ).fetchall()
+            else:
+                rows = self._conn.execute("SELECT id FROM findings WHERE job_id = ?", (job_id,)).fetchall()
 
-        valid_ids = {row[0] for row in rows}
-        return candidates & valid_ids
+            valid_ids = {row[0] for row in rows}
+            return candidates & valid_ids
 
     def _calculate_relevance_score(
         self,
@@ -514,12 +526,13 @@ class FindingsStore:
         Returns:
             StoredFinding or None
         """
-        row = self._conn.execute(
-            """SELECT id, job_id, phase, text, confidence, source,
-                      finding_type, timestamp, metadata_json
-               FROM findings WHERE id = ?""",
-            (finding_id,),
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                """SELECT id, job_id, phase, text, confidence, source,
+                          finding_type, timestamp, metadata_json
+                   FROM findings WHERE id = ?""",
+                (finding_id,),
+            ).fetchone()
 
         if not row:
             return None

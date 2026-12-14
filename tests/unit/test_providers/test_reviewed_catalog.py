@@ -19,6 +19,7 @@ from deepr.routing.auto_mode import _enrich_with_provisional
 @pytest.mark.parametrize(
     "model,input_rate,cached_rate,output_rate",
     [
+        ("gpt-6.3-astra", 8.0, 0.4, 40.0),
         ("gpt-6.2-astra", 8.0, 0.4, 40.0),
         ("gpt-6.2-sol", 2.0, 0.1, 10.0),
         ("gpt-6-astra", 10.0, 1.0, 50.0),
@@ -46,7 +47,7 @@ def test_reviewed_releases_resolve_exact_prices(model, input_rate, cached_rate, 
 
 @pytest.mark.parametrize(
     "model",
-    ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"],
+    ["gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna"],
 )
 def test_reviewed_openai_long_context_boundary(model):
     base = get_token_pricing(model)
@@ -86,6 +87,7 @@ def test_promoted_releases_are_selectable_and_preview_rows_stay_out():
     promoted = {key for key, cap in REVIEWED_CAPABILITIES.items() if not cap.preview_only}
     preview = {key for key, cap in REVIEWED_CAPABILITIES.items() if cap.preview_only}
     assert "openai/gpt-6.2-sol" in promoted
+    assert "openai/gpt-6.3-astra" in promoted
     assert "openai/gpt-6.2-astra" in promoted
     assert "gemini/gemini-4-neon" in promoted
     assert "gemini/gemini-4-hydrogen" in promoted

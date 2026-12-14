@@ -55,9 +55,10 @@ logger = logging.getLogger(__name__)
 
 def _provider_identity(provider: DeepResearchProvider) -> str:
     """Return an adapter-declared pricing identity, or its concrete class name."""
-    declared = getattr(provider, "provider_name", "")
-    if isinstance(declared, str) and declared.strip():
-        return declared.strip()
+    for attr in ("provider_key", "provider_name"):
+        declared = getattr(provider, attr, "")
+        if isinstance(declared, str) and declared.strip():
+            return declared.strip()
     return provider.__class__.__name__
 
 
@@ -524,6 +525,8 @@ class ResearchOrchestrator:
                 raise ValueError(f"Job {job_id} is not completed (status: {response.status})")
 
             op.add_event("fetch_status_complete", {"status": response.status})
+            cost_record = self._cost_tracking.get(job_id) or {}
+            tracker_job_id = str(cost_record.get("internal_job_id") or job_id)
             self._settle_completion_with_operation(
                 job_id,
                 response,
@@ -542,8 +545,8 @@ class ResearchOrchestrator:
             op.set_attribute("raw_text_length", len(raw_text))
 
             # Extract findings for temporal tracking (6.4)
-            if self._enable_temporal and job_id in self._temporal_trackers:
-                tracker = self._temporal_trackers[job_id]
+            tracker = self._temporal_trackers.get(tracker_job_id) or self._temporal_trackers.get(job_id)
+            if self._enable_temporal and tracker is not None:
                 structured = self._context_chainer.structure_phase_output(
                     raw_output=raw_text,
                     phase=1,  # Single-phase research
@@ -557,7 +560,7 @@ class ResearchOrchestrator:
                         "open_questions": len(structured.open_questions),
                     },
                 )
-                self._emitter.set_temporal_tracker(tracker, job_id=job_id)
+                self._emitter.set_temporal_tracker(tracker, job_id=tracker_job_id)
 
             # Extract metadata for title generation
             title = response.metadata.get("report_title", "Research Report") if response.metadata else "Research Report"

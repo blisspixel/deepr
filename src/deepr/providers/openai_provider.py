@@ -82,6 +82,7 @@ class OpenAIProvider(DeepResearchProvider):
             # The bare "o3" and "o4-mini" ids are their own (retiring) models
             # and are never expanded to a shut-down deep-research id; that
             # expansion also mismatched the reserved price.
+            "gpt-6.3-astra": "gpt-6.3-astra",
             "gpt-6.2-sol": "gpt-6.2-sol",
             "gpt-6.2-astra": "gpt-6.2-astra",
             "gpt-6.1-sol": "gpt-6.1-sol",
@@ -141,8 +142,8 @@ class OpenAIProvider(DeepResearchProvider):
                     "max_tool_calls": request.max_tool_calls if tools else None,
                 }
 
-                # Add reasoning parameters (GPT-5 and o-series models)
-                if request.reasoning_effort or model.startswith(("gpt-5", "o3", "o4")):
+                # Add reasoning parameters (GPT-5, GPT-6, and o-series models)
+                if request.reasoning_effort or model.startswith(("gpt-5", "gpt-6", "o3", "o4")):
                     reasoning = {"summary": "auto"}
                     if request.reasoning_effort:
                         reasoning["effort"] = request.reasoning_effort

@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add strict point-in-time historical evidence packing
+  (`deepr.experts.historical_evidence.pack_historical_evidence`,
+  `reconstruct_endpoint_as_of`) reconstructing endpoint claim, confidence,
+  status, and evidence strictly from retained revision history at or before
+  `observed_until` while marking un-reconstructable legacy endpoints unknown
+  and keeping `temporal_edges` intact (#387).
+- Register and promote `openai/gpt-6.3-astra` (released 2026-12-11) as the
+  explicit flagship alongside `gpt-6.2-sol`, correct Azure Foundry
+  `gpt-4o-2024-05-13` retirement to `2027-01-14`, thread provider-scoped pricing
+  and lifecycle lookups through settlement and CLI notices, and update
+  `scripts/benchmark_models.py` and `scripts/discover_models.py` off retiring
+  `gpt-4.1`/`gpt-4.1-mini`/`gpt-5-mini`/`o3` while recording `judge_model` in
+  saved benchmark results (#388).
+- Add late-2026 research synthesis covering temporal knowledge graphs, agentic
+  harnesses, and compiled knowledge systems
+  (`docs/research/tkg-harnesses-knowledge-2026-12-14.md`) and align `ROADMAP.md`
+  with #386, structured episode compaction, and diff-oriented knowledge linting.
+- Fix verified bugs across providers, kernel, security, MCP Tasks, storage,
+  CLI, web, and experts:
+  - Fix `ResearchOrchestrator._provider_identity` (`provider_key`) and temporal
+    tracker lookup by `internal_job_id`; resolve per-job providers in
+    `JobPoller` and CLI `research result/cancel/wait`.
+  - Fix `AnthropicProvider` cache-rate prefix overbilling, multi-turn Pydantic
+    content-block serialization, `cached_input_tokens` settlement, and snapshot
+    preservation; align `openrouter_completion` routing policy (`only`,
+    `data_collection: deny`, `max_price.request: 0.0`) and omit `temperature`
+    for GPT-5/6/o-series models; guard `None` usage/grounding/choices fields in
+    Gemini, Grok, and Azure Foundry adapters.
+  - Reject `NaN`/non-finite spend and quality scores in `PermissionEnforcer`,
+    `admission`, `selection`, and `waterfall`.
+  - Restore read-only key presence detection across quarantined env vars in
+    `deepr capacity`, `auto_mode`, `deepr init`, `deepr config show --legacy`,
+    and web `GET /api/config`.
+  - Fix `ContextIndex` SQLite FTS5 corruption on `index_reports(force=True)`
+    and `clear()`, `FindingsStore` `min_confidence` pre-slice filtering and
+    read locking, `SQLiteQueue` per-connection PRAGMAs and `BEGIN IMMEDIATE`
+    transactions, and `openrouter_attended_research` reservation leak on proxy
+    rejection.
+  - Fix MCP Tasks post-`on_start` `CreateTaskResult`, premature `JobManager`
+    cancellation race, pending input cleanup on terminal states/mixed declines,
+    live scoped-key revocation rechecks on `subscriptions/listen` streams, and
+    SSE drain write timeout.
+  - Fix `what_changed` archived claims and future confidence leakage,
+    `PositionLedger.as_of` whitespace handling, `_edge_already_applied`
+    `(provenance, temporal_context)` pair checks, `assemble_brief` orientation
+    filtering, `CorpusStore` locking/self-supersede protection, naive/aware UTC
+    normalization, CLI/UI priority alignment with `SQLiteQueue` (`ORDER BY
+    priority DESC`), `deepr doctor` local Ollama check name, `deepr interactive`
+    model routing/expert listing, web stale cleanup event parity, and demo seed
+    model currency.
+
 ## [2.51.19] - 2026-12-08
 
 - Adopt the shared `agent-baseline v1` instructions in `AGENTS.md` and add

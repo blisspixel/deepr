@@ -7,6 +7,7 @@ adapters, read provider state, or make network calls.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -257,5 +258,5 @@ def _blocked_reason(candidates: tuple[BackendCandidate, ...]) -> str:
 def _validate_optional_score(label: str, value: float | None) -> None:
     if value is None:
         return
-    if isinstance(value, bool) or value < 0.0 or value > 1.0:
+    if isinstance(value, bool) or not math.isfinite(value) or value < 0.0 or value > 1.0:
         raise ValueError(f"{label} must be between 0 and 1")

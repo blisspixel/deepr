@@ -6,6 +6,7 @@ and understands the timeline of learning.
 
 import json
 import logging
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,6 +17,14 @@ logger = logging.getLogger(__name__)
 def _utc_now() -> datetime:
     """Return current UTC time (timezone-aware)."""
     return datetime.now(UTC)
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _parse_utc(value: str) -> datetime:
+    return _as_utc(datetime.fromisoformat(value))
 
 
 @dataclass
@@ -35,14 +44,14 @@ class KnowledgeFact:
         """Check if this fact is still current."""
         if self.superseded_by:
             return False
-        if self.valid_until and datetime.now(UTC) > self.valid_until:
+        if self.valid_until and datetime.now(UTC) >= _as_utc(self.valid_until):
             return False
         return True
 
     @property
     def age_days(self) -> int:
         """Get age of this fact in days."""
-        return (datetime.now(UTC) - self.learned_at).days
+        return (datetime.now(UTC) - _as_utc(self.learned_at)).days
 
 
 @dataclass
@@ -91,17 +100,17 @@ class TemporalKnowledgeTracker:
         safe_name = safe_name.replace(" ", "_").lower()
         return self.base_path / safe_name
 
-    def _generate_fact_id(self, topic: str, learned_at: datetime) -> str:
+    def _generate_fact_id(self, topic: str, learned_at: datetime, *, unique: bool = False) -> str:
         """Generate unique ID for a fact.
 
-        Includes microseconds so two facts on the same topic recorded within the
-        same wall-clock second do not collide (a same-second collision would
-        overwrite one fact in facts_by_id and undercount the temporal stats).
+        Includes microseconds and an optional random suffix so rapid writes on
+        Windows (coarse timer granularity) cannot collide in ``facts_by_id``.
         """
-        timestamp = learned_at.strftime("%Y%m%d_%H%M%S_%f")
+        timestamp = _as_utc(learned_at).strftime("%Y%m%d_%H%M%S_%f")
         topic_slug = "".join(c for c in topic[:30] if c.isalnum() or c in (" ", "-", "_"))
         topic_slug = topic_slug.replace(" ", "_").lower()
-        return f"{topic_slug}_{timestamp}"
+        base = f"{topic_slug}_{timestamp}"
+        return f"{base}_{uuid.uuid4().hex[:8]}" if unique else base
 
     def _load(self):
         """Load temporal knowledge from disk."""
@@ -116,27 +125,25 @@ class TemporalKnowledgeTracker:
                         fact = KnowledgeFact(
                             topic=fact_data["topic"],
                             fact_text=fact_data["fact_text"],
-                            learned_at=datetime.fromisoformat(fact_data["learned_at"]),
+                            learned_at=_parse_utc(fact_data["learned_at"]),
                             source=fact_data["source"],
                             confidence=fact_data["confidence"],
                             superseded_by=fact_data.get("superseded_by"),
-                            valid_until=datetime.fromisoformat(fact_data["valid_until"])
-                            if fact_data.get("valid_until")
-                            else None,
+                            valid_until=_parse_utc(fact_data["valid_until"]) if fact_data.get("valid_until") else None,
                         )
                         facts.append(fact)
 
                         # Add to fast lookup
                         fact_id = self._generate_fact_id(fact.topic, fact.learned_at)
+                        while fact_id in self.facts_by_id:
+                            fact_id = self._generate_fact_id(fact.topic, fact.learned_at, unique=True)
                         self.facts_by_id[fact_id] = fact
 
                     self.knowledge_by_topic[topic] = KnowledgeEvolution(
                         topic=topic,
                         facts=facts,
                         contradictions_detected=evolution_data.get("contradictions_detected", 0),
-                        last_updated=datetime.fromisoformat(
-                            evolution_data.get("last_updated", datetime.now(UTC).isoformat())
-                        ),
+                        last_updated=_parse_utc(evolution_data.get("last_updated", datetime.now(UTC).isoformat())),
                     )
 
                 self.stale_topics = set(data.get("stale_topics", []))
@@ -201,7 +208,7 @@ class TemporalKnowledgeTracker:
 
         # Calculate expiration if time-sensitive
         valid_until = None
-        if valid_for_days:
+        if valid_for_days is not None:
             valid_until = now + timedelta(days=valid_for_days)
 
         # Create fact
@@ -214,8 +221,8 @@ class TemporalKnowledgeTracker:
             valid_until=valid_until,
         )
 
-        # Generate ID
-        fact_id = self._generate_fact_id(topic, now)
+        # Generate ID (unique suffix avoids Windows timer-resolution collisions)
+        fact_id = self._generate_fact_id(topic, now, unique=True)
         self.facts_by_id[fact_id] = fact
 
         # Add to topic evolution
@@ -259,8 +266,8 @@ class TemporalKnowledgeTracker:
         for topic, evolution in self.knowledge_by_topic.items():
             current_facts = evolution.get_current_facts()
             if current_facts:
-                newest_fact = max(current_facts, key=lambda f: f.learned_at)
-                if newest_fact.learned_at < cutoff:
+                newest_fact = max(current_facts, key=lambda f: _as_utc(f.learned_at))
+                if _as_utc(newest_fact.learned_at) < cutoff:
                     stale.append(topic)
                     self.stale_topics.add(topic)
 
@@ -289,7 +296,7 @@ class TemporalKnowledgeTracker:
 
         # Check for expired facts
         for fact in current_facts:
-            if fact.valid_until and datetime.now(UTC) > fact.valid_until:
+            if fact.valid_until and datetime.now(UTC) >= _as_utc(fact.valid_until):
                 return True
 
         return False

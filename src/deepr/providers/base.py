@@ -75,7 +75,14 @@ class UsageStats:
     cost: float | None = 0.0  # Calculated cost in USD; None when the model identity is missing
 
     @classmethod
-    def calculate_cost(cls, input_tokens: int, output_tokens: int, model: str) -> float:
+    def calculate_cost(
+        cls,
+        input_tokens: int,
+        output_tokens: int,
+        model: str,
+        *,
+        provider: str | None = None,
+    ) -> float:
         """
         Calculate cost based on token usage and model.
 
@@ -86,7 +93,7 @@ class UsageStats:
         """
         from .registry import get_token_pricing
 
-        prices = get_token_pricing(model, input_tokens=input_tokens)
+        prices = get_token_pricing(model, input_tokens=input_tokens, provider=provider)
 
         input_cost = (input_tokens / 1_000_000) * prices["input"]
         output_cost = (output_tokens / 1_000_000) * prices["output"]
@@ -101,6 +108,7 @@ class UsageStats:
         model: str,
         *,
         cached_input_tokens: int = 0,
+        provider: str | None = None,
     ) -> float:
         """Calculate cost when a provider reports discounted cached input."""
         from .registry import get_cached_input_pricing, get_token_pricing
@@ -110,8 +118,8 @@ class UsageStats:
         normalized_cached = min(max(int(cached_input_tokens), 0), normalized_input)
         non_cached_input = normalized_input - normalized_cached
 
-        prices = get_token_pricing(model, input_tokens=normalized_input)
-        cached_input_rate = get_cached_input_pricing(model, input_tokens=normalized_input)
+        prices = get_token_pricing(model, input_tokens=normalized_input, provider=provider)
+        cached_input_rate = get_cached_input_pricing(model, input_tokens=normalized_input, provider=provider)
         if cached_input_rate is None:
             cached_input_rate = prices["input"]
 

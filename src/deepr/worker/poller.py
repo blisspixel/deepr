@@ -15,7 +15,7 @@ from ..experts.research_cost_gate import (
     restore_research_cost_reservation,
     settle_research_cost,
 )
-from ..providers import create_provider
+from ..providers import ProviderType, create_provider
 from ..providers.base import DeepResearchProvider, ResearchResponse
 from ..queue import create_queue
 from ..queue.base import JobStatus, QueueBackend, ResearchJob
@@ -32,6 +32,16 @@ logger = logging.getLogger(__name__)
 _MAX_CONCURRENT_POLLS = 8
 _MIN_POLL_INTERVAL_SECONDS = 30
 _MAX_PROVIDER_RECONCILIATION_AGE = timedelta(hours=24)
+
+
+_PROVIDER_TYPES: dict[str, ProviderType] = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "azure": "azure",
+    "gemini": "gemini",
+    "xai": "xai",
+    "azure-foundry": "azure-foundry",
+}
 
 
 def _response_content(response: ResearchResponse) -> str:
@@ -82,7 +92,9 @@ class JobPoller:
 
         # Load config
         config = load_config()
+        self._config = config
         self._reservation_provider = str(config.get("provider") or "openai")
+        self._explicit_provider = provider is not None
 
         # Initialize components
         self.queue: QueueBackend = queue or create_queue(
@@ -96,12 +108,34 @@ class JobPoller:
         self.provider: DeepResearchProvider = provider or create_provider(
             config.get("provider", "openai"), api_key=config.get("api_key")
         )
+        self._providers: dict[str, DeepResearchProvider] = {}
 
         self.cost_controller = CostController(
             max_cost_per_job=float(config.get("max_cost_per_job", 1.0)),
             max_daily_cost=float(config.get("max_daily_cost", 2.0)),
             max_monthly_cost=float(config.get("max_monthly_cost", 5.0)),
         )
+
+    def _provider_for_job(self, job: ResearchJob) -> DeepResearchProvider:
+        """Resolve the provider adapter matching ``job.provider``."""
+        raw_provider = getattr(job, "provider", None)
+        job_provider = raw_provider.strip().lower() if isinstance(raw_provider, str) else ""
+        if not job_provider:
+            return self.provider
+        default_key = getattr(self.provider, "provider_key", None)
+        default_name = default_key.strip().lower() if isinstance(default_key, str) and default_key.strip() else ""
+        if job_provider in {default_name, self._reservation_provider.strip().lower()}:
+            return self.provider
+        if self._explicit_provider and not default_name:
+            return self.provider
+        if job_provider in self._providers:
+            return self._providers[job_provider]
+        provider_type = _PROVIDER_TYPES.get(job_provider)
+        if provider_type is None:
+            raise ValueError(f"Unknown provider: {job_provider}")
+        resolved = create_provider(provider_type)
+        self._providers[job_provider] = resolved
+        return resolved
 
     async def start(self) -> None:
         """Start the polling worker."""
@@ -219,7 +253,8 @@ class JobPoller:
                 return
 
             # Get status from provider
-            response = await self.provider.get_status(job.provider_job_id)
+            provider = self._provider_for_job(job)
+            response = await provider.get_status(job.provider_job_id)
 
             provider_status = classify_provider_status(response.status)
             logger.debug("Job %s provider status class: %s", job.id, provider_status)
@@ -273,7 +308,8 @@ class JobPoller:
         cancellation_confirmed = False
         if first_attempt and job.provider_job_id:
             try:
-                cancellation_confirmed = bool(await self.provider.cancel_job(job.provider_job_id))
+                provider = self._provider_for_job(job)
+                cancellation_confirmed = bool(await provider.cancel_job(job.provider_job_id))
             except Exception:
                 logger.warning("Provider cancellation failed for expired reconciliation job %s", job.id)
 
@@ -388,7 +424,8 @@ class JobPoller:
         """Remove provider uploads and clear their durable cleanup metadata."""
         from ..cli.commands.run_submission import cleanup_persisted_uploads
 
-        if not await cleanup_persisted_uploads(self.provider, job):
+        provider = self._provider_for_job(job)
+        if not await cleanup_persisted_uploads(provider, job):
             raise RuntimeError(f"Provider upload cleanup incomplete for completed job {job.id}")
         has_cleanup_metadata = bool(job.metadata.get("provider_file_ids") or job.metadata.get("vector_store_id"))
         if has_cleanup_metadata and not await self.queue.clear_cleanup_metadata(job.id):
@@ -403,8 +440,9 @@ class JobPoller:
 
             content = _response_content(response)
             report_saved = bool(content.strip())
+            report_location = "report.md"
             if report_saved:
-                await self.storage.save_report(
+                saved = await self.storage.save_report(
                     job_id=job.id,
                     filename="report.md",
                     content=content.encode("utf-8"),
@@ -416,13 +454,16 @@ class JobPoller:
                         "provider_job_id": job.provider_job_id,
                     },
                 )
+                saved_url = getattr(saved, "url", None)
+                if isinstance(saved_url, str) and saved_url:
+                    report_location = saved_url
 
             cost, tokens = authoritative_completion_usage(job, response)
             reservation, cost = self._record_completion_cost(job, cost=cost, tokens=tokens)
 
             results_updated = await self.queue.update_results(
                 job_id=job.id,
-                report_paths={"markdown": "report.md"} if report_saved else {},
+                report_paths={"markdown": report_location} if report_saved else {},
                 cost=cost,
                 tokens_used=tokens,
             )

@@ -84,7 +84,7 @@ export default function Settings() {
   const [activeSection, setActiveSection] = useState('general')
   const [formData, setFormData] = useState({
     default_model: DEFAULT_RESEARCH_MODEL,
-    default_priority: '1',
+    default_priority: '3',
     enable_web_search: false,
     daily_limit: '0',
     monthly_limit: '0',
@@ -232,9 +232,9 @@ export default function Settings() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="1">High</SelectItem>
+                        <SelectItem value="5">High</SelectItem>
                         <SelectItem value="3">Normal</SelectItem>
-                        <SelectItem value="5">Low</SelectItem>
+                        <SelectItem value="1">Low</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
