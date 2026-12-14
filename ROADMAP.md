@@ -1239,9 +1239,15 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.19)
+## Current Status (v2.51.20)
 
-v2.51.19 updates the model registry and new-request defaults (`gpt-6.2-sol`,
+v2.51.20 adds `openai/gpt-6.3-astra` and December 2026 model currency (#388),
+the strict S2 historical evidence boundary (#387), protocol-neutral durable
+expert-conversation takes and 9-section structured episode compaction (#386),
+the `$0` diff-oriented knowledge linter (`deepr expert lint`) and strict S2 CLI
+(`deepr expert history-pack`), live-validated #315 belief attribution delivery
+fixes, and multi-round provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
+work updated the model registry and new-request defaults (`gpt-6.2-sol`,
 `gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
 deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
 extension (`io.modelcontextprotocol/tasks`, #367), repairs S2 historical evidence
@@ -4777,7 +4783,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.19. The active release plan governs work and future criteria; older
+v2.51.20. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

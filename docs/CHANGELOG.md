@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.20] - 2026-12-14
+
 - Add protocol-neutral durable expert-conversation takes
   (`deepr.experts.conversation.takes`: propose without dispatch, host
   admit/edit/decline bounded by parent session budget, isolated budget
