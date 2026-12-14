@@ -4,13 +4,13 @@ export const MODELS = [
   { value: 'gpt-6.2-sol', label: 'GPT-6.2 Sol', description: 'Current deep research default' },
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', description: 'Balanced tier' },
   { value: 'gpt-6-luna', label: 'GPT-6 Luna', description: 'Cost-sensitive tier' },
-  { value: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', description: 'Explicit flagship' },
+  { value: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', description: 'Explicit flagship' },
 ] as const
 
 export const PRIORITIES = [
-  { value: 1, label: 'High' },
+  { value: 5, label: 'High' },
   { value: 3, label: 'Normal' },
-  { value: 5, label: 'Low' },
+  { value: 1, label: 'Low' },
 ] as const
 
 export const RESEARCH_MODES = [

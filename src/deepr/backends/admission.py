@@ -20,6 +20,7 @@ an old admission must lapse and be re-earned rather than silently persist.
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -268,21 +269,26 @@ def _as_float(value: Any, label: str) -> float:
     if isinstance(value, bool):
         raise AdmissionEvidenceError(f"{label} must be numeric")
     try:
-        return float(value)
+        numeric = float(value)
     except (TypeError, ValueError) as exc:
         raise AdmissionEvidenceError(f"{label} must be numeric") from exc
+    if not math.isfinite(numeric):
+        raise AdmissionEvidenceError(f"{label} must be finite")
+    return numeric
 
 
 def _safe_score(value: Any) -> float:
+    if isinstance(value, bool):
+        return -1.0
     try:
         score = float(value)
     except (TypeError, ValueError):
         return -1.0
-    return score if 0.0 <= score <= 1.0 else -1.0
+    return score if math.isfinite(score) and 0.0 <= score <= 1.0 else -1.0
 
 
 def _validate_probability(label: str, value: float) -> None:
-    if isinstance(value, bool) or value < 0.0 or value > 1.0:
+    if isinstance(value, bool) or not math.isfinite(value) or value < 0.0 or value > 1.0:
         raise AdmissionEvidenceError(f"{label} must be between 0 and 1")
 
 

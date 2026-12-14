@@ -26,6 +26,7 @@ from .base import (
     UsageStats,
     VectorStore,
     get_usage_detail_int,
+    get_usage_int,
 )
 from .dispatch_authority import default_paid_endpoint, require_official_paid_endpoint
 
@@ -283,19 +284,27 @@ class GrokProvider(DeepResearchProvider):
             response = await self.client.chat.completions.create(**completion_params)
 
             # Extract content
-            content = response.choices[0].message.content or ""
+            choices = getattr(response, "choices", None) or []
+            if not choices:
+                raise ProviderError("Grok returned no completion choices", provider="grok")
+            message = getattr(choices[0], "message", None)
+            content = (getattr(message, "content", None) or "") if message is not None else ""
 
             # Calculate cost
-            usage = response.usage
-            cached_input_tokens = get_usage_detail_int(usage, "prompt_tokens_details", "cached_tokens")
-            reasoning_tokens = get_usage_detail_int(usage, "completion_tokens_details", "reasoning_tokens")
-            cost = self._calculate_cost(
-                usage.prompt_tokens,
-                usage.completion_tokens,
-                model,
-                reasoning_tokens,
-                cached_input_tokens=cached_input_tokens,
-            )
+            usage = getattr(response, "usage", None)
+            cost: float | None = None
+            if usage is not None:
+                prompt_tokens = get_usage_int(usage, "prompt_tokens")
+                completion_tokens = get_usage_int(usage, "completion_tokens")
+                cached_input_tokens = get_usage_detail_int(usage, "prompt_tokens_details", "cached_tokens")
+                reasoning_tokens = get_usage_detail_int(usage, "completion_tokens_details", "reasoning_tokens")
+                cost = self._calculate_cost(
+                    prompt_tokens,
+                    completion_tokens,
+                    model,
+                    reasoning_tokens,
+                    cached_input_tokens=cached_input_tokens,
+                )
 
             # Store completion
             self.jobs[job_id].update(
@@ -308,7 +317,7 @@ class GrokProvider(DeepResearchProvider):
                 }
             )
 
-        except openai.OpenAIError as e:
+        except (openai.OpenAIError, ProviderError, ValueError, TypeError, AttributeError) as e:
             # Match the Gemini contract: record failure in the jobs dict
             # and let the caller poll get_status, instead of re-raising
             # from inside submit_research. The previous behaviour caused
@@ -747,10 +756,22 @@ class GrokProvider(DeepResearchProvider):
         # Resolve actual-usage rates at settlement time. Constructor snapshots
         # expose base prices for status output, but cannot price xAI's inclusive
         # 200K long-context boundary.
-        from .registry import get_cached_input_pricing, get_token_pricing
+        from .registry_pricing import get_cached_input_pricing, get_resolved_token_pricing
 
-        prices = get_token_pricing(model, input_tokens=normalized_prompt_tokens)
-        cached_input_rate = get_cached_input_pricing(model, input_tokens=normalized_prompt_tokens)
+        prices = get_resolved_token_pricing(model, input_tokens=normalized_prompt_tokens, provider=self.provider_key)
+        cached_input_rate: float | None = None
+        if prices is not None:
+            cached_input_rate = get_cached_input_pricing(
+                model, input_tokens=normalized_prompt_tokens, provider=self.provider_key
+            )
+        elif model in self.pricing:
+            local_rates = self.pricing[model]
+            prices = {"input": local_rates["input"], "output": local_rates["output"]}
+            cached_input_rate = local_rates.get("cached_input")
+        else:
+            raise ValueError(
+                f"No registry pricing for model {model!r}; unknown models cannot be billed at o4-mini rates"
+            )
         if cached_input_rate is None:
             cached_input_rate = prices["input"]
 

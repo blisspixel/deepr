@@ -79,8 +79,8 @@ def _canonical_model(job: Any) -> str:
 def _model_contract_matches(*, provider: str, canonical_model: str, observed_model: object) -> bool:
     if not canonical_model or not isinstance(observed_model, str) or not observed_model:
         return False
-    canonical = get_resolved_model_capability(canonical_model)
-    observed = get_resolved_model_capability(observed_model)
+    canonical = get_resolved_model_capability(canonical_model, provider=provider or None)
+    observed = get_resolved_model_capability(observed_model, provider=provider or None)
     if canonical is None or observed is None:
         return False
     if (canonical.provider, canonical.model) != (observed.provider, observed.model):
@@ -90,7 +90,7 @@ def _model_contract_matches(*, provider: str, canonical_model: str, observed_mod
     return provider_key == capability_provider or (provider_key == "azure" and capability_provider == "openai")
 
 
-def _canonical_token_cost(usage: Any, *, model: str) -> tuple[float, int] | None:
+def _canonical_token_cost(usage: Any, *, model: str, provider: str | None = None) -> tuple[float, int] | None:
     input_tokens = _usage_int(usage, "input_tokens")
     output_tokens = _usage_int(usage, "output_tokens")
     total_tokens = _usage_int(usage, "total_tokens")
@@ -104,6 +104,7 @@ def _canonical_token_cost(usage: Any, *, model: str) -> tuple[float, int] | None
         output_tokens,
         model,
         cached_input_tokens=cached_input_tokens,
+        provider=provider or None,
     )
     if not isfinite(cost) or cost < 0:
         return None
@@ -190,7 +191,7 @@ def authoritative_completion_usage(job: Any, response: Any) -> tuple[float | Non
         observed_model=getattr(response, "model", None),
     ):
         return None, tokens
-    priced = _canonical_token_cost(usage, model=model)
+    priced = _canonical_token_cost(usage, model=model, provider=provider)
     tool_cost = _observed_tool_cost(job, response, provider=provider)
     if priced is None or tool_cost is None:
         return None, tokens
@@ -221,7 +222,7 @@ def conservative_completion_cost(response: Any, reservation: Any) -> tuple[float
         canonical_model=model,
         observed_model=getattr(response, "model", None),
     ):
-        priced = _canonical_token_cost(usage, model=model)
+        priced = _canonical_token_cost(usage, model=model, provider=provider)
         # The immediate helper lacks the admitted request's paid-tool evidence.
         # OpenAI-compatible tool usage therefore consumes the reserved ceiling.
         if priced is not None and canonical_provider_key(provider) not in {"openai", "azure"}:

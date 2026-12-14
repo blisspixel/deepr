@@ -444,11 +444,22 @@ def _detect_plan_quota(which: Callable[[str], str | None] = shutil.which) -> lis
     return sources
 
 
+_PROVIDER_ENV_ALIASES: dict[str, tuple[str, ...]] = {
+    "AZURE_OPENAI_API_KEY": ("AZURE_OPENAI_API_KEY", "AZURE_OPENAI_KEY"),
+}
+
+
 def _detect_metered(env: Mapping[str, str] | None = None) -> list[CapacitySource]:
+    from deepr.security.key_quarantine import QUARANTINE_PREFIX
+
     env = env if env is not None else os.environ
     sources: list[CapacitySource] = []
     for name, var in _PROVIDERS:
-        configured = _key_is_set(env.get(var))
+        candidate_vars = _PROVIDER_ENV_ALIASES.get(var, (var,))
+        configured = any(
+            _key_is_set(env.get(candidate)) or _key_is_set(env.get(f"{QUARANTINE_PREFIX}{candidate}"))
+            for candidate in candidate_vars
+        )
         sources.append(
             CapacitySource(
                 name=name,

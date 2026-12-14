@@ -17,6 +17,7 @@ explicit ``--plan`` path (``choose_plan_quota_backend``) is how operators opt in
 
 from __future__ import annotations
 
+import math
 import os
 import shutil
 from collections.abc import Callable
@@ -203,7 +204,7 @@ def _quality_scores(backends: list[ResearchBackend], admissions: dict[str, admis
     for backend in backends:
         model = str(backend.metadata["model"])
         score = admissions[model].score
-        if isinstance(score, bool) or score is None or score < 0.0 or score > 1.0:
+        if isinstance(score, bool) or score is None or not math.isfinite(score) or score < 0.0 or score > 1.0:
             continue
         scores[backend.backend_id] = score
     return scores

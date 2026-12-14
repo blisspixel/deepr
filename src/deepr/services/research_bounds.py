@@ -355,6 +355,7 @@ def bounded_research_cost_estimate(
         request.max_output_tokens,
         request.model,
         cached_input_tokens=0,
+        provider=provider_key,
     )
     # OpenRouter prompt-cache writes are a separate, model-specific marginal
     # charge that its provider-routing max_price does not cap. Preview-only

@@ -28,6 +28,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -151,6 +152,7 @@ class CorpusStore:
         *,
         storage_dir: Path | None = None,
         prepare_tempfile: Callable[[int, Path], None] | None = None,
+        use_index_lock: bool | None = None,
     ) -> None:
         self.prepare_tempfile = prepare_tempfile
         self.expert_name = expert_name
@@ -158,14 +160,25 @@ class CorpusStore:
         self.root = base
         self.sources_dir = self.root / "sources"
         self.index_path = self.root / "index.jsonl"
+        self.lock_path = self.root / "index.jsonl.lock"
+        self._use_index_lock = (prepare_tempfile is None) if use_index_lock is None else bool(use_index_lock)
         self.entries: dict[str, CorpusEntry] = {}
         self._load()
+
+    def _index_lock(self) -> Any:
+        if not self._use_index_lock:
+            return nullcontext()
+        from filelock import FileLock
+
+        self.root.mkdir(parents=True, exist_ok=True)
+        return FileLock(str(self.lock_path), timeout=30.0)
 
     # -- persistence ----------------------------------------------------- #
 
     def _load(self) -> None:
         if not self.index_path.exists():
             return
+        loaded: dict[str, CorpusEntry] = {}
         for line in self.index_path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
@@ -182,7 +195,8 @@ class CorpusStore:
             except (KeyError, TypeError, ValueError):
                 continue
             if entry.sha256:
-                self.entries[entry.sha256] = entry
+                loaded[entry.sha256] = entry
+        self.entries = loaded
 
     def _save(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -227,32 +241,38 @@ class CorpusStore:
             raise ValueError("origin_key is required: it is what keeps corroboration honest")
 
         sha = content_hash(text)
-        existing = self.entries.get(sha)
-        if existing is not None:
-            return existing, False
+        with self._index_lock():
+            self._load()
+            existing = self.entries.get(sha)
+            if existing is not None:
+                return existing, False
 
-        path = self._source_path(sha)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if self.prepare_tempfile is None:
-            atomic_write_text(path, text)
-        else:
-            atomic_write_text(path, text, prepare_tempfile=self.prepare_tempfile)
+            path = self._source_path(sha)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if self.prepare_tempfile is None:
+                atomic_write_text(path, text)
+            else:
+                atomic_write_text(path, text, prepare_tempfile=self.prepare_tempfile)
 
-        entry = CorpusEntry(
-            sha256=sha,
-            origin_key=origin_key.strip(),
-            title=title.strip(),
-            url=url.strip(),
-            publisher=publisher.strip(),
-            kind=kind.strip(),
-            trust_class=resolved_trust,
-            byte_len=len(text.encode("utf-8")),
-            fetched_at=fetched_at or "",
-            added_at=_utc_now_iso(),
-        )
-        self.entries[sha] = entry
-        self._save()
-        return entry, True
+            entry = CorpusEntry(
+                sha256=sha,
+                origin_key=origin_key.strip(),
+                title=title.strip(),
+                url=url.strip(),
+                publisher=publisher.strip(),
+                kind=kind.strip(),
+                trust_class=resolved_trust,
+                byte_len=len(text.encode("utf-8")),
+                fetched_at=fetched_at or "",
+                added_at=_utc_now_iso(),
+            )
+            self.entries[sha] = entry
+            try:
+                self._save()
+            except BaseException:
+                self.entries.pop(sha, None)
+                raise
+            return entry, True
 
     def supersede(self, old_sha: str, new_sha: str) -> bool:
         """Mark one entry as replaced by a later revision.
@@ -261,12 +281,21 @@ class CorpusStore:
         an expert can show that its understanding changed rather than silently
         presenting the new version as if it had always been so.
         """
-        old = self.entries.get(old_sha)
-        if old is None or new_sha not in self.entries:
+        if not old_sha or not new_sha or old_sha == new_sha:
             return False
-        old.superseded_by = new_sha
-        self._save()
-        return True
+        with self._index_lock():
+            self._load()
+            old = self.entries.get(old_sha)
+            if old is None or new_sha not in self.entries:
+                return False
+            previous = old.superseded_by
+            old.superseded_by = new_sha
+            try:
+                self._save()
+            except BaseException:
+                old.superseded_by = previous
+                raise
+            return True
 
     # -- reads ----------------------------------------------------------- #
 

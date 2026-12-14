@@ -145,14 +145,19 @@ class BatchRoutingResult:
     total_cost_estimate: float
 
 
+from deepr.security.key_quarantine import QUARANTINE_PREFIX
+
 # Provider -> environment variable mapping for API key checks
 _PROVIDER_KEY_ENV = {
     "openai": "OPENAI_API_KEY",
     "xai": "XAI_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "anthropic": "ANTHROPIC_API_KEY",
-    "azure": "AZURE_OPENAI_KEY",
+    "azure": "AZURE_OPENAI_API_KEY",
     "azure-foundry": "AZURE_PROJECT_ENDPOINT",
+}
+_PROVIDER_KEY_ENV_ALIASES: dict[str, tuple[str, ...]] = {
+    "azure": ("AZURE_OPENAI_KEY",),
 }
 
 
@@ -163,12 +168,13 @@ def _has_api_key(provider: str) -> bool:
         provider: Provider name (openai, xai, gemini, etc.)
 
     Returns:
-        True if the provider has an API key set in the environment
+        True if the provider has an API key set directly or quarantined at startup
     """
-    env_var = _PROVIDER_KEY_ENV.get(provider)
-    if not env_var:
+    primary = _PROVIDER_KEY_ENV.get(provider)
+    if not primary:
         return False
-    return bool(os.environ.get(env_var))
+    env_vars = (primary, *_PROVIDER_KEY_ENV_ALIASES.get(provider, ()))
+    return any(bool(os.environ.get(var) or os.environ.get(f"{QUARANTINE_PREFIX}{var}")) for var in env_vars)
 
 
 _logger = logging.getLogger(__name__)

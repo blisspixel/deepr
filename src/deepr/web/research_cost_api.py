@@ -339,6 +339,7 @@ class WebResearchCostCoordinator:
         actual_cost: float | None,
         tokens: int | None,
         report_saved: bool = True,
+        report_url: str | None = None,
     ) -> None:
         """Persist results, settle cost, and only then mark completion.
 
@@ -359,7 +360,7 @@ class WebResearchCostCoordinator:
             loop.run_until_complete(
                 queue.update_results(
                     job_id=job.id,
-                    report_paths={"markdown": "report.md"},
+                    report_paths={"markdown": report_url or "report.md"},
                     cost=accounted_cost,
                     tokens_used=tokens,
                 )

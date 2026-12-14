@@ -55,7 +55,7 @@ VALID_MODELS = [
     "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",
-    "gpt-6.2-astra",
+    "gpt-6.3-astra",
 ]
 UUID_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 

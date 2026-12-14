@@ -248,7 +248,9 @@ class UnifiedConfig:
         provider_keys = {
             "OPENAI_API_KEY": "openai",
             "ANTHROPIC_API_KEY": "anthropic",
+            "GEMINI_API_KEY": "gemini",
             "GOOGLE_API_KEY": "gemini",
+            "AZURE_OPENAI_KEY": "azure",
             "AZURE_OPENAI_API_KEY": "azure",
             "XAI_API_KEY": "grok",
         }

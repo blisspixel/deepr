@@ -990,7 +990,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
             "Less capable than Opus 4.6 for complex research",
             "No Adaptive Thinking",
             "No native deep research API",
-            "Use claude-sonnet-4-6 instead (same price)",
+            "Retired on 2026-11-30; use claude-sonnet-5-5 instead",
         ],
         input_cost_per_1m=3.00,
         output_cost_per_1m=15.00,
@@ -1010,8 +1010,8 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
             "Agent/Thread/Run pattern for async jobs",
         ],
         weaknesses=[
-            "Retiring: Azure Foundry retires o3-deep-research on 2026-11-19. Not selected.",
-            "Azure names gpt-5.6-sol as the replacement; Deepr has no Azure GPT-5.6 contract.",
+            "Retired: Azure Foundry retired o3-deep-research on 2026-11-19. Not selected.",
+            "Replacement: deploy gpt-6.2-sol; Deepr does not auto-migrate across pricing contracts.",
             "Deep research limited to West US, Norway East, South Central US",
             "Requires Azure AI Foundry project setup",
             "No standalone file upload (thread attachments only)",
@@ -1123,7 +1123,7 @@ MODEL_CAPABILITIES: dict[str, ModelCapability] = {
             "128K context window",
         ],
         weaknesses=[
-            "Azure Foundry retires gpt-4o 2024-08-06 and 2024-11-20 on 2027-04-14; 2024-05-13 on 2026-12-09.",
+            "Azure Foundry retires gpt-4o 2024-08-06 and 2024-11-20 on 2027-04-14; 2024-05-13 on 2027-01-14.",
             "Superseded by gpt-4.1 (1M context, same price)",
             "Requires Azure AI Foundry project setup",
         ],
@@ -1182,18 +1182,20 @@ def get_token_pricing(model: str, input_tokens: int | None = None, *, provider: 
     return _get_token_pricing(model, input_tokens=input_tokens, provider=provider)
 
 
-def get_cached_input_pricing(model: str, input_tokens: int | None = None) -> float | None:
+def get_cached_input_pricing(
+    model: str, input_tokens: int | None = None, *, provider: str | None = None
+) -> float | None:
     """Get per-1M-token cached-input pricing for a model if documented."""
     from .registry_pricing import get_cached_input_pricing as _get_cached_input_pricing
 
-    return _get_cached_input_pricing(model, input_tokens=input_tokens)
+    return _get_cached_input_pricing(model, input_tokens=input_tokens, provider=provider)
 
 
-def get_cost_estimate(model: str, input_tokens: int | None = None) -> float:
+def get_cost_estimate(model: str, input_tokens: int | None = None, *, provider: str | None = None) -> float:
     """Get per-query cost estimate for a model."""
     from .registry_pricing import get_cost_estimate as _get_cost_estimate
 
-    return _get_cost_estimate(model, input_tokens=input_tokens)
+    return _get_cost_estimate(model, input_tokens=input_tokens, provider=provider)
 
 
 def get_model_capability(provider: str, model: str) -> ModelCapability | None:

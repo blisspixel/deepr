@@ -23,6 +23,7 @@ from .base import (
     get_usage_int,
 )
 from .dispatch_authority import require_official_paid_endpoint, require_unproxied_paid_transport
+from .openai_params import accepts_sampling_params
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,7 @@ class AzureProvider(DeepResearchProvider):
 
         # Deployment name mappings (Azure uses deployment names instead of model names)
         self.deployment_mappings = deployment_mappings or {
+            "gpt-6.3-astra": os.getenv("AZURE_DEPLOYMENT_GPT63_ASTRA", "gpt-6.3-astra"),
             "gpt-6.2-sol": os.getenv("AZURE_DEPLOYMENT_GPT62_SOL", "gpt-6.2-sol"),
             "gpt-6.2-astra": os.getenv("AZURE_DEPLOYMENT_GPT62_ASTRA", "gpt-6.2-astra"),
             "gpt-6.1-sol": os.getenv("AZURE_DEPLOYMENT_GPT61_SOL", "gpt-6.1-sol"),
@@ -159,7 +161,6 @@ class AzureProvider(DeepResearchProvider):
                 },
                 {"role": "user", "content": [{"type": "input_text", "text": request.prompt}]},
             ],
-            "reasoning": {"summary": "auto"},
             "tools": tools if tools else None,
             "tool_choice": request.tool_choice,
             "metadata": request.metadata,
@@ -168,6 +169,11 @@ class AzureProvider(DeepResearchProvider):
             "max_output_tokens": request.max_output_tokens,
             "max_tool_calls": request.max_tool_calls if tools else None,
         }
+        if request.reasoning_effort or not accepts_sampling_params(request.model):
+            reasoning: dict[str, str] = {"summary": "auto"}
+            if request.reasoning_effort:
+                reasoning["effort"] = request.reasoning_effort
+            payload["reasoning"] = reasoning
 
         # Add webhook if provided
         extra_headers = {}
@@ -176,8 +182,8 @@ class AzureProvider(DeepResearchProvider):
         extra_headers["Idempotency-Key"] = request.idempotency_key or f"deepr-provider-{uuid4().hex}"
         payload["extra_headers"] = extra_headers
 
-        # Add temperature if specified
-        if request.temperature is not None:
+        # Add temperature if specified and supported by the model family
+        if request.temperature is not None and accepts_sampling_params(request.model):
             payload["temperature"] = request.temperature
 
         # Retry transient failures the same way the OpenAI provider does

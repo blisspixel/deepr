@@ -21,10 +21,11 @@ def normalize_temporal_context(value: Any) -> dict[str, str]:
 
 
 def parse_iso_temporal(value: str) -> datetime | None:
-    if not value:
+    cleaned = value.strip() if isinstance(value, str) else ""
+    if not cleaned:
         return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(cleaned.replace("Z", "+00:00"))
     except ValueError:
         return None
     if parsed.tzinfo is None:

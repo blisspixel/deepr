@@ -283,7 +283,7 @@ async def check_deprecated_models(config) -> list[DiagnosticCheck]:
                 continue
             from deepr.providers.registry_pricing import get_resolved_model_capability
 
-            capability = get_resolved_model_capability(model)
+            capability = get_resolved_model_capability(model, provider=provider)
             if capability and capability.access_note:
                 check = DiagnosticCheck(f"{label}: {model}", "Model Access")
                 check.passed = False
@@ -292,7 +292,7 @@ async def check_deprecated_models(config) -> list[DiagnosticCheck]:
                 check.details.append(capability.access_note)
                 checks.append(check)
                 continue
-            dep_entry = check_deprecation(model)
+            dep_entry = check_deprecation(model, provider=provider)
             if dep_entry:
                 check = DiagnosticCheck(f"{label}: {model}", "Deprecated Models")
                 check.passed = False
@@ -580,7 +580,7 @@ def print_next_step(checks: list[DiagnosticCheck]) -> None:
         return
 
     metered = next((check for check in checks if check.name == "Metered API capacity"), None)
-    local_ollama = next((check for check in checks if check.name == "Local Ollama" and check.passed), None)
+    local_ollama = next((check for check in checks if check.name == "Local Ollama generation" and check.passed), None)
     if metered is None:
         return
     if not metered.passed:

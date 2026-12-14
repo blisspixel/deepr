@@ -164,7 +164,7 @@ def _required_call_ceiling(value: float | None) -> float:
 
 def _require_token_model_contract(provider: str, model: str) -> tuple[str, str]:
     """Bind a token-priced call to one known provider-owned model contract."""
-    identity = get_resolved_model_contract_identity(model)
+    identity = get_resolved_model_contract_identity(model, provider=provider)
     if identity is None:
         raise MeteredCallAccountingError(f"Metered call model {model!r} has no trusted pricing identity")
     model_provider, canonical_model = identity

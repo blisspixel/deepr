@@ -42,8 +42,8 @@ const API_KEYS: ProviderKey[] = [
     envVar: 'OPENAI_API_KEY',
     prefix: 'sk-...',
     url: 'https://platform.openai.com/api-keys',
-    description: 'GPT-6.2 Sol and Astra, plus GPT-6.1 Terra and GPT-6 Luna',
-    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.2-astra'],
+    description: 'GPT-6.2 Sol and GPT-6.3 Astra, plus GPT-6.1 Terra and GPT-6 Luna',
+    models: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra'],
     free: false,
   },
   {

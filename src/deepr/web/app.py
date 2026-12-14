@@ -87,6 +87,7 @@ _WEB_OPENAI_RESEARCH_MODELS = {
     "gpt-6.2-sol",
     "gpt-6.1-terra",
     "gpt-6-luna",
+    "gpt-6.3-astra",
     "gpt-6.2-astra",
 }
 
@@ -375,6 +376,7 @@ from deepr.api.websockets.events import (
     emit_job_completed,
     emit_job_created,
     emit_job_failed,
+    emit_job_updated,
     register_socketio_events,
 )
 
@@ -499,20 +501,25 @@ def _provider_factory_for_job(job):
     return partial(create_job_provider, job, _cfg)
 
 
+def _extract_response_text(response) -> str:
+    """Collect text fragments from a provider response output payload."""
+    parts: list[str] = []
+    for block in response.output or ():
+        if block.get("type") != "message":
+            continue
+        for content in block.get("content", ()):
+            if content.get("type") in ("output_text", "text"):
+                parts.append(content.get("text", ""))
+    return "".join(parts)
+
+
 def _handle_completion(loop, job, response):
     """Save results and emit completion event."""
-    report_text = ""
-    if response.output:
-        for block in response.output:
-            if block.get("type") == "message":
-                for content in block.get("content", []):
-                    if content.get("type") == "output_text":
-                        report_text += content.get("text", "")
-                    elif content.get("type") == "text":
-                        report_text += content.get("text", "")
+    report_text = _extract_response_text(response)
 
+    report_url: str | None = None
     if report_text:
-        loop.run_until_complete(
+        saved_report = loop.run_until_complete(
             storage.save_report(
                 job_id=job.id,
                 filename="report.md",
@@ -521,6 +528,9 @@ def _handle_completion(loop, job, response):
                 metadata={"prompt": job.prompt, "model": job.model},
             )
         )
+        candidate_url = getattr(saved_report, "url", None)
+        if isinstance(candidate_url, str) and candidate_url:
+            report_url = candidate_url
 
     cost, tokens = authoritative_completion_usage(job, response)
 
@@ -531,7 +541,13 @@ def _handle_completion(loop, job, response):
         provider_factory=_provider_factory_for_job(job),
     )
     research_costs.finalize_completed_job(
-        loop=loop, queue=queue, job=job, actual_cost=cost, tokens=tokens, report_saved=bool(report_text)
+        loop=loop,
+        queue=queue,
+        job=job,
+        actual_cost=cost,
+        tokens=tokens,
+        report_saved=bool(report_text),
+        report_url=report_url,
     )
 
     updated_job = loop.run_until_complete(queue.get_job(job.id))
@@ -1159,16 +1175,9 @@ def cleanup_stale_jobs():
                     continue
                 if not _cancel_job_with_cost_safety(job):
                     continue
-                run_async(
-                    queue.update_status(
-                        job_id=job.id,
-                        status=JobStatus.FAILED,
-                        error="Cleaned up: stale job",
-                    )
-                )
                 updated_job = run_async(queue.get_job(job.id))
                 if updated_job:
-                    emit_job_failed(socketio, updated_job, "Cleaned up: stale job")
+                    emit_job_updated(socketio, updated_job)
                 cleaned += 1
 
         return jsonify({"cleaned": cleaned})
@@ -1687,16 +1696,24 @@ def search_results():
 # CONFIG API ENDPOINTS
 # =============================================================================
 
+
+def _env_key_present(var: str) -> bool:
+    """Read-only key presence check across direct and quarantined env vars."""
+    from deepr.security.key_quarantine import QUARANTINE_PREFIX
+
+    return bool(os.getenv(var) or os.getenv(f"{QUARANTINE_PREFIX}{var}"))
+
+
 # In-memory config (would normally be persisted)
 _config_lock = threading.Lock()
 _config = {
     "default_model": "gpt-6.2-sol",
-    "default_priority": 1,
+    "default_priority": 3,
     "enable_web_search": False,
     "provider": "openai",
     "storage": "local",
     "queue": "sqlite",
-    "has_api_key": bool(os.getenv("OPENAI_API_KEY")),
+    "has_api_key": _env_key_present("OPENAI_API_KEY"),
 }
 
 
@@ -1711,13 +1728,13 @@ def get_config():
                 "daily_limit": caps["daily"],
                 "monthly_limit": caps["monthly"],
                 "demo_mode_enabled": _demo_mode_enabled(),
-                "has_api_key": bool(os.getenv("OPENAI_API_KEY")),
+                "has_api_key": _env_key_present("OPENAI_API_KEY"),
                 "provider_keys": {
-                    "openai": bool(os.getenv("OPENAI_API_KEY")),
-                    "xai": bool(os.getenv("XAI_API_KEY")),
-                    "gemini": bool(os.getenv("GEMINI_API_KEY")),
-                    "anthropic": bool(os.getenv("ANTHROPIC_API_KEY")),
-                    "azure-foundry": bool(os.getenv("AZURE_PROJECT_ENDPOINT")),
+                    "openai": _env_key_present("OPENAI_API_KEY"),
+                    "xai": _env_key_present("XAI_API_KEY"),
+                    "gemini": _env_key_present("GEMINI_API_KEY"),
+                    "anthropic": _env_key_present("ANTHROPIC_API_KEY"),
+                    "azure-foundry": _env_key_present("AZURE_PROJECT_ENDPOINT"),
                 },
             }
         return jsonify({"config": config})
@@ -3344,7 +3361,7 @@ def load_demo_data():
             if not is_failed:
                 # Save a demo report so result-detail renders real content
                 report_content = demo_reports[idx % len(demo_reports)]
-                run_async(
+                saved_demo = run_async(
                     storage.save_report(
                         job_id=job_id,
                         filename="report.md",
@@ -3353,10 +3370,14 @@ def load_demo_data():
                         metadata={"prompt": sample["prompt"], "model": sample["model"]},
                     )
                 )
+                demo_url = getattr(saved_demo, "url", None)
+                demo_report_path = str(demo_url) if isinstance(demo_url, str) and demo_url else "report.md"
+            else:
+                demo_report_path = "report.md"
             run_async(
                 queue.update_results(
                     job_id=job_id,
-                    report_paths={"markdown": "report.md"} if not is_failed else {},
+                    report_paths={"markdown": demo_report_path} if not is_failed else {},
                     cost=sample["cost"],
                     tokens_used=sample["tokens"],
                 )

@@ -146,8 +146,8 @@ async def drain_remaining(response: SseWriter, queue: asyncio.Queue[dict[str, An
         if payload is None:
             continue
         try:
-            await response.write(encode_event(payload))
-        except (ConnectionResetError, RuntimeError):
+            await asyncio.wait_for(response.write(encode_event(payload)), timeout=WRITE_TIMEOUT_SECONDS)
+        except (TimeoutError, ConnectionResetError, RuntimeError):
             return
 
 

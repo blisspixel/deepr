@@ -67,34 +67,49 @@ def _get_recent_prompts(limit: int = 5) -> list[str]:
 
 
 def _get_available_models() -> list[dict[str, Any]]:
-    """Get available models with cost estimates."""
+    """Get available models with cost estimates from the registry."""
+    from deepr.providers.registry import MODEL_CAPABILITIES
+
+    def _rate_label(key: str, fallback: str) -> str:
+        cap = MODEL_CAPABILITIES.get(key)
+        if cap is None:
+            return fallback
+        return f"${cap.input_cost_per_1m:g}/${cap.output_cost_per_1m:g} per MTok"
+
     return [
         {
             "name": "gpt-6.2-sol",
             "provider": "OpenAI",
-            "description": "Flagship substitute for shut-down deep research",
-            "cost": "$4/$20 per MTok",
+            "description": "Current OpenAI deep research default",
+            "cost": _rate_label("openai/gpt-6.2-sol", "$2/$10 per MTok"),
             "speed": "Varies",
         },
         {
             "name": "gpt-6.1-terra",
             "provider": "OpenAI",
-            "description": "Balanced substitute for o4-mini",
-            "cost": "$2/$12 per MTok",
+            "description": "Balanced GPT-6 tier",
+            "cost": _rate_label("openai/gpt-6.1-terra", "$1/$5 per MTok"),
             "speed": "Faster than Sol",
+        },
+        {
+            "name": "gpt-6.3-astra",
+            "provider": "OpenAI",
+            "description": "Explicit flagship tier",
+            "cost": _rate_label("openai/gpt-6.3-astra", "$8/$40 per MTok"),
+            "speed": "Varies",
         },
         {
             "name": "deep-research-max-preview-04-2026",
             "provider": "Gemini",
             "description": "Gemini Deep Research Max",
-            "cost": "$3-7",
+            "cost": "$2.50+ est.",
             "speed": "Slow (5-20 min)",
         },
         {
             "name": "grok-4.3",
             "provider": "xAI",
             "description": "Quick factual queries",
-            "cost": "$0.05",
+            "cost": _rate_label("xai/grok-4-3", "$1.25/$2.5 per MTok"),
             "speed": "Very fast",
         },
     ]
@@ -401,15 +416,18 @@ def _submit_research_job(prompt: str, model: str, web_search: bool, estimated_co
     # Claude, and any explicit GPT-5/GPT-4.1 selection - producing instant
     # auth failures or, worse, wrong-vendor charges.
     def _provider_for(m: str) -> str:
+        from deepr.providers.registry_pricing import get_resolved_model_capability
+
+        cap = get_resolved_model_capability(m)
+        if cap is not None:
+            return cap.provider
         lm = (m or "").lower()
         if "claude" in lm or lm.startswith("anthropic"):
             return "anthropic"
         if "grok" in lm or lm.startswith("xai"):
             return "xai"
-        if "gemini" in lm or lm.startswith("google") or "deep-research-pro" in lm:
+        if "gemini" in lm or lm.startswith("google") or "deep-research-pro" in lm or "deep-research-max" in lm:
             return "gemini"
-        # All OpenAI families (o3*, o4*, gpt-5*, gpt-4*, …) and the
-        # generic fall-through belong to openai by default.
         return "openai"
 
     job = ResearchJob(
@@ -464,17 +482,9 @@ def _experts_menu():
 def _list_experts():
     """List available experts."""
     try:
-        from pathlib import Path
+        from deepr.experts.profile_store import ExpertStore
 
-        from deepr.experts.profile import ExpertProfile
-
-        experts_dir = Path("experts")
-        if not experts_dir.exists():
-            console.print("[muted]No experts yet.[/muted]")
-            print_next('deepr expert make "My Expert" --files docs/*.md')
-            return
-
-        profiles = list(experts_dir.glob("*/profile.json"))
+        profiles = ExpertStore().list_all()
         if not profiles:
             console.print("[muted]No experts yet.[/muted]")
             print_next('deepr expert make "My Expert" --files docs/*.md')
@@ -485,16 +495,15 @@ def _list_experts():
         table.add_column("Domain")
         table.add_column("Documents", justify="right")
 
-        for profile_path in profiles:
-            try:
-                profile = ExpertProfile.load(profile_path.parent)
-                table.add_row(
-                    profile.name,
-                    profile.domain or "-",
-                    str(len(profile.documents) if profile.documents else 0),
-                )
-            except Exception:
-                table.add_row(profile_path.parent.name, "-", "-")
+        for profile in profiles:
+            doc_count = getattr(profile, "total_documents", None)
+            if doc_count is None:
+                doc_count = len(getattr(profile, "source_files", []) or [])
+            table.add_row(
+                profile.name,
+                profile.domain or "-",
+                str(doc_count),
+            )
 
         console.print(table)
     except ImportError:

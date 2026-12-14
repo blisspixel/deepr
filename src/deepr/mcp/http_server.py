@@ -102,6 +102,7 @@ async def run_http_server(
             deepr_server.resource_handler,
             identity_provider=current_mcp_request_identity,
             task_store=deepr_server.task_store,
+            scoped_key_store=scoped_key_store,
         )
     )
 

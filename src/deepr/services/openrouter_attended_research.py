@@ -29,6 +29,7 @@ from deepr.providers.openrouter_completion import (
     OpenRouterCompletionResult,
     complete_openrouter_chat,
 )
+from deepr.providers.registry import ModelCapability
 from deepr.providers.registry_pricing import get_resolved_model_capability
 from deepr.services.research_bounds import bounded_research_cost_estimate
 
@@ -91,19 +92,17 @@ def _dispatch_openrouter_completion(
         api_key = ""
 
 
-def run_attended_openrouter_research(
+def _validate_attended_request(
     *,
     query: str,
     model: str,
-    limit: float | None,
     yes: bool,
     no_web: bool,
     no_code: bool,
     upload: tuple[str, ...],
     scrape: str | None,
-    output_context: OutputContext | None = None,
-) -> None:
-    """Run one pinned OpenRouter completion and print the settled memo."""
+    output_context: OutputContext | None,
+) -> tuple[ModelCapability, ResearchRequest]:
     _require_attended_terminal(output_context, yes)
     if not load_openrouter_api_key():
         raise click.ClickException("OPENROUTER_API_KEY is not available; store a key or use --preview")
@@ -129,6 +128,38 @@ def run_attended_openrouter_research(
         background=False,
         store=False,
     )
+    return capability, request
+
+
+def _require_ready_openrouter_transport() -> None:
+    require_unproxied_paid_transport()
+    if not load_openrouter_api_key():
+        raise click.ClickException("OPENROUTER_API_KEY is not available")
+
+
+def run_attended_openrouter_research(
+    *,
+    query: str,
+    model: str,
+    limit: float | None,
+    yes: bool,
+    no_web: bool,
+    no_code: bool,
+    upload: tuple[str, ...],
+    scrape: str | None,
+    output_context: OutputContext | None = None,
+) -> None:
+    """Run one pinned OpenRouter completion and print the settled memo."""
+    capability, request = _validate_attended_request(
+        query=query,
+        model=model,
+        yes=yes,
+        no_web=no_web,
+        no_code=no_code,
+        upload=upload,
+        scrape=scrape,
+        output_context=output_context,
+    )
     with paid_api_provider_scope("openrouter"):
         estimate = bounded_research_cost_estimate(
             request=request,
@@ -139,6 +170,7 @@ def run_attended_openrouter_research(
         if limit is not None and estimate.max_cost > limit:
             raise click.ClickException(f"OpenRouter envelope ${estimate.max_cost:.4f} exceeds --limit ${limit:.2f}")
         _confirm_openrouter_spend(max_cost=estimate.max_cost, yes=yes)
+        _require_ready_openrouter_transport()
         job_id = f"or-research-{uuid.uuid4().hex}"
         parent = open_parent_budget_transaction(
             surface="openrouter_attended_research",
@@ -147,60 +179,66 @@ def run_attended_openrouter_research(
         )
         spend_caps = resolve_spend_caps(provider="openrouter")
         per_job = estimate.max_cost if limit is None else min(estimate.max_cost, limit)
+        close_parent = True
         try:
-            reservation = reserve_research_cost(
-                job_id=job_id,
-                provider="openrouter",
-                model=model,
-                estimate=estimate,
-                max_cost_per_job=per_job,
-                max_daily_cost=spend_caps["daily"],
-                max_weekly_cost=spend_caps["weekly"],
-                max_monthly_cost=spend_caps["monthly"],
-                request=request,
+            try:
+                reservation = reserve_research_cost(
+                    job_id=job_id,
+                    provider="openrouter",
+                    model=model,
+                    estimate=estimate,
+                    max_cost_per_job=per_job,
+                    max_daily_cost=spend_caps["daily"],
+                    max_weekly_cost=spend_caps["weekly"],
+                    max_monthly_cost=spend_caps["monthly"],
+                    request=request,
+                )
+            except ResearchCostBlocked as exc:
+                raise click.ClickException(str(exc)) from exc
+            try:
+                _require_ready_openrouter_transport()
+            except BaseException:
+                refund_research_cost(reservation, provider_work_did_not_run=True)
+                raise
+            ResearchReservationStore().mark_provider_work_may_have_run(
+                reservation.reservation_id,
+                provider=reservation.provider,
+                model=reservation.model,
+                job_id=reservation.job_id,
+                reserved_cost=reservation.estimated_cost,
+                dispatch_binding_id=reservation.dispatch_binding_id,
+                request_envelope_sha256=reservation.request_envelope_sha256,
             )
-        except ResearchCostBlocked as exc:
-            raise click.ClickException(str(exc)) from exc
-        require_unproxied_paid_transport()
-        if not load_openrouter_api_key():
-            refund_research_cost(reservation, provider_work_did_not_run=True)
-            raise click.ClickException("OPENROUTER_API_KEY is not available")
-        ResearchReservationStore().mark_provider_work_may_have_run(
-            reservation.reservation_id,
-            provider=reservation.provider,
-            model=reservation.model,
-            job_id=reservation.job_id,
-            reserved_cost=reservation.estimated_cost,
-            dispatch_binding_id=reservation.dispatch_binding_id,
-            request_envelope_sha256=reservation.request_envelope_sha256,
-        )
-        try:
-            result = _dispatch_openrouter_completion(
-                model=model,
-                query=query,
-                max_tokens=request.max_output_tokens,
-                prompt_max_price=capability.input_cost_per_1m,
-                completion_max_price=capability.output_cost_per_1m,
-            )
-        except click.ClickException:
-            settle_research_cost(
-                reservation,
-                actual_cost=None,
-                source="openrouter_attended.failed",
-                actual_cost_reported=False,
-            )
-            raise
-        try:
-            settle_research_cost(
-                reservation,
-                actual_cost=result.cost_usd,
-                tokens=result.completion_tokens,
-                request_id=result.generation_id,
-                source="openrouter_attended",
-            )
-        except PaidCostCeilingDivergence as exc:
-            raise click.ClickException(str(exc)) from exc
-        parent.close()
+            try:
+                result = _dispatch_openrouter_completion(
+                    model=model,
+                    query=query,
+                    max_tokens=request.max_output_tokens,
+                    prompt_max_price=capability.input_cost_per_1m,
+                    completion_max_price=capability.output_cost_per_1m,
+                )
+            except click.ClickException:
+                settle_research_cost(
+                    reservation,
+                    actual_cost=None,
+                    source="openrouter_attended.failed",
+                    actual_cost_reported=False,
+                )
+                raise
+            try:
+                settle_research_cost(
+                    reservation,
+                    actual_cost=result.cost_usd,
+                    tokens=result.completion_tokens,
+                    request_id=result.generation_id,
+                    source="openrouter_attended",
+                )
+            except PaidCostCeilingDivergence as exc:
+                close_parent = False
+                raise click.ClickException(str(exc)) from exc
+        finally:
+            if close_parent:
+                parent.close()
         _print_and_store(query=query, model=model, job_id=job_id, result=result)
 
 

@@ -146,6 +146,7 @@ class EvalResult:
     reference_score: float = 0.0  # 0-1 fraction of expected terms found
     combined_score: float = 0.0
     judge_details: dict = field(default_factory=dict)
+    judge_model: str = ""
 
     # Citation/research fields (news + research tiers)
     citation_count: int = 0
@@ -648,17 +649,18 @@ DOCS_EVAL_PROMPTS = [
 # Default: one model per routing tier. Tests the routing table, not duplicates.
 # Azure Foundry runs the same models as OpenAI - test it separately for latency.
 DEFAULT_MODELS = [
-    # Frontier models. Shut-down ids stay out of this send list.
-    "openai/gpt-6.1-sol",  # Current OpenAI research default
+    # Frontier models. Shut-down and retiring ids stay out of this send list.
+    "openai/gpt-6.2-sol",  # Current OpenAI research default
     "openai/gpt-6.1-terra",  # Balanced GPT-6.1 tier
     "openai/gpt-6-luna",  # Cost-sensitive GPT-6 tier
-    "openai/gpt-6-astra",  # Explicit flagship, not the silent default
+    "openai/gpt-6.3-astra",  # Explicit flagship, not the silent default
     "anthropic/claude-opus-5-5",  # Current Opus-tier Claude research model
     "gemini/gemini-4-carbon",  # Current Gemini Pro
+    "gemini/gemini-4-neon",  # Mid-tier Gemini 4 reasoning model
+    "gemini/gemini-4-hydrogen",  # Fast entry-to-mid Gemini 4 model
     "gemini/gemini-3.8-flash",  # Current Gemini Flash default
     # Mid-tier
     "anthropic/claude-sonnet-5-5",  # Current balanced Anthropic default
-    "openai/gpt-4.1",  # Historical 1M context row, still priced
     # xAI flagship
     "xai/grok-4.7",  # Current xAI frontier model
     "xai/grok-4-3",  # Lower-cost xAI reasoning model ($0.05/query)
@@ -666,7 +668,6 @@ DEFAULT_MODELS = [
     "xai/grok-4-20-non-reasoning",  # xAI flagship non-reasoning ($0.08/query)
     # Budget models
     "openai/gpt-5.4-mini",  # Newer-gen budget reasoning ($0.05/query)
-    "openai/gpt-4.1-mini",  # Historical cheap 1M context row, still priced
     "openai/gpt-5.4-nano",  # Historical GPT-5.4 budget row, still priced
     "gemini/gemini-3.5-flash-lite",  # Current budget Gemini ($0.008/query)
     "anthropic/claude-haiku-5-5",  # Current budget Anthropic
@@ -680,8 +681,8 @@ EXPENSIVE_MODELS: list[str] = [
 
 NEWS_MODELS = [
     # OpenAI (via Responses API web_search tool)
-    "openai/gpt-6.1-sol",
-    "openai/gpt-5.4",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.1-terra",
     # Gemini web tiers stay off this list. Gemini 3 and 4 search has no flat
     # grounded-prompt ceiling in this script, and the 2.5 ids are not selected.
 ]
@@ -699,16 +700,14 @@ _UNBOUNDED_NATIVE_RESEARCH_NAMES: set[str] = {
 # multi-source synthesis via web search tools). Scored with research judge.
 ORCHESTRATED_RESEARCH_MODELS = [
     # OpenAI (Responses API + web_search)
-    "openai/gpt-5.4",
-    "openai/o3",
-    "openai/gpt-5-mini",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.1-terra",
 ]
 
 # Documentation tier models: web-search-capable models that can fetch + document APIs.
 DOCS_MODELS = [
-    "openai/gpt-5.4",
-    "openai/gpt-5-mini",
-    "openai/o3",
+    "openai/gpt-6.2-sol",
+    "openai/gpt-6.1-terra",
 ]
 
 # Provider -> (env var, API base URL)
@@ -1047,7 +1046,7 @@ def call_gemini(api_key: str, model: str, prompt: str, max_tokens: int) -> tuple
     # (2.5-pro, 3-pro) can't disable thinking and routinely spend 500-2000
     # tokens reasoning.  Flash models think dynamically.  Give both enough
     # headroom so thinking doesn't eat the whole budget.
-    is_pro = "pro" in model
+    is_pro = "pro" in model or model.startswith("gemini-4")
     thinking_headroom = 3072 if is_pro else 2048
     gen_config: dict = {"maxOutputTokens": max(max_tokens + thinking_headroom, 4096)}
 
@@ -1246,7 +1245,7 @@ def call_gemini_news(api_key: str, model: str, prompt: str, max_tokens: int) -> 
     """Call Gemini generateContent with google_search grounding. Returns (text, latency_ms, citations)."""
     import requests
 
-    is_pro = "pro" in model
+    is_pro = "pro" in model or model.startswith("gemini-4")
     thinking_headroom = 3072 if is_pro else 2048
     gen_config: dict = {"maxOutputTokens": max(max_tokens + thinking_headroom, 4096)}
 
@@ -1289,6 +1288,7 @@ def call_gemini_news(api_key: str, model: str, prompt: str, max_tokens: int) -> 
 
 # Registry model names -> actual API model IDs (where they differ)
 _API_MODEL_IDS = {
+    "grok-4-7": "grok-4.7",
     "grok-4-6": "grok-4.6",
     "grok-4-20-reasoning": "grok-4.20-0309-reasoning",
     "grok-4-20-non-reasoning": "grok-4.20-0309-non-reasoning",
@@ -1818,15 +1818,15 @@ DOCS_JUDGE_WEIGHTS = {
 def pick_judge_model(models_being_tested: list[str], forced_judge: str | None) -> str | None:
     """Pick a judge model that isn't being tested.
 
-    Preference: gpt-4.1-mini > claude-haiku-4-5 > grok-4.3 > gemini-3.5-flash-lite
+    Preference: gpt-6-luna > claude-haiku-5-5 > grok-4.3 > gemini-3.5-flash-lite
     """
     if forced_judge:
         return forced_judge
 
     # Judge candidates in preference order
     candidates = [
-        ("openai", "gpt-4.1-mini", "OPENAI_API_KEY"),
-        ("anthropic", "claude-haiku-4-5", "ANTHROPIC_API_KEY"),
+        ("openai", "gpt-6-luna", "OPENAI_API_KEY"),
+        ("anthropic", "claude-haiku-5-5", "ANTHROPIC_API_KEY"),
         ("xai", "grok-4.3", "XAI_API_KEY"),
         ("gemini", "gemini-3.5-flash-lite", "GEMINI_API_KEY"),
     ]
@@ -1836,7 +1836,7 @@ def pick_judge_model(models_being_tested: list[str], forced_judge: str | None) -
         if _has_configured_api_key(env_var) and key not in models_being_tested:
             return key
 
-    # If all cheap models are being tested, still use gpt-4.1-mini as judge
+    # If all cheap models are being tested, fall back to the first configured candidate
     for provider, model, env_var in candidates:
         if _has_configured_api_key(env_var):
             return f"{provider}/{model}"
@@ -1938,9 +1938,11 @@ def run_judge(
                 scores, score = fut.result()
                 results[idx].judge_details = scores or {}
                 results[idx].judge_score = score
+                results[idx].judge_model = judge_model
             except Exception as e:
                 logger.warning("Judge thread error: %s", e)
                 results[idx].judge_score = 0.0
+                results[idx].judge_model = judge_model
 
             print(
                 f"\r  Judging [{done_count}/{total}] {results[idx].model_key} - {results[idx].task_type}",
@@ -2209,9 +2211,11 @@ def print_report(summaries: list[ModelSummary], results: list[EvalResult], total
 
 def print_json_report(summaries: list[ModelSummary], results: list[EvalResult], total_cost: float):
     """Print report as JSON."""
+    judge_models = sorted({r.judge_model for r in results if r.judge_model})
     report = {
         "timestamp": datetime.now(UTC).isoformat(),
         "total_cost": total_cost,
+        "judge_model": judge_models[0] if len(judge_models) == 1 else (judge_models or None),
         "models": len(summaries),
         "evals": len(results),
         "rankings": [asdict(s) for s in summaries],
@@ -2223,6 +2227,7 @@ def print_json_report(summaries: list[ModelSummary], results: list[EvalResult], 
                 "difficulty": r.difficulty,
                 "quality": r.combined_score,
                 "judge_score": r.judge_score,
+                "judge_model": r.judge_model,
                 "reference_score": r.reference_score,
                 "citation_score": r.citation_score,
                 "citation_count": r.citation_count,
@@ -2247,9 +2252,11 @@ def save_results(summaries: list[ModelSummary], results: list[EvalResult], total
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out_file = out_dir / f"benchmark_{timestamp}.json"
 
+    judge_models = sorted({r.judge_model for r in results if r.judge_model})
     report = {
         "timestamp": datetime.now(UTC).isoformat(),
         "total_cost": total_cost,
+        "judge_model": judge_models[0] if len(judge_models) == 1 else (judge_models or None),
         "rankings": [asdict(s) for s in summaries],
         "results": [
             {
@@ -2259,6 +2266,7 @@ def save_results(summaries: list[ModelSummary], results: list[EvalResult], total
                 "difficulty": r.difficulty,
                 "quality": r.combined_score,
                 "judge_score": r.judge_score,
+                "judge_model": r.judge_model,
                 "reference_score": r.reference_score,
                 "citation_score": r.citation_score,
                 "citation_count": r.citation_count,
@@ -2284,7 +2292,10 @@ def load_all_prior_results() -> list[dict]:
     for path in sorted(out_dir.glob("benchmark_*.json")):
         try:
             data = json.loads(path.read_text())
+            top_judge = data.get("judge_model") if isinstance(data.get("judge_model"), str) else ""
             for r in data.get("results", []):
+                if top_judge and not r.get("judge_model"):
+                    r = {**r, "judge_model": top_judge}
                 results.append(r)
         except (json.JSONDecodeError, OSError):
             continue
@@ -2306,6 +2317,7 @@ def saved_result_to_eval(r: dict) -> EvalResult:
         reference_score=r.get("reference_score", 0.0),
         combined_score=r.get("quality", 0.0),
         judge_details=r.get("judge_details", {}),
+        judge_model=r.get("judge_model", ""),
         citation_count=r.get("citation_count", 0),
         citation_score=r.get("citation_score", 0.0),
         report_length=r.get("report_length", 0),
@@ -2528,14 +2540,14 @@ def run_validation(registry: dict, spend_guard: BenchmarkSpendGuard, tier: str =
     if tier in ("chat", "all"):
         test_prompt = "What is 2+2? Reply with just the number."
         test_models = [
-            ("openai", "openai/gpt-4.1-mini"),
-            ("openai", "openai/gpt-5-mini"),
+            ("openai", "openai/gpt-6-luna"),
+            ("openai", "openai/gpt-6.1-terra"),
             ("xai", "xai/grok-4-20-non-reasoning"),
             ("xai", "xai/grok-4-3"),
             ("gemini", "gemini/gemini-3.5-flash-lite"),
             ("gemini", "gemini/gemini-3.8-flash"),
-            ("gemini", "gemini/gemini-4-argon"),
-            ("anthropic", "anthropic/claude-haiku-4-5"),
+            ("gemini", "gemini/gemini-4-carbon"),
+            ("anthropic", "anthropic/claude-haiku-5-5"),
             ("azure-foundry", "azure-foundry/gpt-4.1"),
         ]
 
@@ -2624,7 +2636,7 @@ def run_validation(registry: dict, spend_guard: BenchmarkSpendGuard, tier: str =
 
         research_prompt = "Briefly summarize the current state of AI safety research in 2-3 sentences."
         research_tests = [
-            ("openai", "openai/gpt-5-mini"),
+            ("openai", "openai/gpt-6.1-terra"),
         ]
 
         passed = failed = skipped = 0
@@ -2661,7 +2673,7 @@ def run_validation(registry: dict, spend_guard: BenchmarkSpendGuard, tier: str =
     if tier in ("docs", "all"):
         docs_prompt = "What are the main endpoints of the Stripe API? List 3."
         docs_tests = [
-            ("openai", "openai/gpt-5-mini"),
+            ("openai", "openai/gpt-6.1-terra"),
         ]
 
         print()
@@ -2872,7 +2884,7 @@ unlock them.
         action="store_true",
         help="Disable the default estimate cap; does not unlock live execution",
     )
-    parser.add_argument("--judge-model", help="Force a specific judge model (e.g. openai/gpt-4.1-mini)")
+    parser.add_argument("--judge-model", help="Force a specific judge model (e.g. openai/gpt-6-luna)")
     parser.add_argument("--no-judge", action="store_true", help="Skip LLM judge, use reference/citation scoring only")
     parser.add_argument("--format", choices=["table", "json"], default="table", help="Output format")
     parser.add_argument("--save", action="store_true", help="Save results to data/benchmarks/")

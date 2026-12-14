@@ -107,8 +107,10 @@ def _upsert_env(path: Path, updates: dict[str, str]) -> None:
 
 
 def _resolved(env_file: dict[str, str], var: str) -> str | None:
-    """A var's effective value: process environment wins, then the .env file."""
-    return os.getenv(var) or env_file.get(var)
+    """A var's effective value: process environment (direct or quarantined) wins, then the .env file."""
+    from deepr.security.key_quarantine import QUARANTINE_PREFIX
+
+    return os.getenv(var) or os.getenv(f"{QUARANTINE_PREFIX}{var}") or env_file.get(var)
 
 
 def _ensure_env_file(env_path: Path, example_path: Path | None = None) -> bool:

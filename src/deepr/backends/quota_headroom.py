@@ -172,11 +172,13 @@ def read_headroom(*, force: bool = False, timeout_s: float = 25.0) -> dict[str, 
             [executable, "--json"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout_s,
             check=False,
             shell=False,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, UnicodeError):
         return {}
 
     if completed.returncode != 0 or not isinstance(completed.stdout, str) or not completed.stdout.strip():

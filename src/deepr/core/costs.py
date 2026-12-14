@@ -343,7 +343,7 @@ class CostController:
                 self.daily_spending = 0.0
 
             # Reset monthly
-            if now.month != self.last_reset.month:
+            if (now.year, now.month) != (self.last_reset.year, self.last_reset.month):
                 self.monthly_spending = 0.0
 
             self.last_reset = now

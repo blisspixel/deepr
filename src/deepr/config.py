@@ -601,6 +601,7 @@ class AppConfig(BaseModel):
             azure_use_managed_identity=os.getenv("AZURE_USE_MANAGED_IDENTITY", "false").lower() == "true",
             default_model=os.getenv("DEEPR_DEFAULT_MODEL", "gpt-6.2-sol"),
             model_mappings={
+                "gpt-6.3-astra": os.getenv("AZURE_DEPLOYMENT_GPT63_ASTRA", "gpt-6.3-astra"),
                 "gpt-6.2-sol": os.getenv("AZURE_DEPLOYMENT_GPT62_SOL", "gpt-6.2-sol"),
                 "gpt-6.2-astra": os.getenv("AZURE_DEPLOYMENT_GPT62_ASTRA", "gpt-6.2-astra"),
                 "gpt-6.1-sol": os.getenv("AZURE_DEPLOYMENT_GPT61_SOL", "gpt-6.1-sol"),
@@ -701,6 +702,7 @@ class AppConfig(BaseModel):
                     "AZURE_DEPLOYMENT_GPT62_SOL=your-gpt-6.2-sol-deployment",
                     "AZURE_DEPLOYMENT_GPT61_TERRA=your-gpt-6.1-terra-deployment",
                     "AZURE_DEPLOYMENT_GPT6_LUNA=your-gpt-6-luna-deployment",
+                    "AZURE_DEPLOYMENT_GPT63_ASTRA=your-gpt-6.3-astra-deployment",
                     "AZURE_DEPLOYMENT_GPT62_ASTRA=your-gpt-6.2-astra-deployment",
                     "AZURE_DEPLOYMENT_GPT56_SOL=your-gpt-5.6-sol-deployment",
                     "AZURE_DEPLOYMENT_GPT56_TERRA=your-gpt-5.6-terra-deployment",

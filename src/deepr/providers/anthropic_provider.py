@@ -208,13 +208,52 @@ class AnthropicProvider(DeepResearchProvider):
 
     def _cache_rates_for_model(self, model_name: str, input_rate: float) -> dict[str, float]:
         """Return Anthropic prompt-cache rates for the configured model."""
-        for model, rates in ANTHROPIC_CACHE_PRICING.items():
+        from deepr.providers.registry_pricing import get_resolved_model_capability
+
+        capability = get_resolved_model_capability(model_name, provider=self.provider_key)
+        if capability is not None and (
+            capability.cache_write_cost_per_1m is not None or capability.cached_input_cost_per_1m is not None
+        ):
+            return {
+                "cache_write": (
+                    capability.cache_write_cost_per_1m
+                    if capability.cache_write_cost_per_1m is not None
+                    else round(input_rate * 1.25, 6)
+                ),
+                "cache_read": (
+                    capability.cached_input_cost_per_1m
+                    if capability.cached_input_cost_per_1m is not None
+                    else round(input_rate * 0.10, 6)
+                ),
+            }
+        for model in sorted(ANTHROPIC_CACHE_PRICING, key=len, reverse=True):
             if model_name.startswith(model):
-                return rates
+                return ANTHROPIC_CACHE_PRICING[model]
         return {
             "cache_write": round(input_rate * 1.25, 6),
             "cache_read": round(input_rate * 0.10, 6),
         }
+
+    @staticmethod
+    def _serialize_content_blocks(blocks: Any) -> list[dict[str, Any]]:
+        """Convert SDK response content blocks into JSON-serializable dicts."""
+        serialized: list[dict[str, Any]] = []
+        for block in blocks or ():
+            if isinstance(block, dict):
+                serialized.append(block)
+            elif hasattr(block, "model_dump"):
+                dumped = block.model_dump(mode="json", exclude_none=True)
+                if isinstance(dumped, dict):
+                    serialized.append(dumped)
+            else:
+                btype = getattr(block, "type", "text")
+                entry: dict[str, Any] = {"type": btype}
+                for attr in ("text", "thinking", "signature", "id", "name", "input"):
+                    value = getattr(block, attr, None)
+                    if value is not None:
+                        entry[attr] = value
+                serialized.append(entry)
+        return serialized
 
     def _build_thinking_param(
         self,
@@ -370,7 +409,7 @@ class AnthropicProvider(DeepResearchProvider):
 
                 # If we made tool calls, add assistant message + tool results
                 if has_tool_use:
-                    messages.append({"role": "assistant", "content": response.content})
+                    messages.append({"role": "assistant", "content": self._serialize_content_blocks(response.content)})
                     messages.append({"role": "user", "content": tool_results_to_send})
                 else:
                     # No tool use, we're done
@@ -409,6 +448,7 @@ class AnthropicProvider(DeepResearchProvider):
             usage_stats = UsageStats(
                 input_tokens=total_prompt_tokens,
                 output_tokens=total_output_tokens,
+                cached_input_tokens=total_cache_read_tokens,
                 cache_creation_input_tokens=total_cache_creation_tokens,
                 cache_read_input_tokens=total_cache_read_tokens,
                 reasoning_tokens=0,
@@ -423,7 +463,7 @@ class AnthropicProvider(DeepResearchProvider):
                     cache_read_tokens=total_cache_read_tokens,
                 )
             except Exception:
-                usage_stats.cost = 0.0
+                usage_stats.cost = None
 
             self._jobs[job_id] = ResearchResponse(
                 id=job_id,
@@ -544,7 +584,16 @@ class AnthropicProvider(DeepResearchProvider):
             "claude-haiku": "claude-haiku-5-5",
         }
 
-        return model_mapping.get(model_key, self.model)
+        if model_key in model_mapping:
+            return model_mapping[model_key]
+
+        from deepr.providers.registry_pricing import get_resolved_model_capability
+
+        capability = get_resolved_model_capability(model_key, provider=self.provider_key)
+        if capability is not None and capability.provider == self.provider_key:
+            return model_key
+
+        return self.model
 
     def _build_research_system_prompt(self, request: ResearchRequest) -> str:
         """Build system prompt for research mode."""
@@ -626,6 +675,32 @@ Always show your work. Transparency builds trust."""
 # (get_token_pricing). When adding a model, update the registry first - an
 # unregistered model has no pricing contract and is refused before dispatch.
 ANTHROPIC_PRICING = {
+    # Claude 5.x family (current)
+    "claude-fable-5-2": {
+        "input": 8.00,
+        "output": 40.00,
+        "thinking": 40.00,
+    },
+    "claude-fable-5-1": {
+        "input": 10.00,
+        "output": 50.00,
+        "thinking": 50.00,
+    },
+    "claude-opus-5-5": {
+        "input": 4.00,
+        "output": 20.00,
+        "thinking": 20.00,
+    },
+    "claude-sonnet-5-5": {
+        "input": 2.00,
+        "output": 10.00,
+        "thinking": 10.00,
+    },
+    "claude-haiku-5-5": {
+        "input": 0.50,
+        "output": 2.50,
+        "thinking": None,
+    },
     # Claude 5 family
     "claude-fable-5": {
         "input": 10.00,  # per MTok - new tokenizer uses ~30% more tokens for the same text
@@ -714,6 +789,26 @@ ANTHROPIC_TOOL_PRICING = {
 
 # Prompt caching pricing (cache_write = 1.25x input, cache_read = 0.1x input)
 ANTHROPIC_CACHE_PRICING = {
+    "claude-fable-5-2": {
+        "cache_write": 10.00,
+        "cache_read": 0.20,
+    },
+    "claude-fable-5-1": {
+        "cache_write": 12.50,
+        "cache_read": 0.25,
+    },
+    "claude-opus-5-5": {
+        "cache_write": 5.00,
+        "cache_read": 0.20,
+    },
+    "claude-sonnet-5-5": {
+        "cache_write": 2.50,
+        "cache_read": 0.10,
+    },
+    "claude-haiku-5-5": {
+        "cache_write": 0.625,
+        "cache_read": 0.05,
+    },
     "claude-fable-5": {
         "cache_write": 12.50,
         "cache_read": 1.00,

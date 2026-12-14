@@ -10,6 +10,7 @@ intelligence, strategic planning, and due diligence.
 
 import logging
 import os
+import re
 import tempfile
 from contextlib import suppress
 from datetime import UTC, datetime
@@ -157,7 +158,9 @@ class CompanyResearchOrchestrator:
         # this wrapper is invoked.
         try:
             if self.research_orchestrator is None:
-                self.research_orchestrator = self._build_research_orchestrator(self.config)
+                effective_config = dict(self.config)
+                effective_config["provider"] = provider
+                self.research_orchestrator = self._build_research_orchestrator(effective_config)
             job_id = await self.research_orchestrator.submit_research(
                 prompt=research_prompt,
                 model=model,
@@ -234,10 +237,11 @@ class CompanyResearchOrchestrator:
 
             # Save scraped content to temporary file for upload
             timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
+            safe_company = re.sub(r"[^A-Za-z0-9._-]+", "_", company_name).strip("._-") or "company"
             temp_file = tempfile.NamedTemporaryFile(
                 mode="w",
                 suffix=".md",
-                prefix=f"company_scrape_{company_name.replace(' ', '_')}_{timestamp}_",
+                prefix=f"company_scrape_{safe_company[:48]}_{timestamp}_",
                 delete=False,
                 encoding="utf-8",
             )

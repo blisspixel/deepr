@@ -298,11 +298,9 @@ class MCPTaskStore:
         if self._conn is not None:
             return self._conn
         db_target = self.db_path
-        if isinstance(db_target, Path):
-            db_target.parent.mkdir(parents=True, exist_ok=True)
-            target = str(db_target)
-        else:
-            target = db_target
+        target = str(db_target)
+        if target != ":memory:":
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(target, check_same_thread=False, isolation_level=None, timeout=5.0)
         if target != ":memory:":
             conn.execute("PRAGMA busy_timeout=5000")
@@ -601,28 +599,26 @@ class MCPTaskStore:
         )
         return "accepted" if new_status == "accepted" else "declined"
 
+    @staticmethod
+    def _cancel_pending_inputs_unlocked(conn: sqlite3.Connection, task_id: str, stamp: str) -> None:
+        conn.execute(
+            "UPDATE mcp_task_inputs SET status = 'cancelled', responded_at = COALESCE(responded_at, ?) "
+            "WHERE task_id = ? AND status = 'pending'",
+            (stamp, task_id),
+        )
+
     def _transition_after_inputs_unlocked(
-        self,
-        conn: sqlite3.Connection,
-        task: MCPTaskRecord,
-        *,
-        has_accepted: bool,
-        has_declined: bool,
-        stamp: str,
+        self, conn: sqlite3.Connection, task: MCPTaskRecord, *, has_accepted: bool, has_declined: bool, stamp: str
     ) -> bool:
         if task.is_terminal:
             return False
         if has_declined:
             conn.execute(
-                """
-                UPDATE mcp_tasks
-                SET status = 'cancelled',
-                    status_message = ?,
-                    last_updated_at = ?
-                WHERE task_id = ? AND status NOT IN ('completed', 'failed', 'cancelled')
-                """,
+                "UPDATE mcp_tasks SET status = 'cancelled', status_message = ?, last_updated_at = ? "
+                "WHERE task_id = ? AND status NOT IN ('completed', 'failed', 'cancelled')",
                 ("Client declined required input; task cancelled with no further spend.", stamp, task.task_id),
             )
+            self._cancel_pending_inputs_unlocked(conn, task.task_id, stamp)
             return False
         if not has_accepted or self._pending_inputs_map_unlocked(conn, task.task_id):
             return False
@@ -633,15 +629,12 @@ class MCPTaskStore:
             else "Required input accepted; resuming task."
         )
         conn.execute(
-            """
-            UPDATE mcp_tasks
-            SET status = ?,
-                status_message = ?,
-                last_updated_at = ?
-            WHERE task_id = ? AND status NOT IN ('completed', 'failed', 'cancelled')
-            """,
+            "UPDATE mcp_tasks SET status = ?, status_message = ?, last_updated_at = ? "
+            "WHERE task_id = ? AND status NOT IN ('completed', 'failed', 'cancelled')",
             (next_status, next_message, stamp, task.task_id),
         )
+        if next_status == "cancelled":
+            self._cancel_pending_inputs_unlocked(conn, task.task_id, stamp)
         return next_status == "working"
 
     def apply_input_responses(
@@ -680,8 +673,22 @@ class MCPTaskStore:
                     raise TaskExpiredError("Failed to update task: Task has expired")
 
                 existing_inputs = {item.input_key: item for item in self._fetch_inputs_unlocked(conn, task_id)}
+                batch_has_decline = not task.is_terminal and any(
+                    key in existing_inputs
+                    and existing_inputs[key].status == "pending"
+                    and response["action"] != "accept"
+                    for key, response in normalized.items()
+                )
                 buckets: dict[str, list[str]] = {"accepted": [], "declined": [], "ignored": []}
                 for key, response in normalized.items():
+                    if (
+                        batch_has_decline
+                        and key in existing_inputs
+                        and existing_inputs[key].status == "pending"
+                        and response["action"] == "accept"
+                    ):
+                        buckets["ignored"].append(key)
+                        continue
                     disposition = self._apply_input_entry_unlocked(conn, task, existing_inputs, key, response, stamp)
                     buckets[disposition].append(key)
 
@@ -785,14 +792,7 @@ class MCPTaskStore:
                         task_id,
                     ),
                 )
-                conn.execute(
-                    """
-                    UPDATE mcp_task_inputs
-                    SET status = 'cancelled', responded_at = COALESCE(responded_at, ?)
-                    WHERE task_id = ? AND status = 'pending'
-                    """,
-                    (stamp, task_id),
-                )
+                self._cancel_pending_inputs_unlocked(conn, task_id, stamp)
                 updated = self._require_task_unlocked(conn, task_id)
                 conn.execute("COMMIT")
                 return updated
@@ -848,6 +848,7 @@ class MCPTaskStore:
                         task_id,
                     ),
                 )
+                self._cancel_pending_inputs_unlocked(conn, task_id, stamp)
                 updated = self._require_task_unlocked(conn, task_id)
                 conn.execute("COMMIT")
                 return updated
@@ -905,6 +906,7 @@ class MCPTaskStore:
                         task_id,
                     ),
                 )
+                self._cancel_pending_inputs_unlocked(conn, task_id, stamp)
                 updated = self._require_task_unlocked(conn, task_id)
                 conn.execute("COMMIT")
                 return updated

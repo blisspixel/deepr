@@ -20,6 +20,15 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _as_utc(value: datetime) -> datetime:
+    """Normalize naive datetimes to UTC so arithmetic never fails on legacy records."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _parse_utc(value: str) -> datetime:
+    return _as_utc(datetime.fromisoformat(value))
+
+
 @dataclass
 class TemporalState:
     """Manages temporal state for an expert.
@@ -69,7 +78,7 @@ class TemporalState:
         Returns:
             Number of days
         """
-        return (_utc_now() - self.created_at).days
+        return (_utc_now() - _as_utc(self.created_at)).days
 
     def days_since_last_activity(self) -> int:
         """Get days since last activity.
@@ -77,7 +86,7 @@ class TemporalState:
         Returns:
             Number of days
         """
-        return (_utc_now() - self.last_activity).days
+        return (_utc_now() - _as_utc(self.last_activity)).days
 
     def days_since_last_learning(self) -> int | None:
         """Get days since last learning activity.
@@ -87,7 +96,7 @@ class TemporalState:
         """
         if self.last_learning is None:
             return None
-        return (_utc_now() - self.last_learning).days
+        return (_utc_now() - _as_utc(self.last_learning)).days
 
     def days_since_last_chat(self) -> int | None:
         """Get days since last chat.
@@ -97,7 +106,7 @@ class TemporalState:
         """
         if self.last_chat is None:
             return None
-        return (_utc_now() - self.last_chat).days
+        return (_utc_now() - _as_utc(self.last_chat)).days
 
     def get_activity_count(self, activity_type: str, days: int = 30) -> int:
         """Get activity count in recent period.
@@ -116,7 +125,7 @@ class TemporalState:
             if entry["type"] != activity_type:
                 continue
 
-            timestamp = datetime.fromisoformat(entry["timestamp"])
+            timestamp = _parse_utc(entry["timestamp"])
             if timestamp >= cutoff:
                 count += 1
 

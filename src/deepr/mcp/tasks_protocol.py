@@ -142,6 +142,58 @@ def _admit_tool_call_policy(server: DeeprMCPServer, tool_name: str, arguments: d
             )
 
 
+async def _start_created_task(
+    server: DeeprMCPServer,
+    tool_name: str,
+    record: MCPTaskRecord,
+    submission: AdmittedTaskSubmission,
+) -> MCPTaskRecord:
+    """Register job state and invoke any startup hook for a newly created task."""
+    from deepr.core.cost_caps import unattended_paid_api_scope
+    from deepr.mcp.state.job_manager import JobPhase
+
+    await server.resource_handler.jobs.create_job(
+        job_id=record.job_id,
+        goal=submission.goal or f"{tool_name}:{record.job_id}",
+        model=submission.model or "synthetic",
+        estimated_cost=submission.estimated_cost,
+        estimated_time="async",
+        owner_id=record.owner_id if record.authentication == "scoped_key" else None,
+    )
+    await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.EXECUTING)
+    state = server.resource_handler.jobs.get_state(record.job_id)
+    if state is not None:
+        state.metadata["trace_id"] = record.trace_id
+        state.metadata["mcp_task_id"] = record.task_id
+    server.resource_handler.persist_job(record.job_id)
+
+    server._task_hooks[record.task_id] = {
+        "on_resume": submission.on_resume,
+        "on_cancel": submission.on_cancel,
+    }
+    if submission.on_start is None:
+        return record
+    try:
+        with unattended_paid_api_scope():
+            await submission.on_start(record, server.task_store)
+    except Exception as exc:
+        server._task_hooks.pop(record.task_id, None)
+        server.task_store.fail_task(
+            record.task_id,
+            error={"code": -32603, "message": f"Task startup failed: {type(exc).__name__}"},
+            status_message="Task startup failed safely.",
+        )
+        await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.FAILED)
+        server.resource_handler.persist_job(record.job_id)
+        raise
+    latest = server.task_store.get_task_internal(record.task_id)
+    if latest is None:
+        return record
+    if latest.is_terminal:
+        server._task_hooks.pop(record.task_id, None)
+    return latest
+
+
 async def maybe_dispatch_task_tool_call(
     server: DeeprMCPServer,
     params: dict[str, Any],
@@ -162,7 +214,9 @@ async def maybe_dispatch_task_tool_call(
     runner = server._task_runners.get(tool_name)
     if runner is None:
         return None
-    raw_args = params.get("arguments", {})
+    raw_args = params.get("arguments")
+    if raw_args is not None and not isinstance(raw_args, dict):
+        raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, "arguments must be an object")
     arguments = dict(raw_args) if isinstance(raw_args, dict) else {}
     _admit_tool_call_policy(server, tool_name, arguments)
 
@@ -194,46 +248,8 @@ async def maybe_dispatch_task_tool_call(
     except (TaskAccessDeniedError, TaskConflictError, TaskExpiredError) as exc:
         raise pm.JsonRpcProtocolError(pm.INVALID_PARAMS_CODE, str(exc)) from exc
 
-    if created:
-        from deepr.mcp.state.job_manager import JobPhase
-
-        await server.resource_handler.jobs.create_job(
-            job_id=record.job_id,
-            goal=submission.goal or f"{tool_name}:{record.job_id}",
-            model=submission.model or "synthetic",
-            estimated_cost=submission.estimated_cost,
-            estimated_time="async",
-            owner_id=record.owner_id if record.authentication == "scoped_key" else None,
-        )
-        await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.EXECUTING)
-        state = server.resource_handler.jobs.get_state(record.job_id)
-        if state is not None:
-            state.metadata["trace_id"] = record.trace_id
-            state.metadata["mcp_task_id"] = record.task_id
-        server.resource_handler.persist_job(record.job_id)
-
-        server._task_hooks[record.task_id] = {
-            "on_resume": submission.on_resume,
-            "on_cancel": submission.on_cancel,
-        }
-        if submission.on_start is not None:
-            try:
-                with unattended_paid_api_scope():
-                    await submission.on_start(record, server.task_store)
-            except Exception as exc:
-                server._task_hooks.pop(record.task_id, None)
-                server.task_store.fail_task(
-                    record.task_id,
-                    error={"code": -32603, "message": f"Task startup failed: {type(exc).__name__}"},
-                    status_message="Task startup failed safely.",
-                )
-                await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.FAILED)
-                server.resource_handler.persist_job(record.job_id)
-                raise
-            latest = server.task_store.get_task_internal(record.task_id)
-            if latest is not None and latest.is_terminal:
-                server._task_hooks.pop(record.task_id, None)
-    return record.to_create_task_result()
+    result_record = await _start_created_task(server, tool_name, record, submission) if created else record
+    return result_record.to_create_task_result()
 
 
 async def handle_tasks_get(server: DeeprMCPServer, params: dict[str, Any]) -> dict[str, Any]:
@@ -320,15 +336,6 @@ async def handle_tasks_cancel(server: DeeprMCPServer, params: dict[str, Any]) ->
 
             with unattended_paid_api_scope():
                 stopped = bool(await on_cancel(record, server.task_store))
-        else:
-            job_state = server.resource_handler.jobs.get_state(record.job_id)
-            if job_state is not None and job_state.phase not in {
-                JobPhase.COMPLETED,
-                JobPhase.FAILED,
-                JobPhase.CANCELLED,
-            }:
-                await server.resource_handler.jobs.update_phase(record.job_id, JobPhase.CANCELLED)
-                server.resource_handler.persist_job(record.job_id)
         if stopped:
             final = server.task_store.finalize_cancelled(
                 task_id,

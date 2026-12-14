@@ -21,6 +21,7 @@ Usage::
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -173,6 +174,17 @@ class PermissionEnforcer:
         """Check if an operation fits within budget constraints."""
         p = self.policy
 
+        if (
+            isinstance(estimated_cost, bool)
+            or not isinstance(estimated_cost, (int, float))
+            or not math.isfinite(estimated_cost)
+        ):
+            return PermissionCheckResult(
+                allowed=False,
+                reason="Estimated cost must be a finite number",
+                policy_name=p.name,
+            )
+
         if estimated_cost < 0:
             return PermissionCheckResult(
                 allowed=False,
@@ -239,6 +251,8 @@ class PermissionEnforcer:
 
     def record_spend(self, cost: float) -> None:
         """Record actual spending against session budget."""
+        if isinstance(cost, bool) or not isinstance(cost, (int, float)) or not math.isfinite(cost):
+            raise ValueError("Recorded spend must be a finite number")
         if cost < 0:
             raise ValueError("Recorded spend cannot be negative")
         self._session_spent += cost

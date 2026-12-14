@@ -383,17 +383,17 @@ def _azure_entry(model: str, new_model: str, sunset: str, *, match_prefix: bool 
     )
 
 
-# Azure Foundry follows its own retirement schedule, checked 2026-10-27 at
+# Azure Foundry follows its own retirement schedule, rechecked 2026-12-14 at
 # https://learn.microsoft.com/en-us/azure/foundry/openai/concepts/model-retirement-schedule
-# (page date 2026-09-21). Lookups for the azure and azure-foundry providers use
-# only this table, never the direct OpenAI API dates above.
+# (gpt-4o 2024-05-13 retires 2027-01-14). Lookups for the azure and azure-foundry
+# providers use only this table, never the direct OpenAI API dates above.
 AZURE_DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
     "o1": _azure_entry("o1", "gpt-6.2-sol", "2026-11-19"),
     "o3": _azure_entry("o3", "gpt-6.2-sol", "2026-11-19", match_prefix=False),
     "o3-deep-research": _azure_entry("o3-deep-research", "gpt-6.2-sol", "2026-11-19"),
     "o3-mini": _azure_entry("o3-mini", "gpt-6.1-terra", "2026-11-19"),
     "o4-mini": _azure_entry("o4-mini", "gpt-6.1-terra", "2026-11-19"),
-    "gpt-4o-2024-05-13": _azure_entry("gpt-4o-2024-05-13", "gpt-6.1-terra", "2026-12-09", match_prefix=False),
+    "gpt-4o-2024-05-13": _azure_entry("gpt-4o-2024-05-13", "gpt-6.1-terra", "2027-01-14", match_prefix=False),
     "gpt-5": _azure_entry("gpt-5", "gpt-6.2-sol", "2027-02-09", match_prefix=False),
     "gpt-5-mini": _azure_entry("gpt-5-mini", "gpt-6.1-terra", "2027-02-09", match_prefix=False),
     "gpt-5-nano": _azure_entry("gpt-5-nano", "gpt-6-luna", "2027-02-09", match_prefix=False),

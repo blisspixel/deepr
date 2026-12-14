@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.19+. Lifecycle notices and new-request defaults reviewed 2026-12-07 (see [design/model-currency-2026-12-07.md](design/model-currency-2026-12-07.md)). Earlier reviews: 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.19+. Lifecycle notices and new-request defaults reviewed 2026-12-14 (see [design/model-currency-2026-12-14.md](design/model-currency-2026-12-14.md)). Earlier reviews: 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),
@@ -42,10 +42,12 @@ planning and research, `gpt-5.6-terra` for balanced reasoning, and
 moved to `gpt-6.1-sol`, `gpt-6.1-terra`, and `gpt-6-luna`. On 2026-12-07 (#377),
 the OpenAI research default, preview baseline, Azure Foundry deep research
 default, and `gpt-5`/`o3` successor moved to `gpt-6.2-sol` ($2/$0.10/$10), with
-`gpt-6.2-astra` ($8/$0.40/$40) as the explicit flagship. Dashboard research and
-settings choices, and a saved web default, use `gpt-6.2-sol`, `gpt-6.1-terra`,
-`gpt-6-luna`, and `gpt-6.2-astra` (`gpt-6.1-sol` and `gpt-6-astra` remain priced
-for historical records). `gemini-4-argon` is marked deprecated effective
+`gpt-6.2-astra` ($8/$0.40/$40) as the explicit flagship. On 2026-12-14,
+`gpt-6.3-astra` ($8/$0.40/$40, released 2026-12-11) became the advertised
+explicit flagship in CLI choices, deploy allowlists, and dashboard selectors
+(`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-6.3-astra`), while
+`gpt-6.2-astra`, `gpt-6.1-sol`, and `gpt-6-astra` remain priced and selectable.
+`gemini-4-argon` is marked deprecated effective
 2026-12-15 (API requests route to `gemini-4-carbon`, no auto-migration), and
 `gemini-4-neon` ($3/$0.15/$15) and `gemini-4-hydrogen` ($1.50/$0.075/$7.50) are
 registered as selectable Gemini 4 models. `gemini-3.8-flash` stays the
@@ -101,15 +103,16 @@ compatibility still need proof.
 
 | Provider | Newest reviewed public candidates | Remaining compatibility work |
 |----------|----------------------------------|------------------------------|
-| OpenAI | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (plus retained `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-sol`) | Reasoning settings, Responses versus Chat tool constraints, 922K input limit, cache writes, and settlement. |
+| OpenAI | `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (plus retained `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-sol`) | Reasoning settings, Responses versus Chat tool constraints, 922K input limit, cache writes, and settlement. |
 | Anthropic | `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. `claude-fable-5-1` stays preview-only. | Adaptive thinking, refusal accounting, and cache duration prices. Haiku 5.5 uses the over-100,000-token rates as its stored cap. Mythos 5.1 stays absent while access is limited. |
 | Google | `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash` (`gemini-4-argon` deprecated 2026-12-15 -> `gemini-4-carbon`) | Carbon is the Pro alias target. Neon and Hydrogen join the selectable Gemini 4 lineup. Flash is the selectable Gemini default. |
 | xAI | `grok-4.7` | Encrypted reasoning and long-context accounting. Product-only Grok 4.7 Fast is absent. |
 | Azure | Deployment-specific inventory | Published GPT-6 entries do not create verified deployments or globally selectable routes. |
 | OpenRouter | Four pinned routes passed the 2026-11-03 no-key check | Sol's cap now matches the observed OpenAI route. Qwen matches two Alibaba endpoints, Kimi's `mxfp4` tag is absent, and DeepSeek's pinned tag is absent. Those three stay refused. No replacement upstream or new dispatch authority is introduced. |
 
-See [the dated decision and sources](design/provider-currency-2026-10.md).
-The lock now uses OpenAI 3.26.0, Anthropic 1.11.0, Google GenAI 2.28.0,
+See [the dated decision and sources](design/provider-currency-2026-10.md) and
+[the 2026-12-14 currency review](design/model-currency-2026-12-14.md).
+The lock now uses OpenAI 3.26.0, Anthropic 1.11.0, Google GenAI 3.6.1,
 Azure AI Projects 2.8.0, and HTTPX2 2.13.1. OpenAI-compatible and Anthropic
 custom clients use HTTPX2 with the existing proxy, redirect, retry, endpoint,
 and local sanitation guards. Google and raw HTTP adapters retain HTTPX, without
@@ -232,19 +235,20 @@ Pricing notes:
 
 ## Current Deepr Registry Snapshot
 
-The registry currently contains 87 models: 80 direct-provider entries across
+The registry currently contains 92 models: 85 direct-provider entries across
 OpenAI, Gemini, xAI, Anthropic, and Azure AI Foundry, plus seven OpenRouter
 routes that stay excluded from automatic routing. Two direct-provider entries
 remain reviewed preview-only candidates (`openai/gpt-6-sol` and
 `anthropic/claude-fable-5-1`), also excluded from automatic routing.
 `gemini-3.8-flash` left that candidate set and is now selectable. The
-2026-11-15 promotion made the current GPT-6, Claude, Grok 4.7, and Gemini 4
-Carbon rows selectable too.
+2026-11-15, 2026-12-07, and 2026-12-14 promotions made the current GPT-6
+(including `gpt-6.3-astra`), Claude 5.5/Fable 5.2, Grok 4.7, and Gemini 4
+Carbon/Neon/Hydrogen rows selectable too.
 The lists below describe the established entries; run the
 offline command above for exact pricing and context values. The web
 Models page counts registry rows that are not deprecated or otherwise
 selection-blocked, not Azure AI Foundry deployments, and not image-generation
-entries. That count is 47, and it still includes preview-only rows.
+entries. That count is 51, and it still includes preview-only rows.
 
 ### OpenAI
 
@@ -252,6 +256,9 @@ Environment variable: `OPENAI_API_KEY`
 
 Registered IDs:
 
+- `openai/gpt-6.3-astra`
+- `openai/gpt-6.2-astra`
+- `openai/gpt-6.2-sol`
 - `openai/gpt-6.1-sol`
 - `openai/gpt-6.1-terra`
 - `openai/gpt-6-luna`
@@ -284,16 +291,17 @@ Default posture:
 - Use GPT mainline models for synthesis, planning, and general research when
   OpenAI is the selected provider.
 - OpenAI shut down `o3-deep-research` and `o4-mini-deep-research` on 2026-07-23.
-  Use `gpt-6.1-sol` for those workloads. `o4-mini` and `gpt-4.1-nano` shut
+  Use `gpt-6.2-sol` for those workloads. `o4-mini` and `gpt-4.1-nano` shut
   down 2026-10-23; `gpt-5`, `gpt-5-mini`, `gpt-5-nano` and `o3` shut down
   2026-12-11; `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` shut down
   2027-01-14. Those rows are deprecated, priced for settlement, and never
   auto-selected.
 - Use `gpt-6-luna` for cheap classification, summaries, and routing only
   when quality risk is acceptable.
-- GPT-6.1 Sol is the OpenAI task default. Terra is the balanced tier, Luna
-  is the cost-sensitive tier, and Astra is the explicit flagship. The
-  `gpt-5.6` provider alias is still priced as Sol.
+- GPT-6.2 Sol is the OpenAI task default. Terra (`gpt-6.1-terra`) is the
+  balanced tier, Luna (`gpt-6-luna`) is the cost-sensitive tier, and Astra
+  (`gpt-6.3-astra`, with `gpt-6.2-astra` retained) is the explicit flagship.
+  The `gpt-5.6` provider alias is still priced as Sol.
 - A 272K-token prompt is still base price. At 272,001 input tokens, Deepr
   applies the documented full-request long-context multipliers before a budget
   reservation can be admitted.
@@ -312,12 +320,14 @@ Environment variable: `GEMINI_API_KEY`
 Selectable IDs:
 
 - `gemini/gemini-4-carbon`
-- `gemini/gemini-4-argon`
+- `gemini/gemini-4-neon`
+- `gemini/gemini-4-hydrogen`
 - `gemini/gemini-3.8-flash`
 - `gemini/gemini-3.5-flash-lite`
 - `gemini/deep-research` (`deep-research-max-preview-04-2026`)
 
-Older ids remain in the registry for historical settlement and are not selected:
+Older and deprecated ids remain in the registry for historical settlement and
+are not selected: `gemini-4-argon` (deprecated 2026-12-15 -> `gemini-4-carbon`),
 `gemini-3.6-flash`, `gemini-3.5-flash`, `gemini-3-flash-preview`,
 `gemini-3.1-flash-lite`, `gemini-3.1-flash-lite-preview`,
 `gemini-3.1-pro-preview`, `gemini-3-pro-preview`, `gemini-2.5-pro`,
@@ -594,15 +604,16 @@ Default posture:
 - Azure model availability is deployment and region dependent. The registry
   names Deepr-tested deployment targets, not every model Microsoft may expose
   in a given subscription.
-- Azure Foundry retires `azure-foundry/o3-deep-research` on 2026-11-19; the row
+- Azure Foundry retired `azure-foundry/o3-deep-research` on 2026-11-19; the row
   is deprecated. New Azure deep-research deployments should target
-  `gpt-6.1-sol`. Historical deployment map keys, including `gpt-5.6-sol`,
+  `gpt-6.2-sol`. Historical deployment map keys, including `gpt-5.6-sol`,
   remain so old records still resolve. Azure keeps its own schedule for the
-  other rows: the GPT-5 family retires 2027-02-09 and
-  `gpt-4o`/`gpt-4o-mini`/GPT-4.1 on 2027-04-14, later than the direct OpenAI
-  API dates. Lifecycle lookups are provider-scoped, so automatic selection
-  keeps Azure rows until their Azure date. Foundry dispatch stays gated until
-  the agent run exposes the complete output and tool ceiling.
+  other rows: `gpt-4o-2024-05-13` retires 2027-01-14, the GPT-5 family retires
+  2027-02-09, and other `gpt-4o`/`gpt-4o-mini`/GPT-4.1 versions retire
+  2027-04-14, later than the direct OpenAI API dates. Lifecycle lookups are
+  provider-scoped, so automatic selection keeps Azure rows until their Azure
+  date. Foundry dispatch stays gated until the agent run exposes the complete
+  output and tool ceiling.
 - Refresh Azure registry entries only after adapter behavior and deployment
   names are tested locally or in CI-like validation.
 
