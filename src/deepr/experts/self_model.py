@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -19,12 +20,25 @@ def _iso(value: datetime | None) -> str:
     return value.isoformat() if value else ""
 
 
+def _distinct_source_count(sources: Sequence[Any]) -> int:
+    """Count distinct source origins without inflating on attribution or prose excerpts."""
+    origins: set[str] = set()
+    for raw in sources:
+        token = str(getattr(raw, "url", "") or getattr(raw, "title", "") or raw).strip()
+        if not token or token.startswith("attribution:"):
+            continue
+        if " " in token and not token.startswith("report:file:"):
+            continue
+        origins.add(token)
+    return len(origins)
+
+
 def _claim_summary(claim: Claim) -> dict[str, Any]:
     return {
         "id": claim.id,
         "statement": claim.statement,
         "confidence": round(float(claim.confidence), 3),
-        "source_count": len(claim.sources),
+        "source_count": _distinct_source_count(list(claim.sources)),
         "contradicts": list(claim.contradicts),
     }
 

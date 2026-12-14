@@ -253,9 +253,9 @@ class ExpertCouncil:
             token = str(ref).strip()
             if not token or not token.isprintable():
                 continue
-            # File absorption uses the basename verbatim. Spaces are part of
-            # that identifier, while untyped prose excerpts stay out of this list.
-            if " " in token and not token.startswith("report:file:"):
+            # File absorption and structured attribution refs preserve spaces
+            # verbatim, while untyped prose excerpts stay out of this list.
+            if " " in token and not token.startswith(("report:file:", "attribution:")):
                 continue
             if len(token) > _MAX_REF_CHARS:
                 token = token[: _MAX_REF_CHARS - 3] + "..."

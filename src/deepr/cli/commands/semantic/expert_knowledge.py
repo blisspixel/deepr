@@ -1,13 +1,18 @@
-"""Inspectable linked knowledge derived from an expert's retained research."""
+"""Inspectable linked knowledge, $0 linting, and strict S2 history replay."""
 
 from __future__ import annotations
+
+import json
 
 import click
 
 from deepr.cli.commands.semantic.experts import expert
+from deepr.experts.beliefs import BeliefStore
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
+from deepr.experts.historical_evidence import pack_historical_evidence
+from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.position_ledger import load_ledger
@@ -43,3 +48,76 @@ def expert_knowledge(name: str) -> None:
     except (OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"Linked knowledge: {path}")
+
+
+@expert.command(name="lint")
+@click.argument("name")
+@click.option("--json", "json_output", is_flag=True, help="Emit structured JSON lint report and diff pack")
+def expert_lint(name: str, json_output: bool) -> None:
+    """Audit retained knowledge stores for structural and provenance defects ($0, read-only)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise click.ClickException(f"Expert not found: {name}")
+    report = lint_expert_directory(profile.name)
+    payload = report.to_dict()
+    if json_output:
+        click.echo(json.dumps(payload, indent=2, sort_keys=True))
+        return
+    counts = payload["counts_by_severity"]
+    click.echo(
+        f"Knowledge lint for {profile.name}: "
+        f"{counts['error']} error(s), {counts['warning']} warning(s), {counts['info']} info ($0, read-only)"
+    )
+    for finding in payload["findings"]:
+        click.echo(
+            f"  [{finding['severity']}] {finding['code']} ({finding['target_kind']}:{finding['target_id']}): {finding['message']}"
+        )
+
+
+@expert.command(name="history-pack")
+@click.argument("name")
+@click.option("--as-of", "observed_until", required=True, help="Record cutoff ISO timestamp (observed_until)")
+@click.option("--valid-at", default=None, help="Optional subject-validity ISO date/timestamp")
+@click.option("--observed-since", default=None, help="Optional earliest observation ISO timestamp")
+@click.option("--belief", "belief_ref", default="", help="Optional belief ID or claim prefix filter")
+@click.option("--edge-type", default="", help="Optional edge type filter")
+@click.option("--limit", type=int, default=20, help="Maximum edges returned")
+@click.option("--json", "json_output", is_flag=True, help="Emit strict S2 historical packet as JSON")
+def expert_history_pack(
+    name: str,
+    observed_until: str,
+    valid_at: str | None,
+    observed_since: str | None,
+    belief_ref: str,
+    edge_type: str,
+    limit: int,
+    json_output: bool,
+) -> None:
+    """Pack a strict S2 point-in-time historical evidence view as of --as-of ($0, read-only)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise click.ClickException(f"Expert not found: {name}")
+    directory = canonical_expert_dir(profile.name)
+    belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
+    ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
+    try:
+        packet = pack_historical_evidence(
+            belief_store,
+            observed_until=observed_until,
+            valid_at=valid_at,
+            observed_since=observed_since,
+            edge_type=edge_type,
+            belief_ref=belief_ref,
+            limit=limit,
+            ledger=ledger,
+            expert_name=profile.name,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if json_output:
+        click.echo(json.dumps(packet, indent=2, sort_keys=True))
+        return
+    click.echo(
+        f"Strict historical packet for {profile.name} as of {packet['filters']['observed_until']}: "
+        f"{packet['returned_edges']}/{packet['total_edges']} edge(s)"
+    )
