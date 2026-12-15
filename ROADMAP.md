@@ -104,6 +104,36 @@ autonomy blocked.
   (`highest_listed_final_unyanked_version`, `python_classifiers`), repaired
   prospectively in `pypi-field-semantics-v3`. See
   [collection-009-2026-12-14.md](docs/validation/collection-009-2026-12-14.md).
+- [x] **Strict S2 historical diff, pre-cutoff trust ceilings, Pi conversation branching, and 4 MCP tools (2026-12-15).**
+  Added `diff_historical_evidence` (`deepr-historical-diff-v1`,
+  `deepr expert history-diff`, Web v2 `GET /api/experts/<name>/history-diff`),
+  pre-cutoff provenance-capped trust ceilings (`trust_class`, `trust_ceiling`,
+  `effective_confidence`) with `attribution:` skipped in independent source
+  counts, Pi-style durable conversation branching
+  (`src/deepr/experts/conversation/branching.py`, inheriting consumed parent
+  capacity so branching never widens `ConversationBounds`), and 4 new `$0`
+  `ToolCategory.SENSITIVE` MCP tools (47 total: `deepr_expert_history_diff`,
+  `deepr_list_expert_playbooks`, `deepr_propose_expert_playbook`,
+  `deepr_fork_expert_conversation`).
+- [x] **Read-only Knowledge Audit dashboard tab (2026-12-15).** Added the `$0`
+  `Knowledge Audit` tab (`audit`) in `ExpertProfile` surfacing structural
+  Knowledge Lint, S3 review-gated procedural playbooks, and strict S2
+  point-in-time replay and diff, verified with unit tests, Playwright QA across
+  light/dark viewports, and deterministic `frontend-dist.zip`.
+- [x] **Collection 010 (`P-H5`, `click 8.4.2`) and live `$0` dependability acceptance diagnostic (2026-12-15).**
+  Ran live `$0` matched OFF/ON Collection 010 on shipped `v2.51.21` (`88df7d40`,
+  `pypi-field-semantics-v3`, local `qwen3.6:27b`): ON beat OFF unanimously on
+  completeness (`c`, `+1`) and practical usefulness (`e`, `+1` to `+2`) while
+  missing the strict `b`/`d` rule (`P-H5` retired as exposed) because
+  glossary-only labels did not prevent derived-key attribution or misleading
+  `omitted_source_keys.info.classifiers` wording; repaired prospectively with
+  inline view labels in `src/deepr/experts/preparation_context.py` (frozen
+  packet hashes unchanged). Also completed live `$0` dependability acceptance
+  (`Kestrel Protocol`: contrary evidence revision `30s -> 60s`, weak tertiary
+  control rejection, misleading-premise correction, sound-premise control, plus
+  live `lint` and sub-second `history-diff` verification). See
+  [collection-010-2026-12-15.md](docs/validation/collection-010-2026-12-15.md)
+  and [dependability-acceptance-2026-12-15.md](docs/validation/dependability-acceptance-2026-12-15.md).
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
@@ -1276,9 +1306,19 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.21)
+## Current Status (v2.51.22)
 
-v2.51.21 wires 9-section episode compaction, conversation takes, knowledge
+v2.51.22 adds strict S2 point-in-time historical diff
+(`deepr expert history-diff`, `GET /api/experts/<name>/history-diff`) and
+pre-cutoff provenance-capped trust ceilings (`trust_ceiling`,
+`effective_confidence`), Pi-style durable conversation branching inheriting
+consumed parent capacity (`src/deepr/experts/conversation/branching.py`), 4 new
+`$0` `ToolCategory.SENSITIVE` MCP tools (47 tools total), the read-only `$0`
+Knowledge Audit dashboard tab (lint, S3 playbooks, S2 replay and diff), live
+`$0` Collection 010 (`P-H5`, `click 8.4.2`) and dependability acceptance
+(`Kestrel Protocol`) diagnostics, and inline Deepr-derived projection view
+labels in `src/deepr/experts/preparation_context.py`. Earlier v2.51.21 wired
+9-section episode compaction, conversation takes, knowledge
 linting, and strict S2 history-pack across the conversation runtime, MCP (43
 tools), Web v2 API, and next-action hints; routes `ollama_chat_client()` through
 native Ollama `/api/chat` (`num_ctx=16384`, `think=False`); passes bounded real
@@ -4830,7 +4870,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.21. The active release plan governs work and future criteria; older
+v2.51.22. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

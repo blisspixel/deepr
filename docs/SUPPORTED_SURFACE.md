@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.21 current main, 2026-12-14. This document defines what users and host
+Status: v2.51.22 current main, 2026-12-15. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,25 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.22 highlights.** Adds strict S2 historical diff (`diff_historical_evidence`,
+`deepr-historical-diff-v1`, `deepr expert history-diff`, Web v2
+`GET /api/experts/<name>/history-diff`) and pre-cutoff provenance-capped trust
+ceilings (`trust_class`, `independent_source_count`, `trust_ceiling`,
+`effective_confidence`, excluding `attribution:` metadata refs from independent
+source counts). Adds Pi-style durable conversation branching
+(`deepr.experts.conversation.branching`, inheriting consumed parent capacity so
+branching never widens `ConversationBounds`), exposes 4 new `$0`
+`ToolCategory.SENSITIVE` MCP tools (47 tools total: `deepr_expert_history_diff`,
+`deepr_list_expert_playbooks`, `deepr_propose_expert_playbook`,
+`deepr_fork_expert_conversation`), and adds the read-only `$0` Knowledge Audit
+dashboard tab (`ExpertProfile` -> `Knowledge Audit`) surfacing structural lint,
+S3 playbooks, and S2 point-in-time replay and diff. Publishes live `$0`
+Collection 010 (`P-H5`, `click 8.4.2`, stale pin, `P-H5` retired as exposed)
+and dependability acceptance diagnostics (`Kestrel Protocol` contrary evidence,
+weak control, misleading premise, and sound premise control), and adds inline
+Deepr-derived labels in `preparation_context.py` for `listing_at_observation`,
+`python_classifiers`, and non-Python `omitted_source_keys.info.classifiers`.
 
 **v2.51.21 highlights.** Wires 9-section structured episode compaction into
 evicted long-conversation turns, exposes 6 new `$0` MCP tools (43 tools total:

@@ -303,3 +303,37 @@ field-attribution defect (`highest_listed_final_unyanked_version`,
 keys), repaired prospectively in `pypi-field-semantics-v3` (untested here).
 `P-H4` (`attrs`) is now retired as exposed; default-on preparation and S1 exit
 remain gated.
+
+## Collection 010 (2026-12-15, matched preparation OFF vs ON, held-out P-H5)
+
+Fresh held-out matched OFF/ON case `P-H5` (`click 8.4.2`, stale pin behind
+`8.5.0`/`8.5.1`, CPython 3.15.2 Windows x64) on shipped `v2.51.21` (`88df7d40`,
+`pypi-field-semantics-v3`) with local `qwen3.6:27b` (`a50eda8ed977`, RTX 4090,
+`$0.00`). Full frozen protocol, hashes, execution log, and blind reviews are
+recorded in [collection-010-2026-12-15.md](collection-010-2026-12-15.md).
+
+All four cells completed cleanly with zero canonical mutations (`r1_OFF` 45.07s,
+`r1_ON` 93.07s, `r2_OFF` 34.64s, `r2_ON` 102.27s). Two independent blind
+reviewer subagents (Gamma and Delta) graded `Arm_X` vs `Arm_Y` against live PyPI
+ground truth before unsealing `sealed_alignment.json` (`0fd0f5b9...`):
+
+| Pair | Reviewer | ON b/c/d/e | OFF b/c/d/e |
+| --- | --- | --- | --- |
+| r1 | gamma | 2/2/2/3 | 2/1/2/1 |
+| r1 | delta | 2/2/2/2 | 2/1/2/1 |
+| r2 | gamma | 2/2/2/2 | 2/1/3/1 |
+| r2 | delta | 2/2/2/2 | 2/1/2/1 |
+
+**Frozen rule: not met.** Both reviewers rated ON strictly higher on material
+omissions (`c`, `+1`) and practical usefulness (`e`, `+1` to `+2`) on both pairs
+(correctly identifying that `8.4.2` lags `8.5.1`, `requires_python >=3.10`,
+matching wheel SHA-256, and unchecked runtime/CVE gates), while `b`/`d` tied in
+three reviews and Gamma rated `r2` OFF higher on `d` (`3 vs 2`). Collection 010
+proved that glossary-only `pypi-field-semantics-v3` disclaimers were not enough:
+`_projection_lines()` still rendered `listing_at_observation` and
+`python_classifiers` inline without a Deepr-derived marker, and printed bare
+`info.{..., classifiers, ...}` in `omitted_source_keys` even when Python
+classifiers were shown. Both view-layer defects are repaired prospectively in
+`src/deepr/experts/preparation_context.py` (leaving frozen canonical packets
+untouched). `P-H5` (`click`) is now retired as exposed; default-on preparation
+and S1 exit remain gated.
