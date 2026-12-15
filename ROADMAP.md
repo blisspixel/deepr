@@ -1276,14 +1276,24 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.20)
+## Current Status (v2.51.21)
 
-v2.51.20 adds `openai/gpt-6.3-astra` and December 2026 model currency (#388),
-the strict S2 historical evidence boundary (#387), protocol-neutral durable
-expert-conversation takes and 9-section structured episode compaction (#386),
-the `$0` diff-oriented knowledge linter (`deepr expert lint`) and strict S2 CLI
-(`deepr expert history-pack`), live-validated #315 belief attribution delivery
-fixes, and multi-round provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
+v2.51.21 wires 9-section episode compaction, conversation takes, knowledge
+linting, and strict S2 history-pack across the conversation runtime, MCP (43
+tools), Web v2 API, and next-action hints; routes `ollama_chat_client()` through
+native Ollama `/api/chat` (`num_ctx=16384`, `think=False`); passes bounded real
+source passages into `ReportAbsorber._check_grounding()`; preserves #315
+Distillr verification limits on `AbsorbedFinding.verification` and `.lineage`;
+adds S3 review-gated non-executable procedural playbooks (`deepr expert playbooks`,
+linter, wiki, Web v2); records live `$0` multi-speaker validation and Collection
+009 (`P-H4`, `attrs 26.1.0`, zero regressions); and ships
+`pypi-field-semantics-v3`. Earlier v2.51.20 added `openai/gpt-6.3-astra` and
+December 2026 model currency (#388), the strict S2 historical evidence boundary
+(#387), protocol-neutral durable expert-conversation takes and 9-section
+structured episode compaction (#386), the `$0` diff-oriented knowledge linter
+(`deepr expert lint`) and strict S2 CLI (`deepr expert history-pack`),
+live-validated #315 belief attribution delivery fixes, and multi-round
+provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
 work updated the model registry and new-request defaults (`gpt-6.2-sol`,
 `gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
 deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
@@ -4820,7 +4830,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.20. The active release plan governs work and future criteria; older
+v2.51.21. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 
