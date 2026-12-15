@@ -45,18 +45,36 @@ autonomy blocked.
   `subscriptions/listen` task streams, `ContextIndex` FTS5 external-content
   corruption on reindex/clear, CLI/UI queue priority inversion, and expert
   temporal/perspective/corpus locking bugs.
-- [ ] **Structured episode compaction and conversation-admitted research (#386, S1-S2).**
-  Adopt OpenClaw-style structured task-state compaction (decisions, open
-  questions, bounded exact quotes, corpus/belief pointers, rejected options)
-  for long expert conversations, and admit conversation-proposed research as
-  its own durable job (queue / MCP Task) whose receipts return to the thread
-  with Pi-style branch/steering lineage.
-- [ ] **Diff-oriented knowledge and wiki linter (S2-S3).** Add a `$0`
-  structural + optional local-model lint pass across `BeliefStore`,
-  `PositionLedger`, `CorpusStore`, and `knowledge_wiki.py` flagging dangling
-  edges, unverified contradiction pairs, stale claims, orphan beliefs, and
-  superseded sources cited by live positions as reviewable proposals (never
-  silent auto-edits).
+- [x] **Structured episode compaction and conversation-admitted research (#386, S1-S2, 2026-12-14).**
+  Added protocol-neutral durable conversation takes
+  (`src/deepr/experts/conversation/takes.py`: propose without dispatch, host
+  admit/edit/decline bounded by `min(take_ceiling, remaining_parent_budget)`,
+  independent take budget exhaustion without stopping the conversation,
+  idempotent restart-safe `ready_for_review` return posts matching settlement,
+  explicit host absorb recording a snapshot fork, and concurrent take isolation)
+  plus deterministic 9-section structured episode compaction
+  (`src/deepr/experts/conversation/compaction.py`). See
+  [conversation-takes-and-compaction.md](docs/design/conversation-takes-and-compaction.md).
+- [x] **Diff-oriented knowledge and wiki linter + S2 history replay CLI (S2-S3, 2026-12-14).**
+  Added `$0` read-only structural/provenance linter
+  (`src/deepr/experts/knowledge_linter.py`, `deepr expert lint NAME [--json]`)
+  checking dangling edges, superseded corpus citations, missing retained bytes,
+  unresolved brief/position/orientation citations, unresolved contradictions,
+  missing observation timestamps, and orphan beliefs, emitting a reviewable diff
+  pack without canonical writes, plus `deepr expert history-pack NAME --as-of`
+  exposing the strict S2 historical evidence boundary.
+- [x] **Live `$0` local held-out attribution comparison (#315, 2026-12-14).**
+  Ran three-arm owned-local validation (`qwen2.5:14b`, `$0.00`, persistent
+  `disable_ollama_cloud: true`) on a fresh held-out transcript (Verbena array).
+  Arm A (retained transcript -> build -> consult) matched the fresh reader
+  control cleanly; Arm B caught and fixed two real defects:
+  `ExpertCouncil._compact_refs()` silently dropping stored `attribution:` lines
+  before consultation synthesis and `self_model._claim_summary()` inflating
+  `source_count` on attribution/excerpt refs. Re-running Arm B after the fix
+  recovered speaker, timestamp, rule, abstention, and `source_count: 1`. See
+  [held-out-attribution-2026-12-14.md](docs/validation/held-out-attribution-2026-12-14.md).
+  Upstream Distillr media identity and longer multi-speaker benchmarks remain
+  explicitly open limits.
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
@@ -1221,9 +1239,15 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.19)
+## Current Status (v2.51.20)
 
-v2.51.19 updates the model registry and new-request defaults (`gpt-6.2-sol`,
+v2.51.20 adds `openai/gpt-6.3-astra` and December 2026 model currency (#388),
+the strict S2 historical evidence boundary (#387), protocol-neutral durable
+expert-conversation takes and 9-section structured episode compaction (#386),
+the `$0` diff-oriented knowledge linter (`deepr expert lint`) and strict S2 CLI
+(`deepr expert history-pack`), live-validated #315 belief attribution delivery
+fixes, and multi-round provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
+work updated the model registry and new-request defaults (`gpt-6.2-sol`,
 `gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
 deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
 extension (`io.modelcontextprotocol/tasks`, #367), repairs S2 historical evidence
@@ -4759,7 +4783,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.19. The active release plan governs work and future criteria; older
+v2.51.20. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.19 current main, 2026-12-08. This document defines what users and host
+Status: v2.51.20 current main, 2026-12-14. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,21 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.20 highlights.** Registers and promotes `openai/gpt-6.3-astra` (1M
+context, 272K long-context tier), corrects Azure Foundry `gpt-4o`
+(`2024-05-13`) retirement to `2027-01-14`, updates benchmark and discovery
+scripts off retiring OpenAI-direct IDs while recording `judge_model` (#388),
+and adds the strict S2 point-in-time historical evidence boundary
+(`deepr.experts.historical_evidence.pack_historical_evidence`,
+`deepr expert history-pack --as-of`, #387). Adds durable protocol-neutral
+expert-conversation takes and 9-section structured episode compaction (#386),
+adds the `$0` read-only diff-oriented knowledge linter (`deepr expert lint`),
+repairs live-validated belief attribution delivery and `source_count` in
+consultation (#315), and hardens provider pricing/payloads, security `NaN`
+guards, quarantined read-only key inventory, SQLite queue/FTS5/FindingsStore
+locking, MCP Tasks lifecycle and revocation, CLI/web priority alignment, and
+expert temporal/corpus seams.
 
 **Opus 4.5 retirement:** `claude-opus-4-5` retires on 2027-01-22, including
 the dated snapshot `claude-opus-4-5-20251101`. The successor is

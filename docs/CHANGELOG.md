@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.20] - 2026-12-14
+
+- Add protocol-neutral durable expert-conversation takes
+  (`deepr.experts.conversation.takes`: propose without dispatch, host
+  admit/edit/decline bounded by parent session budget, isolated budget
+  exhaustion, restart-safe idempotent `ready_for_review` return posts matching
+  settlement, explicit absorb recording a snapshot fork, and concurrent take
+  isolation) and deterministic 9-section structured episode compaction
+  (`deepr.experts.conversation.compaction`) (#386).
+- Add `$0` read-only diff-oriented knowledge linter
+  (`deepr.experts.knowledge_linter`, `deepr expert lint`) and strict S2 replay
+  CLI (`deepr expert history-pack --as-of`).
+- Fix live-validated #315 belief attribution delivery: preserve structured
+  `attribution:` refs in `ExpertCouncil._compact_refs()` so consulted absorbed
+  beliefs deliver speaker and timestamp metadata to synthesis, and count only
+  distinct source origins in `self_model._distinct_source_count()`
+  (`docs/validation/held-out-attribution-2026-12-14.md`).
 - Add strict point-in-time historical evidence packing
   (`deepr.experts.historical_evidence.pack_historical_evidence`,
   `reconstruct_endpoint_as_of`) reconstructing endpoint claim, confidence,
