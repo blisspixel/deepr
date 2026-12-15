@@ -35,6 +35,44 @@ def confidence_for_coverage(coverage: str) -> float:
     return COVERAGE_CONFIDENCE.get(coverage, 0.0)
 
 
+def _freshness_fallback_blocks(brief: Any, study: Any, corpus: Any) -> tuple[dict[str, Any] | None, list[Any]]:
+    """Evaluate brief freshness when a receipt exists and build source fallback blocks if stale."""
+    if not getattr(brief, "freshness_receipt", None) or corpus is None:
+        return None, []
+    from deepr.experts.brief_freshness import BriefFreshnessReceipt, entry_in_scope, evaluate_brief_freshness
+    from deepr.experts.consult_prompt import PacketBlock
+
+    verdict = evaluate_brief_freshness(brief, study=study, entries=list(corpus.entries.values()))
+    if verdict.usable_for_current:
+        return verdict.to_dict(), []
+    receipt = BriefFreshnessReceipt.from_dict(brief.freshness_receipt)
+    blocks: list[Any] = [
+        PacketBlock(
+            f"FRESHNESS GUARD NOTICE ({verdict.status}): {'; '.join(verdict.reasons)} "
+            "Treat the cached brief below as historical only; rely on the active retained source passages.",
+            key="freshness:notice",
+        )
+    ]
+    if receipt is not None:
+        active_in_scope = [
+            entry
+            for entry in sorted(corpus.entries.values(), key=lambda e: (e.fetched_at or e.added_at or "", e.sha256))
+            if entry.is_active and entry_in_scope(entry, receipt.resolved_scope)
+        ]
+        for entry in active_in_scope[:4]:
+            text = corpus.read(entry.sha256)
+            if not text:
+                continue
+            blocks.append(
+                PacketBlock(
+                    f"Active retained source fallback [{entry.sha256[:12]}] ({entry.origin_key}, "
+                    f"trust={entry.trust_class}, fetched={entry.fetched_at or 'unrecorded'}):\n{text[:2000]}",
+                    key=f"freshness_fallback:{entry.sha256[:12]}",
+                )
+            )
+    return verdict.to_dict(), blocks
+
+
 def load_consult_context(
     query: str, name: str, semantic_ranking: list[str] | None = None, routing_note: str = ""
 ) -> Any:
@@ -52,15 +90,21 @@ def load_consult_context(
         corpus: Any = CorpusStore(name)
     except Exception:  # pragma: no cover - a missing corpus is not a consult failure
         corpus = None
-    return build_consult_context(
+    study = load_study(part_in(expert_dir, "noticed"))
+    context = build_consult_context(
         expert_name=name,
         question=query,
         brief=brief,
-        result=load_study(part_in(expert_dir, "noticed")),
+        result=study,
         corpus=corpus,
         semantic_ranking=semantic_ranking,
         routing_note=routing_note,
     )
+    verdict_dict, fallback_blocks = _freshness_fallback_blocks(brief, study, corpus)
+    if verdict_dict is not None:
+        context.freshness_verdict = verdict_dict
+        context.freshness_fallback_blocks = fallback_blocks
+    return context
 
 
 def build_briefed_perspective(
@@ -110,39 +154,45 @@ def _perspective_from_context(
     from deepr.experts.consult_prompt import brief_synthesis_blocks
     from deepr.experts.consult_support import recorded_statement
 
+    blocks = brief_synthesis_blocks(context)
+    fallback_blocks = list(getattr(context, "freshness_fallback_blocks", ()) or ())
+    if fallback_blocks:
+        blocks = [*fallback_blocks, *blocks]
+    verdict = getattr(context, "freshness_verdict", None)
+    payload_context: dict[str, Any] = {
+        "source": "brief",
+        "finding_routing": "lexical+local-embedding" if semantic_ranking is not None else "lexical",
+        "coverage": context.coverage,
+        "study_fingerprint": context.study_fingerprint,
+        "study_binding": context.study_binding,
+        "studied_at": context.studied_at,
+        "orientation": context.orientation,
+        "positions": [position.to_dict() for position in context.positions],
+        "passages": [
+            {"sha256": sha, "origin": origin, "text": text, **context.source_observed.get(sha, {})}
+            for sha, origin, text in context.sources
+        ],
+        "findings_anchored": sum(finding.is_grounded for finding in context.findings),
+        "positions_included": len(context.positions),
+        "findings_included": len(context.findings),
+        "source_passages": len(context.sources),
+        "evidence_chars": context.evidence_chars(),
+        "support": list(context.support),
+        "live": list(context.live),
+        "unknown": list(context.unknown),
+        "recorded_dissent": [
+            text for text in (recorded_statement(position.unresolved_dissent) for position in context.positions) if text
+        ],
+    }
+    if verdict is not None:
+        payload_context["freshness"] = verdict
     return perspective_cls(
         expert_name=name,
         domain=domain,
         response=render_consult_packet(context),
         confidence=confidence_for_coverage(context.coverage),
-        synthesis_blocks=brief_synthesis_blocks(context),
-        context={
-            "source": "brief",
-            "finding_routing": "lexical+local-embedding" if semantic_ranking is not None else "lexical",
-            "coverage": context.coverage,
-            "study_fingerprint": context.study_fingerprint,
-            "study_binding": context.study_binding,
-            "studied_at": context.studied_at,
-            "orientation": context.orientation,
-            "positions": [position.to_dict() for position in context.positions],
-            "passages": [
-                {"sha256": sha, "origin": origin, "text": text, **context.source_observed.get(sha, {})}
-                for sha, origin, text in context.sources
-            ],
-            "findings_anchored": sum(finding.is_grounded for finding in context.findings),
-            "positions_included": len(context.positions),
-            "findings_included": len(context.findings),
-            "source_passages": len(context.sources),
-            "evidence_chars": context.evidence_chars(),
-            "support": list(context.support),
-            "live": list(context.live),
-            "unknown": list(context.unknown),
-            "recorded_dissent": [
-                text
-                for text in (recorded_statement(position.unresolved_dissent) for position in context.positions)
-                if text
-            ],
-        },
+        synthesis_blocks=blocks,
+        context=payload_context,
     )
 
 

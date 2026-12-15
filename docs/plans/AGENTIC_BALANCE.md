@@ -467,6 +467,13 @@ permissions, or call an external side-effecting tool.
   explicit admission status, and disconfirmation hooks, not online-source
   vetoes. Model form assessment and operator-confirmed apply are not human
   review, truth verification, or novelty verification.
+- Synthesized expert brief freshness guards (`src/deepr/experts/brief_freshness.py`,
+  `deepr expert brief-freshness`, #398) check deterministic structural receipts
+  (study fingerprint, declared scope, cited and in-scope source SHAs, source
+  supersession/withdrawal, belief revision counts, and `as_of` record cutoffs)
+  to decide whether a cached brief is fresh, historical-only, or must drop down
+  to retained source evidence. Code never infers semantic relevance from prose
+  keywords and never shortcuts current retrieval with a stale brief.
 - Generated portable artifacts (OKF bundles, portable evidence briefs in
   Markdown and optional JSON Canvas 1.0, digests, reports, skills) are derived
   views or ingestion sources, never authoritative state. Portable brief export

@@ -317,6 +317,10 @@ class ExpertBrief:
     cannot be reconstructed from the brief alone.
     """
 
+    freshness_receipt: dict[str, Any] = field(default_factory=dict)
+    """Optional dependency snapshot (study, scope, source SHAs, belief revisions)
+    for deterministic $0 freshness guards (#398)."""
+
     @property
     def unfalsifiable_positions(self) -> list[Position]:
         """Positions with no stated falsifier. These are assertions, not judgments."""
@@ -407,6 +411,7 @@ class ExpertBrief:
             generated_from_findings=int(data.get("generated_from_findings", 0) or 0),
             study_fingerprint=str(data.get("study_fingerprint") or ""),
             synthesis_input=dict(data.get("synthesis_input") or {}),
+            freshness_receipt=dict(data.get("freshness_receipt") or {}),
         )
         brief.positions = [_position_from(p) for p in (data.get("positions") or []) if isinstance(p, dict)]
         brief.anticipated_questions = [
@@ -434,7 +439,7 @@ class ExpertBrief:
         return brief
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": self.schema_version,
             "expert": self.expert_name,
             "finding_titles": self.finding_titles,
@@ -453,3 +458,6 @@ class ExpertBrief:
             "integrity_warnings": self.integrity_warnings(),
             "limitations": self.limitations,
         }
+        if self.freshness_receipt:
+            payload["freshness_receipt"] = dict(self.freshness_receipt)
+        return payload

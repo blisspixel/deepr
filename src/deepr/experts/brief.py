@@ -113,6 +113,9 @@ def _prior_positions_block(prior: list[Any]) -> str:
         "question and starting another.\n"
         "Where the corpus no longer supports a question, simply omit it. Do not restate a "
         "position you can no longer support in order to keep the list stable.\n"
+        "If an earlier question named an older release version that newer retained sources supersede, "
+        "you may keep that version-specific answer accurate while also adding a current-version "
+        "position so the live rule is recorded directly.\n"
         "Ask new questions freely where the material warrants them.\n"
     )
 
@@ -558,6 +561,14 @@ def assemble_brief(
         )
     brief.limitations.extend(result.limitations)
     _record_selection(brief, selection)
+    if corpus.entries:
+        from deepr.experts.brief_freshness import build_freshness_receipt
+
+        brief.freshness_receipt = build_freshness_receipt(
+            brief,
+            study=result,
+            entries=list(corpus.entries.values()),
+        ).to_dict()
     return brief
 
 

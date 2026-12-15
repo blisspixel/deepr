@@ -16,6 +16,7 @@ from typing import Any
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.brief_attribution import orientation_statements
 from deepr.experts.brief_contracts import ExpertBrief
+from deepr.experts.brief_freshness import evaluate_brief_freshness
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.consult_support import bind_study
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore
@@ -254,7 +255,12 @@ def _lint_study(study: StudyResult | None, entries_by_sha: dict[str, CorpusEntry
     return findings
 
 
-def _lint_brief(brief: ExpertBrief | None, study: StudyResult | None) -> list[LintFinding]:
+def _lint_brief(
+    brief: ExpertBrief | None,
+    study: StudyResult | None,
+    entries_by_sha: dict[str, CorpusEntry] | None = None,
+    belief_store: BeliefStore | None = None,
+) -> list[LintFinding]:
     if brief is None:
         return []
     findings: list[LintFinding] = []
@@ -298,6 +304,31 @@ def _lint_brief(brief: ExpertBrief | None, study: StudyResult | None) -> list[Li
                     message=f"Orientation statement cites {len(missing_ids)} missing finding(s).",
                     proposed_action="Re-derive orientation statements from current study findings.",
                     details={"missing_finding_ids": missing_ids},
+                )
+            )
+    if brief.freshness_receipt:
+        verdict = evaluate_brief_freshness(
+            brief,
+            study=study,
+            entries=list((entries_by_sha or {}).values()),
+            belief_store=belief_store,
+        )
+        if not verdict.usable_for_current:
+            findings.append(
+                LintFinding(
+                    code="stale_brief_evidence",
+                    severity="warning",
+                    target_kind="brief",
+                    target_id=brief.study_fingerprint or brief.expert_name,
+                    message=f"Brief freshness guard reports {verdict.status}: {'; '.join(verdict.reasons)}",
+                    proposed_action="Fall back to retained sources for current advice or re-study and re-brief.",
+                    details={
+                        "status": verdict.status,
+                        "withdrawn_sources": list(verdict.withdrawn_sources),
+                        "superseded_sources": list(verdict.superseded_sources),
+                        "added_in_scope_sources": list(verdict.added_in_scope_sources),
+                        "revised_beliefs": list(verdict.revised_beliefs),
+                    },
                 )
             )
     return findings
@@ -393,7 +424,7 @@ def lint_expert_state(
         *_lint_belief_store(belief_store, entries),
         *_lint_corpus(entries, corpus_dir),
         *_lint_study(study, entries),
-        *_lint_brief(brief, study),
+        *_lint_brief(brief, study, entries_by_sha=entries, belief_store=belief_store),
         *_lint_playbooks(playbook_items, entries, playbook_error=playbook_error),
     ]
     summary = {
