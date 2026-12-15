@@ -5,9 +5,14 @@ import type {
   DecisionRecord,
   Expert,
   ExpertChat,
+  ExpertHistoryDiffResponse,
   ExpertHistoryEvent,
+  ExpertHistoryPackResponse,
+  ExpertLintReport,
   ExpertLoopStatusRollup,
   ExpertManifest,
+  ExpertPlaybooksResponse,
+  PlaybookStatus,
   ScoredGap,
   Skill,
   SourceValidation,
@@ -48,6 +53,45 @@ export const expertsApi = {
   getSources: async (name: string) => {
     const value = await retainedRecord(name, 'corpus', 'corpus')
     return value === null ? null : parseExpertSources(value)
+  },
+  getLint: async (name: string) => {
+    const response = await apiClient.get<ExpertLintReport>(`/experts/${name}/lint`)
+    return response.data
+  },
+  getPlaybooks: async (name: string, status?: PlaybookStatus): Promise<ExpertPlaybooksResponse | null> => {
+    try {
+      const response = await apiClient.get<ExpertPlaybooksResponse>(`/experts/${name}/playbooks`, {
+        params: status ? { status } : undefined,
+      })
+      return response.data
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
+  },
+  getHistoryPack: async (
+    name: string,
+    params: { as_of: string; edge_type?: string; belief_ref?: string; limit?: number },
+  ): Promise<ExpertHistoryPackResponse | null> => {
+    try {
+      const response = await apiClient.get<ExpertHistoryPackResponse>(`/experts/${name}/history-pack`, { params })
+      return response.data
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
+  },
+  getHistoryDiff: async (
+    name: string,
+    params: { from: string; to: string; edge_type?: string; belief_ref?: string },
+  ): Promise<ExpertHistoryDiffResponse | null> => {
+    try {
+      const response = await apiClient.get<ExpertHistoryDiffResponse>(`/experts/${name}/history-diff`, { params })
+      return response.data
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
   },
   list: async () => {
     const response = await apiClient.get<{ experts: Expert[] }>('/experts')

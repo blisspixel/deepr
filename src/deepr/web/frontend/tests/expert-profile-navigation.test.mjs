@@ -9,7 +9,7 @@ test('new and invalid profile routes open retained perspective', () => {
 })
 
 test('explicit profile destinations preserve saved chat and evidence navigation', () => {
-  for (const value of ['perspective', 'claims', 'gaps', 'decisions', 'history', 'skills', 'chat']) {
+  for (const value of ['perspective', 'audit', 'claims', 'gaps', 'decisions', 'history', 'skills', 'chat']) {
     assert.equal(resolveExpertProfileTab(value), value)
   }
 })
