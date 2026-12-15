@@ -506,7 +506,8 @@ def _register_history_pack_route(app: Flask, resolve: Resolver, logger: logging.
             packet["writes_canonical_state"] = False
             return jsonify(packet)
         except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
+            logger.warning("Invalid history-pack request for %s: %s", name, exc)
+            return jsonify({"error": "Invalid temporal filter or unreadable position ledger."}), 400
         except Exception as exc:
             logger.error("Error packing historical evidence for %s: %s", name, exc)
             return jsonify({"error": "Internal server error"}), 500

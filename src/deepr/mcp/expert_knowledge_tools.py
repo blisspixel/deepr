@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -14,6 +15,8 @@ from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.position_ledger import load_ledger
 from deepr.experts.profile import ExpertStore
 from deepr.mcp.search.registry import ToolRegistry, ToolSchema
+
+logger = logging.getLogger(__name__)
 
 KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
     ToolSchema(
@@ -110,7 +113,8 @@ async def get_expert_lint(store: ExpertStore, *, expert_name: str = "") -> dict[
     try:
         return await asyncio.to_thread(_run)
     except (OSError, ValueError, KeyError) as exc:
-        return _error("LINT_EXPERT_FAILED", str(exc))
+        logger.warning("Knowledge lint failed for %s: %s", name, exc)
+        return _error("LINT_EXPERT_FAILED", "Knowledge lint failed safely.")
 
 
 async def get_expert_history_pack(
@@ -166,9 +170,15 @@ async def get_expert_history_pack(
     try:
         return await asyncio.to_thread(_run)
     except ValueError as exc:
-        return _error("INVALID_TEMPORAL_FILTER", str(exc), category="validation")
+        logger.warning("Invalid historical evidence filter for %s: %s", name, exc)
+        return _error(
+            "INVALID_TEMPORAL_FILTER",
+            "Invalid temporal filter or unreadable position ledger.",
+            category="validation",
+        )
     except (OSError, KeyError) as exc:
-        return _error("HISTORY_PACK_FAILED", str(exc))
+        logger.warning("Historical evidence pack failed for %s: %s", name, exc)
+        return _error("HISTORY_PACK_FAILED", "Historical evidence packing failed safely.")
 
 
 def register_knowledge_tools(registry: ToolRegistry) -> None:
