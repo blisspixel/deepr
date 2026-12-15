@@ -126,8 +126,9 @@ def ollama_chat_client(base_url: str | None = None, *, timeout: float | None = N
         follow_redirects=False,
         event_hooks={"request": [_guard_and_sanitize_ollama_request]},
     )
+    owned_base_url = _base_url(base_url)
     client = AsyncOpenAI(
-        base_url=f"{_base_url(base_url)}/v1",
+        base_url=f"{owned_base_url}/v1",
         api_key="ollama",
         timeout=timeout,
         max_retries=0,
@@ -136,6 +137,14 @@ def ollama_chat_client(base_url: str | None = None, *, timeout: float | None = N
         project="",
         default_headers={"Authorization": "Bearer ollama"},
     )
+    if isinstance(client, AsyncOpenAI):
+        from deepr.backends.local_native_chat import NativeOllamaChatNamespace
+
+        client.__dict__["chat"] = NativeOllamaChatNamespace(
+            base_url=owned_base_url,
+            http_client=http_client,
+            keep_alive=_KEEP_ALIVE,
+        )
     from deepr.experts.semantic_model_gate import _mark_zero_dollar_client
 
     return _mark_zero_dollar_client(client, capacity_source="local")

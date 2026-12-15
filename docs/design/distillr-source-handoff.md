@@ -19,6 +19,24 @@ value. Keep the sanitizer on the display text and keep original data available
 for inspection. A preview, ingestion receipt or changed-snapshot response must
 never be described as a delivered source passage.
 
+Producer verification limits are preserved separately on each staged record
+(`AbsorbedFinding.verification` and `AbsorbedFinding.lineage`) without
+inventing a mandatory new schema:
+
+- Reuse existing receipt fields (`verification`, `verification_receipt`,
+  `check_receipt`, `checks`) to retain `mode`, `coverage`, `result`,
+  `unsupported_claims`, `omissions`, and the receipt's bound `artifact_digest`.
+- Missing receipts remain `status: "unknown"`; numeric-only or no-prose checks
+  remain `status: "partial"` with `prose_check_omitted`; warning-mode
+  unsupported claims remain `status: "warning"`; and receipts bound to a
+  different artifact digest are flagged `status: "digest_mismatch"`
+  (`digest_match: false`).
+- Every staged record records `blanket_verified: false` and
+  `grants_local_authority: false`. Unverified or warning-mode material is kept
+  visible for review rather than silently rejected or promoted to verified.
+- Path and ingestion-count responses remain `category: "metadata"` (activity
+  and discovery metadata), never substantive evidence or domain proof.
+
 Connecting this parser to automatic canonical writes would bypass the existing
 admission decision. Adding another importer would duplicate Distillr's job.
 Instead, exercise an explicitly selected artifact through the existing local

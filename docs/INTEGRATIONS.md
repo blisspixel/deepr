@@ -392,8 +392,12 @@ Distillr produces filesystem artifacts. The MCP `query_library` tool returns met
 ```
 
 The parser stages the explicit ingestion counts and synthesis path as operation
-metadata. It preserves search previews as discovery records. A supplied
-artifact read keeps its body or section and the producer's snapshot metadata.
+metadata (`category: "metadata"`), not substantive evidence or proof of domain
+understanding. It preserves search previews as discovery records. A supplied
+artifact read keeps its body or section, derived-synthesis lineage, exact
+artifact digest, and any producer verification receipt (mode, coverage, result,
+omissions, and digest binding) on the staged finding without promoting partial,
+warning-mode, missing, or mismatched receipts into a blanket verified verdict.
 Source kind can remain unknown and claim confidence is unassessed. An operator
 must separately select and review material for admission. External skill
 execution remains gated. [Handoff contract](design/distillr-source-handoff.md).
