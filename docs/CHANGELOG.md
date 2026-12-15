@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.23] - 2026-12-15
+
+- Add `$0` portable evidence brief export in Markdown and optional JSON Canvas
+  1.0 (`src/deepr/experts/portable_brief.py`,
+  `src/deepr/experts/portable_brief_canvas.py`, `deepr expert export-brief`,
+  `export_validation.py` `portable_brief_bundle`, #399) with `--dry-run`
+  preview, overwrite refusal without `--force`, permitted export-scope privacy
+  filtering, quoted-vs-inferred labeling, historical `--as-of` isolation, and
+  frozen disagreement/stale-source comparison
+  (`docs/validation/portable-brief-export-2026-12-15.md`).
+- Add deterministic `$0` freshness guards for synthesized expert briefs
+  (`src/deepr/experts/brief_freshness.py`, `deepr-brief-freshness-v1`,
+  `ExpertBrief.freshness_receipt`, `deepr expert brief-freshness`,
+  `briefed_perspective.py` active-source fallback on stale briefs,
+  `knowledge_linter.py` `stale_brief_evidence` warning, and `brief.py`
+  current-version thread guidance, #398) plus deterministic and live `$0`
+  3-arm comparison (`src/deepr/evals/brief_freshness_eval.py`,
+  `docs/validation/brief-freshness-2026-12-15.md`: `guarded_reuse` 6/6 exact
+  vs `always_rebuild` 6/6 with 50% fewer model calls and 64.6% lower wall time).
+- Add evidence-isolated research lane packets and durable handle synthesis
+  (`src/deepr/experts/research_team.py`, `deepr-research-lane-packet-v1`,
+  `deepr-research-team-result-v1`, `src/deepr/evals/research_team_eval.py`,
+  #394) built on `#386` takes and `#367` MCP Tasks with verbatim source re-read
+  verification, canonical content-hash deduplication of syndicated URLs,
+  structured `in_progress`/`partial`/`final` handle state, same-handle resume,
+  and offline + live `$0` study (`docs/validation/research-team-study-2026-12-15.md`,
+  keeping `DEFAULT_RESEARCH_MODE = "focused"`).
+- Publish live `$0` Collection 011 (`P-H6`, `packaging 26.3`, CPython 3.15.2
+  Windows x64) blind-reviewed validation
+  (`docs/validation/collection-011-2026-12-15.md`, frozen decision rule met on
+  both randomized pairs by both blind reviewers with zero false
+  classifier-omission claims; model-reviewed only, default consultation stays
+  stored-context-only, `P-H6` retired as exposed) and clarify the request
+  envelope's whole-lockfile SHA-256 label in `src/deepr/experts/preparation_context.py`.
+
 ## [2.51.22] - 2026-12-15
 
 - Add strict S2 point-in-time historical diff (`diff_historical_evidence`,

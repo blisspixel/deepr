@@ -831,3 +831,4 @@ def test_omitted_classifiers_without_python_classifiers_stays_plain(captured):
     prepared = _observed_packet(capture, projection_data=data, source_class="pypi_release")
     text = prepared.mandatory_text()
     assert "    omitted_source_keys: info.{author, classifiers}\n" in text
+    assert "whole-lockfile sha256 (not a wheel/sdist artifact digest):" in text

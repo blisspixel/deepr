@@ -792,7 +792,8 @@ def render_prepared_packet(packet: PreparationPacket) -> str:
         f"Operation: {packet.envelope.operation_id}; source attempts: {packet.attempts}.",
         _line(
             f"Caller-declared environment (not inspected): Python {environment.interpreter_version} on "
-            f"{environment.platform}; lockfile sha256: {environment.lockfile_sha256 or 'not supplied'}."
+            f"{environment.platform}; whole-lockfile sha256 (not a wheel/sdist artifact digest): "
+            f"{environment.lockfile_sha256 or 'not supplied'}."
         ),
         "Requested coordinates: " + "; ".join(f"{name} ({cid})" for cid, name in coordinates.items()) + ".",
         "NOT CHECKED by this preparation: " + "; ".join(_NOT_CHECKED) + ".",

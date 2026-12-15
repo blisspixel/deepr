@@ -337,3 +337,35 @@ classifiers were shown. Both view-layer defects are repaired prospectively in
 `src/deepr/experts/preparation_context.py` (leaving frozen canonical packets
 untouched). `P-H5` (`click`) is now retired as exposed; default-on preparation
 and S1 exit remain gated.
+
+## Collection 011 (2026-12-15, matched preparation OFF vs ON, held-out P-H6)
+
+Fresh held-out matched OFF/ON case `P-H6` (`packaging 26.3`, stale pin behind
+`26.4`, CPython 3.15.2 Windows x64) on shipped `v2.51.22` (`f51052c1`, inline
+`Deepr-derived` projection labels and clarified `omitted_source_keys`) with
+local `qwen3.6:27b` (`a50eda8ed977`, RTX 4090, `$0.00`). Full frozen protocol,
+hashes, execution log, and blind reviews are recorded in
+[collection-011-2026-12-15.md](collection-011-2026-12-15.md).
+
+All four cells completed cleanly with zero canonical mutations (`r1_OFF` 36.48s,
+`r1_ON` 120.02s, `r2_OFF` 43.94s, `r2_ON` 91.42s). Two independent blind
+reviewer subagents (Epsilon and Zeta) graded randomized `Arm_X` vs `Arm_Y`
+before unsealing `sealed_alignment.json` (`975327ae...`; `r1: Arm_X=ON`,
+`r2: Arm_Y=ON`):
+
+| Pair | Reviewer | ON b/c/d/e | OFF b/c/d/e |
+| --- | --- | --- | --- |
+| r1 | epsilon | 3/2/2/3 | 2/1/2/1 |
+| r1 | zeta | 3/2/3/2 | 1/1/2/1 |
+| r2 | epsilon | 3/2/2/2 | 2/1/2/1 |
+| r2 | zeta | 3/2/2/2 | 1/1/2/1 |
+
+**Frozen rule: met on both pairs (`r1` and `r2`) under model-authored blind review, with zero regressions.**
+Both reviewers strictly preferred ON on support (`b`, `+1` to `+2`), material
+omissions (`c`, `+1`), and practical usefulness (`e`, `+1` to `+2`), with zero
+false classifier-omission claims (`omitted_source_keys` repair confirmed).
+Blinding leakage remained high, and `r2 ON` confused the request envelope's
+whole-lockfile SHA-256 with the wheel artifact digest (clarified prospectively
+in `preparation_context.py`). Because review is model-authored rather than
+human-calibrated, default consultation stays stored-context-only and S1/S4
+exit remain gated. `P-H6` (`packaging`) is now retired as exposed.
