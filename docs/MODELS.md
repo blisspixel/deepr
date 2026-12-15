@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.22+. Lifecycle notices and new-request defaults reviewed 2026-12-14 (see [design/model-currency-2026-12-14.md](design/model-currency-2026-12-14.md)). Earlier reviews: 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.23+. Lifecycle notices and new-request defaults reviewed 2026-12-14 (see [design/model-currency-2026-12-14.md](design/model-currency-2026-12-14.md)). Earlier reviews: 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),

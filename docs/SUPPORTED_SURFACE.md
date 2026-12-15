@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.22 current main, 2026-12-15. This document defines what users and host
+Status: v2.51.23 current main, 2026-12-15. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,25 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.23 highlights.** Adds `$0` portable evidence brief export in Markdown
+and optional JSON Canvas 1.0 (`deepr expert export-brief`,
+`src/deepr/experts/portable_brief.py`, `portable_brief_canvas.py`,
+`export_validation.py`, #399) with dry-run preview, overwrite refusal,
+permitted export-scope filtering, and explicit separation of JSON Canvas 1.0
+conformance from tested consumer support. Adds `$0` deterministic freshness
+guards for synthesized expert briefs (`src/deepr/experts/brief_freshness.py`,
+`deepr expert brief-freshness`, stale fallback in `briefed_perspective.py`,
+`stale_brief_evidence` lint warning, 3-arm offline and live `$0` study, #398).
+Adds evidence-isolated research lane packets and durable handle synthesis built
+on `#386` takes and `#367` MCP Tasks (`src/deepr/experts/research_team.py`,
+`src/deepr/evals/research_team_eval.py`, offline and live `$0` study keeping
+`focused` as default, #394). Publishes live `$0` Collection 011 (`P-H6`,
+`packaging 26.3`), where both blind reviewers strictly preferred preparation ON
+under the frozen decision rule on both randomized pairs with zero false
+classifier-omission claims (model-reviewed only; default consultation remains
+stored-context-only), and clarifies the whole-lockfile SHA-256 label in
+`preparation_context.py`.
 
 **v2.51.22 highlights.** Adds strict S2 historical diff (`diff_historical_evidence`,
 `deepr-historical-diff-v1`, `deepr expert history-diff`, Web v2

@@ -134,6 +134,43 @@ autonomy blocked.
   live `lint` and sub-second `history-diff` verification). See
   [collection-010-2026-12-15.md](docs/validation/collection-010-2026-12-15.md)
   and [dependability-acceptance-2026-12-15.md](docs/validation/dependability-acceptance-2026-12-15.md).
+- [x] **Portable evidence brief export in Markdown and optional JSON Canvas 1.0 (#399, 2026-12-15).**
+  Added `$0` read-only `deepr expert export-brief` (`src/deepr/experts/portable_brief.py`,
+  `portable_brief_canvas.py`, `export_validation.py`) with `--dry-run` preview,
+  overwrite refusal without `--force`, permitted export-scope filtering,
+  quoted-vs-inferred separation, historical `--as-of` isolation, and opt-in
+  JSON Canvas 1.0 validation separating format conformance from tested consumer
+  support. See [portable-brief-export-2026-12-15.md](docs/validation/portable-brief-export-2026-12-15.md).
+- [x] **Synthesized expert brief freshness guards and 3-arm study (#398, 2026-12-15).**
+  Added deterministic `$0` `BriefFreshnessReceipt` and `evaluate_brief_freshness`
+  (`src/deepr/experts/brief_freshness.py`, `deepr expert brief-freshness`,
+  `briefed_perspective.py` active-source fallback, `stale_brief_evidence` lint
+  warning). Verified across 6 scenarios both offline and live `$0` on
+  `qwen3.6:27b` (`guarded_reuse` 6/6 exact vs `cached_blind` 3/6 and
+  `always_rebuild` 6/6 with 50% fewer calls, 42.7% fewer tokens, 64.6% lower
+  wall time, zero false staleness, and 100% historical `as_of` isolation). See
+  [brief-freshness-2026-12-15.md](docs/validation/brief-freshness-2026-12-15.md).
+- [x] **Evidence-isolated research lane packets and matched-budget study (#394, 2026-12-15).**
+  Added compact lane packets, worker isolation, verbatim source re-read,
+  canonical content-hash syndicated-URL deduplication, and `in_progress`/
+  `partial`/`final` same-handle resume (`src/deepr/experts/research_team.py`,
+  `src/deepr/evals/research_team_eval.py`) built on `#386` takes and `#367`
+  MCP Tasks. Both offline and live `$0` `qwen3.6:27b` runs tied at `0/3`
+  decision-changing misses with `-63.5%` parallel wall latency and `-35.3%`
+  tokens for the isolated team; `DEFAULT_RESEARCH_MODE` stays `"focused"`
+  pending larger multi-document distraction corpora. See
+  [research-team-study-2026-12-15.md](docs/validation/research-team-study-2026-12-15.md).
+- [x] **Collection 011 live `$0` matched OFF/ON held-out `P-H6` (`packaging 26.3`, 2026-12-15).**
+  Ran all 4 cells cleanly on shipped `v2.51.22` (`f51052c1`, inline
+  `Deepr-derived` projection labels) on local `qwen3.6:27b` (`$0.00`, zero
+  canonical mutations) with two independent blind reviewers (Epsilon and Zeta)
+  across swapped randomized arm pairs. Met the strict frozen superiority
+  decision rule on both pairs with zero regressions and zero false
+  classifier-omission claims (`P-H6` retired as exposed; model-reviewed only,
+  so default consultation remains stored-context-only pending human calibration).
+  Clarified the request envelope's whole-lockfile SHA-256 label prospectively
+  in `src/deepr/experts/preparation_context.py`. See
+  [collection-011-2026-12-15.md](docs/validation/collection-011-2026-12-15.md).
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
@@ -1306,9 +1343,19 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.22)
+## Current Status (v2.51.23)
 
-v2.51.22 adds strict S2 point-in-time historical diff
+v2.51.23 adds `$0` portable evidence brief export in Markdown and optional JSON
+Canvas 1.0 (`deepr expert export-brief`, #399), deterministic `$0` synthesized
+brief freshness guards with stale-source fallback and 3-arm offline + live `$0`
+validation (`deepr expert brief-freshness`, #398), evidence-isolated research
+lane packets and durable handle synthesis built on `#386` takes and `#367` MCP
+Tasks with offline + live `$0` study keeping `focused` as default (#394), live
+`$0` Collection 011 (`P-H6`, `packaging 26.3`, meeting the frozen decision rule
+on both randomized pairs under model-authored blind review with zero
+regressions), and clarified whole-lockfile SHA-256 labeling in
+`preparation_context.py`. Earlier v2.51.22 added strict S2 point-in-time
+historical diff
 (`deepr expert history-diff`, `GET /api/experts/<name>/history-diff`) and
 pre-cutoff provenance-capped trust ceilings (`trust_ceiling`,
 `effective_confidence`), Pi-style durable conversation branching inheriting
@@ -4870,7 +4917,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.22. The active release plan governs work and future criteria; older
+v2.51.23. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 
