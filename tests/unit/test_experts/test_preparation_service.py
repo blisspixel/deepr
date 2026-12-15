@@ -634,17 +634,28 @@ def test_release_projection_carries_the_uploaders_python_classifiers(classifiers
     assert projection["python_classifiers"] == [item for item in classifiers if item.startswith("Programming Language")]
     # A partial projection still names the source key as not projected.
     assert ("classifiers" in projection["omitted_source_keys"].get("info", [])) is still_omitted
-    assert projection["field_semantics"] == "pypi-field-semantics-v2"
+    assert projection["field_semantics"] == FIELD_SEMANTICS_VERSION
+    assert projection["field_semantics"] == "pypi-field-semantics-v3"
     meaning = field_semantics_for(FIELD_SEMANTICS_VERSION, projection)["python_classifiers"]
     assert meaning.startswith("uploader-declared") and "not an install, import or runtime test" in meaning
+    assert "PyPI info.classifiers" in meaning and "not a PyPI field name" in meaning
 
 
-def test_frozen_v1_projections_keep_their_exact_field_meanings():
+def test_frozen_v1_and_v2_projections_keep_their_exact_field_meanings():
     projection = {"requires_python": ">=3.10", "python_classifiers": ["Programming Language :: Python :: 3"]}
     assert set(field_semantics_for("pypi-field-semantics-v1", projection)) == {"requires_python"}
     v1 = dict(field_semantics_for("pypi-field-semantics-v1", {"requires_python": "x", "yanked": False}))
     v2 = dict(field_semantics_for("pypi-field-semantics-v2", {"requires_python": "x", "yanked": False}))
-    assert v1 == v2
+    v3 = dict(field_semantics_for("pypi-field-semantics-v3", {"requires_python": "x", "yanked": False}))
+    assert v1 == v2 == v3
+    v2_cls = field_semantics_for("pypi-field-semantics-v2", projection)["python_classifiers"]
+    v3_cls = field_semantics_for("pypi-field-semantics-v3", projection)["python_classifiers"]
+    assert "not a PyPI field name" not in v2_cls
+    assert "not a PyPI field name" in v3_cls
+    v2_list = field_semantics_for("pypi-field-semantics-v2", {"listing_at_observation": {}})["listing_at_observation"]
+    v3_list = field_semantics_for("pypi-field-semantics-v3", {"listing_at_observation": {}})["listing_at_observation"]
+    assert "not a PyPI API field" not in v2_list
+    assert "Deepr-derived summary" in v3_list and "not a PyPI API field" in v3_list
 
 
 @pytest.mark.asyncio

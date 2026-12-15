@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -219,6 +220,66 @@ def _source_page(entry: CorpusEntry, findings: dict[str, Any]) -> str:
     return _document(entry.title or sha, lines)
 
 
+def _playbook_page(playbook: dict[str, Any], sources: dict[str, CorpusEntry]) -> str:
+    pid = str(playbook.get("playbook_id") or "")
+    title = str(playbook.get("title") or pid)
+    status = str(playbook.get("status") or "draft")
+    lines = [
+        "[Knowledge index](../index.md)",
+        "",
+        f"Playbook identity: `{_text(pid)}`",
+        "",
+        f"Review status: `{_text(status)}` (non-executable procedure; `executes_code=False`, `self_modifying=False`).",
+        "",
+        "## Applicability",
+        "",
+        _text(playbook.get("applicability") or ""),
+        "",
+        "## Required inputs",
+        "",
+    ]
+    req_inputs = list(playbook.get("required_inputs") or [])
+    lines += [f"- {_text(item)}" for item in req_inputs] if req_inputs else ["None specified."]
+    lines += ["", "## Ordered steps", ""]
+    lines += [f"{idx}. {_text(step)}" for idx, step in enumerate(playbook.get("steps") or [], start=1)]
+    lines += ["", "## Counterexamples and limits", ""]
+    counterexamples = list(playbook.get("counterexamples") or [])
+    lines += [f"- {_text(item)}" for item in counterexamples] if counterexamples else ["None recorded."]
+    lines += ["", "## Source references", ""]
+    source_refs = list(playbook.get("source_refs") or [])
+    if not source_refs:
+        lines.append("None recorded.")
+    for ref in source_refs:
+        ref_str = str(ref)
+        if ref_str in sources:
+            lines.append(f"- [{_text(sources[ref_str].title or ref_str)}](../{_page('sources', ref_str)})")
+        else:
+            lines.append(f"- `{_text(ref_str)}`")
+    if playbook.get("review_note"):
+        lines += ["", "## Review note", "", _text(playbook["review_note"])]
+    if playbook.get("deprecation_reason"):
+        lines += ["", "## Deprecation reason", "", _text(playbook["deprecation_reason"])]
+    return _document(title, lines)
+
+
+def _append_playbook_pages(
+    index: list[str],
+    pages: dict[str, str],
+    playbooks: list[dict[str, Any]],
+    sources: dict[str, CorpusEntry],
+) -> None:
+    if not playbooks:
+        return
+    index += ["", "## Procedural playbooks", ""]
+    for pb in playbooks:
+        pid = str(pb.get("playbook_id") or "")
+        title = str(pb.get("title") or pid)
+        status = str(pb.get("status") or "draft")
+        target = _page("playbooks", pid)
+        index.append(f"- [{_text(title)}]({target}) (`{_text(status)}`)")
+        pages[target] = _playbook_page(pb, sources)
+
+
 def build_knowledge_view(
     *,
     study: StudyResult,
@@ -226,6 +287,7 @@ def build_knowledge_view(
     entries: list[CorpusEntry],
     history: dict[str, Any] | None = None,
     source_texts: dict[str, str] | None = None,
+    playbooks: Sequence[dict[str, Any]] | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Project recorded links and content; infer no new relationships or verdicts."""
     entries = sorted(entries, key=lambda entry: entry.sha256)
@@ -235,7 +297,11 @@ def build_knowledge_view(
     source_texts = {
         sha: body for sha, body in (source_texts or {}).items() if sha in known_sources and content_hash(body) == sha
     }
-    inputs = {
+    normalized_playbooks = sorted(
+        (dict(pb) for pb in (playbooks or ())),
+        key=lambda pb: str(pb.get("playbook_id") or ""),
+    )
+    inputs: dict[str, Any] = {
         "renderer": RENDERER_VERSION,
         "available_source_hashes": sorted(source_texts),
         "study": study.to_dict(),
@@ -243,6 +309,8 @@ def build_knowledge_view(
         "corpus": [e.to_dict() for e in entries],
         "history": history,
     }
+    if normalized_playbooks:
+        inputs["playbooks"] = normalized_playbooks
     hashes = {name: _hash(_json(value)) for name, value in inputs.items()}
     identity = _hash(_json(hashes))
     graph = build_graph(
@@ -292,6 +360,7 @@ def build_knowledge_view(
         target = _page("sources", sha)
         index.append(f"- [{_text(entry.title or sha)}]({target})")
         pages[target] = _source_page(entry, findings)
+    _append_playbook_pages(index, pages, normalized_playbooks, sources)
     index += ["", "## Open questions", ""]
     index += [f"- {_text(question)}" for question in brief.state.live + brief.state.unknown]
     index += [
@@ -349,11 +418,17 @@ def write_knowledge_view(
     brief: ExpertBrief,
     entries: list[CorpusEntry],
     history: dict[str, Any] | None = None,
+    playbooks: Sequence[dict[str, Any]] | None = None,
 ) -> Path:
     """Keep immutable views and an index pointer, preserving authored content."""
     source_texts = _retained_source_texts(directory, entries)
     identity, pages = build_knowledge_view(
-        study=study, brief=brief, entries=entries, history=history, source_texts=source_texts
+        study=study,
+        brief=brief,
+        entries=entries,
+        history=history,
+        source_texts=source_texts,
+        playbooks=playbooks,
     )
     root = directory / "knowledge"
     pointer = root / "INDEX.md"

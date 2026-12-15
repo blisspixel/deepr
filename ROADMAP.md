@@ -85,6 +85,25 @@ autonomy blocked.
   and `.lineage` across numeric-only, warning-mode, no-prose, missing-receipt,
   digest-mismatch, and metadata-only cases) is also implemented. Upstream
   Distillr media identity recovery remains an open upstream boundary.
+- [x] **Review-gated procedural playbooks (S3 seam, 2026-12-14).** Added `$0`
+  canonical non-executable playbook store (`src/deepr/experts/playbooks.py`,
+  `deepr-expert-playbooks-v1`, `executes_code: false`, `self_modifying: false`,
+  `draft -> reviewed -> deprecated` with append-only revision history), CLI
+  (`deepr expert playbooks list|propose|approve|deprecate` with `--yes` review
+  gate), read-only `deepr expert lint` provenance checks, derived
+  `knowledge_wiki.py` linked pages (preserving exact view hashes when no
+  playbooks exist), and read-only Web v2 `GET /api/experts/<name>/playbooks`.
+  See [procedural-playbooks.md](docs/design/procedural-playbooks.md).
+- [x] **Collection 009 live `$0` matched OFF/ON held-out `P-H4` (`attrs 26.1.0`, 2026-12-14).**
+  Ran all 4 cells cleanly on local `qwen3.6:27b` (RTX 4090, `$0.00`, zero
+  canonical mutations) with two independent blind reviewers before unsealing.
+  All Collection 007 `#306` regressions disappeared and ON beat OFF on
+  omissions (`c`) and practical usefulness (`e`) across all pairs with zero
+  regressions, while tying `b`/`d` (strict frozen `b`/`d` rule not met; `P-H4`
+  retired as exposed). Beta caught internal projection key attribution
+  (`highest_listed_final_unyanked_version`, `python_classifiers`), repaired
+  prospectively in `pypi-field-semantics-v3`. See
+  [collection-009-2026-12-14.md](docs/validation/collection-009-2026-12-14.md).
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
@@ -198,11 +217,19 @@ what the next comparison measures. In order:
 3. **Prepared-advice qualification and S1 evidence.** Still open. Collection
    005 halted on #304; collection 007 (tenacity 9.1.4, on the #304 fix)
    completed and both blind model reviewers judged preparation ON worse on
-   support and omissions. The traced causes are fixed in v2.51.4 (#306). Next
-   is collection 009: a fresh held-out matched OFF/ON case on v2.51.4, with
-   P-H2 and P-H3 retired as exposed. Default-on preparation, S1 exit and S4
-   stay gated; a regression here is retained as evidence, not rerun until it
-   passes.
+   support and omissions. The traced causes were fixed in v2.51.4 (#306).
+   Collection 009 (2026-12-14, fresh held-out `P-H4` `attrs 26.1.0` on CPython
+   3.15.2 Windows x64, local `qwen3.6:27b` at `$0.00`,
+   [collection-009-2026-12-14.md](docs/validation/collection-009-2026-12-14.md))
+   completed all 4 cells cleanly with zero canonical mutations and zero
+   regressions: both blind reviewers rated ON strictly better on omissions (`c`)
+   and practical usefulness (`e`) on both pairs while tying `b` and `d` (`3/3/3/3`
+   vs `3/1/3/2` and `2/2/2/2` / `2/3/2/3` vs `2/1/2/1`), so the strict frozen
+   `b`/`d` rule was not met. Beta exposed internal projection key attribution
+   (`highest_listed_final_unyanked_version`, `python_classifiers`), repaired
+   prospectively in `pypi-field-semantics-v3`. `P-H4` (`attrs`) is now retired
+   as exposed; next is fresh held-out `P-H5` and human-calibrated review.
+   Default-on preparation, S1 exit, and S4 stay gated.
 4. [x] **Brief judgment defects shared by both arms.** Shipped in v2.51.4 as a
    prompt clarification with no improvement claim: collections 006 (world 2)
    and 008 (world 3) did not meet their frozen rule and did not regress.
