@@ -474,6 +474,12 @@ permissions, or call an external side-effecting tool.
   to decide whether a cached brief is fresh, historical-only, or must drop down
   to retained source evidence. Code never infers semantic relevance from prose
   keywords and never shortcuts current retrieval with a stale brief.
+- Evidence-isolated research lane packets (`src/deepr/experts/research_team.py`,
+  #394) guard worker isolation (question, scope, and corpus manifest only),
+  verbatim source re-read on synthesis, canonical content-hash origin
+  deduplication for syndicated URLs, and durable `in_progress`/`partial`/`final`
+  handle state without canonical memory writes. Single focused research remains
+  the default (`DEFAULT_RESEARCH_MODE = "focused"`).
 - Generated portable artifacts (OKF bundles, portable evidence briefs in
   Markdown and optional JSON Canvas 1.0, digests, reports, skills) are derived
   views or ingestion sources, never authoritative state. Portable brief export

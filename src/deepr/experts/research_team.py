@@ -1,0 +1,474 @@
+"""Evidence-isolated research lane packets and durable handle synthesis (#394).
+
+Provides compact, verifiable evidence packets for comparing a focused single
+researcher against a two-lane evidence-isolated team (confirming lane +
+contrary/exception lane) on top of Deepr's existing conversation takes (#386)
+and MCP Tasks (#367) handles.
+
+Integration boundary:
+- Deepr owns experts, evidence packets, canonical-origin deduplication, source
+  re-read verification, and reviewed learning.
+- The calling harness owns scheduling; this module adds no second team
+  coordinator, runtime, provider, or automatic expert memory writer.
+- ``expert_updated`` and ``writes_canonical_state`` are always ``False``:
+  worker notes never mutate canonical expert memory.
+- Missing or interrupted lanes are never treated as negative evidence.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
+
+LANE_PACKET_SCHEMA_VERSION = "deepr-research-lane-packet-v1"
+TEAM_RESULT_SCHEMA_VERSION = "deepr-research-team-result-v1"
+DEFAULT_RESEARCH_MODE = "focused"
+
+LaneRole = Literal["focused", "confirming", "contrary"]
+LaneStatus = Literal["in_progress", "completed", "interrupted", "failed"]
+TeamResultState = Literal["in_progress", "partial", "final", "failed"]
+
+
+def _sha256_json(payload: Any) -> str:
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+@dataclass(frozen=True)
+class LaneEvidenceClaim:
+    """One compact, locator-bound claim emitted by a research lane."""
+
+    claim: str
+    supporting_passage: str
+    locator: str
+    source_sha256: str
+    source_url: str
+    source_origin: str
+    observed_at: str
+    limits: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "claim": self.claim,
+            "supporting_passage": self.supporting_passage,
+            "locator": self.locator,
+            "source_sha256": self.source_sha256,
+            "source_url": self.source_url,
+            "source_origin": self.source_origin,
+            "observed_at": self.observed_at,
+            "limits": self.limits,
+        }
+
+
+@dataclass(frozen=True)
+class ResearchLaneInput:
+    """Isolated worker input containing ONLY question, date/scope, role, and corpus manifest."""
+
+    handle_id: str
+    lane_id: str
+    role: LaneRole
+    question: str
+    as_of: str
+    scope: str
+    source_manifest: tuple[dict[str, str], ...]
+    isolated_from_peer_lanes: bool = True
+    includes_chat_history: bool = False
+    input_sha256: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "handle_id": self.handle_id,
+            "lane_id": self.lane_id,
+            "role": self.role,
+            "question": self.question,
+            "as_of": self.as_of,
+            "scope": self.scope,
+            "source_manifest": list(self.source_manifest),
+            "isolated_from_peer_lanes": self.isolated_from_peer_lanes,
+            "includes_chat_history": self.includes_chat_history,
+            "input_sha256": self.input_sha256,
+        }
+
+
+def build_isolated_lane_input(
+    *,
+    handle_id: str,
+    lane_id: str,
+    role: LaneRole,
+    question: str,
+    as_of: str,
+    scope: str,
+    entries: Sequence[CorpusEntry],
+) -> ResearchLaneInput:
+    """Build an isolated worker brief excluding peer summaries and chat transcripts."""
+    manifest = tuple(
+        {
+            "sha256": entry.sha256,
+            "title": entry.title or entry.origin_key,
+            "origin_key": entry.origin_key,
+            "url": entry.url,
+            "trust_class": entry.trust_class,
+            "fetched_at": entry.fetched_at,
+        }
+        for entry in sorted(entries, key=lambda e: (e.fetched_at or "", e.sha256))
+        if entry.sha256
+    )
+    digest = _sha256_json(
+        {
+            "handle_id": handle_id,
+            "lane_id": lane_id,
+            "role": role,
+            "question": question,
+            "as_of": as_of,
+            "scope": scope,
+            "source_manifest": list(manifest),
+        }
+    )
+    return ResearchLaneInput(
+        handle_id=handle_id,
+        lane_id=lane_id,
+        role=role,
+        question=question,
+        as_of=as_of,
+        scope=scope,
+        source_manifest=manifest,
+        isolated_from_peer_lanes=True,
+        includes_chat_history=False,
+        input_sha256=digest,
+    )
+
+
+@dataclass(frozen=True)
+class ResearchLanePacket:
+    """Compact output packet returned by one worker lane."""
+
+    lane_id: str
+    role: LaneRole
+    status: LaneStatus
+    claims: tuple[LaneEvidenceClaim, ...] = ()
+    conflicting_evidence: tuple[str, ...] = ()
+    unchecked: tuple[str, ...] = ()
+    unresolved_question: str = ""
+    source_reads: tuple[str, ...] = ()
+    model_calls: int = 0
+    elapsed_ms: int = 0
+    cost_usd: float = 0.0
+    schema_version: str = LANE_PACKET_SCHEMA_VERSION
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "lane_id": self.lane_id,
+            "role": self.role,
+            "status": self.status,
+            "claims": [c.to_dict() for c in self.claims],
+            "conflicting_evidence": list(self.conflicting_evidence),
+            "unchecked": list(self.unchecked),
+            "unresolved_question": self.unresolved_question,
+            "source_reads": list(self.source_reads),
+            "model_calls": self.model_calls,
+            "elapsed_ms": self.elapsed_ms,
+            "cost_usd": self.cost_usd,
+        }
+
+
+@dataclass(frozen=True)
+class VerifiedEvidenceClaim:
+    """One lane claim re-read and verified verbatim against retained source bytes."""
+
+    lane_id: str
+    role: LaneRole
+    claim: str
+    supporting_passage: str
+    locator: str
+    source_sha256: str
+    canonical_content_hash: str
+    source_url: str
+    source_origin: str
+    observed_at: str
+    limits: str
+    verified_by_reread: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "lane_id": self.lane_id,
+            "role": self.role,
+            "claim": self.claim,
+            "supporting_passage": self.supporting_passage,
+            "locator": self.locator,
+            "source_sha256": self.source_sha256,
+            "canonical_content_hash": self.canonical_content_hash,
+            "source_url": self.source_url,
+            "source_origin": self.source_origin,
+            "observed_at": self.observed_at,
+            "limits": self.limits,
+            "verified_by_reread": self.verified_by_reread,
+        }
+
+
+@dataclass(frozen=True)
+class ResearchTeamResult:
+    """Structured result for one durable take/task handle (no transcript scraping)."""
+
+    handle_id: str
+    mode: str
+    state: TeamResultState
+    mcp_task_status: str
+    take_state: str
+    question: str
+    completed_lanes: tuple[str, ...]
+    incomplete_lanes: tuple[str, ...]
+    unresolved_questions: tuple[str, ...]
+    verified_claims: tuple[VerifiedEvidenceClaim, ...]
+    rejected_unverified_claims: tuple[dict[str, Any], ...]
+    conflicting_evidence: tuple[str, ...]
+    unchecked: tuple[str, ...]
+    independent_origin_hashes: tuple[str, ...]
+    collapsed_syndicated_urls: dict[str, tuple[str, ...]]
+    metrics: dict[str, Any]
+    lane_packets: tuple[ResearchLanePacket, ...] = ()
+    resumed_from_partial: bool = False
+    missing_lane_is_not_negative_evidence: bool = True
+    expert_updated: bool = False
+    writes_canonical_state: bool = False
+    schema_version: str = TEAM_RESULT_SCHEMA_VERSION
+    contract: dict[str, Any] = field(
+        default_factory=lambda: {
+            "default_mode": DEFAULT_RESEARCH_MODE,
+            "expert_updated": False,
+            "writes_canonical_state": False,
+            "missing_lane_is_not_negative_evidence": True,
+            "rereads_source_on_synthesis": True,
+        }
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "handle_id": self.handle_id,
+            "mode": self.mode,
+            "state": self.state,
+            "mcp_task_status": self.mcp_task_status,
+            "take_state": self.take_state,
+            "question": self.question,
+            "completed_lanes": list(self.completed_lanes),
+            "incomplete_lanes": list(self.incomplete_lanes),
+            "unresolved_questions": list(self.unresolved_questions),
+            "verified_claims": [c.to_dict() for c in self.verified_claims],
+            "rejected_unverified_claims": list(self.rejected_unverified_claims),
+            "conflicting_evidence": list(self.conflicting_evidence),
+            "unchecked": list(self.unchecked),
+            "independent_origin_hashes": list(self.independent_origin_hashes),
+            "independent_origin_count": len(self.independent_origin_hashes),
+            "collapsed_syndicated_urls": {k: list(v) for k, v in sorted(self.collapsed_syndicated_urls.items())},
+            "metrics": dict(self.metrics),
+            "resumed_from_partial": self.resumed_from_partial,
+            "missing_lane_is_not_negative_evidence": self.missing_lane_is_not_negative_evidence,
+            "expert_updated": self.expert_updated,
+            "writes_canonical_state": self.writes_canonical_state,
+            "contract": dict(self.contract),
+        }
+
+
+def _classify_team_state(packets: Sequence[ResearchLanePacket]) -> tuple[TeamResultState, str, str]:
+    completed = [p for p in packets if p.status == "completed"]
+    in_progress = [p for p in packets if p.status == "in_progress"]
+    interrupted = [p for p in packets if p.status == "interrupted"]
+    failed = [p for p in packets if p.status == "failed"]
+
+    if packets and len(completed) == len(packets):
+        return "final", "completed", "ready_for_review"
+    if completed and (in_progress or interrupted or failed):
+        return "partial", "working" if in_progress else "input_required", "running"
+    if in_progress:
+        return "in_progress", "working", "running"
+    if interrupted:
+        return "partial", "input_required", "running"
+    return "failed", "failed", "failed"
+
+
+def _reread_verify_claims(
+    packets: Sequence[ResearchLanePacket],
+    corpus: CorpusStore,
+) -> tuple[list[VerifiedEvidenceClaim], list[dict[str, Any]], dict[str, set[str]], int]:
+    verified: list[VerifiedEvidenceClaim] = []
+    rejected: list[dict[str, Any]] = []
+    urls_by_content_hash: dict[str, set[str]] = {}
+    reread_count = 0
+
+    for packet in packets:
+        if packet.status != "completed":
+            continue
+        for claim in packet.claims:
+            raw_text = corpus.read(claim.source_sha256)
+            reread_count += 1
+            if raw_text is None:
+                rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "source_bytes_missing"})
+                continue
+            passage = claim.supporting_passage.strip()
+            if not passage or passage not in raw_text:
+                rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "passage_not_found_on_reread"})
+                continue
+            canon_hash = content_hash(raw_text)
+            urls_by_content_hash.setdefault(canon_hash, set()).add(
+                claim.source_url or claim.source_origin or claim.source_sha256
+            )
+            verified.append(
+                VerifiedEvidenceClaim(
+                    lane_id=packet.lane_id,
+                    role=packet.role,
+                    claim=claim.claim,
+                    supporting_passage=passage,
+                    locator=claim.locator,
+                    source_sha256=claim.source_sha256,
+                    canonical_content_hash=canon_hash,
+                    source_url=claim.source_url,
+                    source_origin=claim.source_origin,
+                    observed_at=claim.observed_at,
+                    limits=claim.limits,
+                    verified_by_reread=True,
+                )
+            )
+    return verified, rejected, urls_by_content_hash, reread_count
+
+
+def _collect_unresolved(packets: Sequence[ResearchLanePacket], question: str) -> tuple[list[str], list[str], list[str]]:
+    completed_ids: list[str] = []
+    incomplete_ids: list[str] = []
+    unresolved_questions: list[str] = []
+    for packet in packets:
+        if packet.status == "completed":
+            completed_ids.append(packet.lane_id)
+        else:
+            incomplete_ids.append(packet.lane_id)
+            q = (
+                packet.unresolved_question.strip()
+                or f"Unresolved {packet.role} lane ({packet.lane_id}) for: {question}"
+            )
+            if q not in unresolved_questions:
+                unresolved_questions.append(q)
+    return completed_ids, incomplete_ids, unresolved_questions
+
+
+def synthesize_research_handle(
+    *,
+    handle_id: str,
+    mode: str,
+    question: str,
+    packets: Sequence[ResearchLanePacket],
+    corpus: CorpusStore,
+    coordinator_calls: int = 0,
+    resumed_from_partial: bool = False,
+) -> ResearchTeamResult:
+    """Synthesize compact lane packets on one durable handle with source re-read and origin dedup."""
+    ordered = tuple(sorted(packets, key=lambda p: p.lane_id))
+    state, mcp_status, take_state = _classify_team_state(ordered)
+    verified, rejected, urls_by_hash, reread_count = _reread_verify_claims(ordered, corpus)
+    completed_ids, incomplete_ids, unresolved = _collect_unresolved(ordered, question)
+
+    all_reads = [sha for packet in ordered for sha in packet.source_reads]
+    unique_reads = set(all_reads)
+    duplicated_reads = len(all_reads) - len(unique_reads)
+    total_model_calls = sum(p.model_calls for p in ordered) + coordinator_calls
+    elapsed_ms = (
+        max((p.elapsed_ms for p in ordered), default=0)
+        if mode == "isolated_team"
+        else sum(p.elapsed_ms for p in ordered)
+    )
+    total_cost = round(sum(p.cost_usd for p in ordered), 6)
+
+    conflicts: list[str] = []
+    unchecked: list[str] = []
+    for packet in ordered:
+        for item in packet.conflicting_evidence:
+            if item not in conflicts:
+                conflicts.append(item)
+        for item in packet.unchecked:
+            if item not in unchecked:
+                unchecked.append(item)
+    if state == "partial":
+        unchecked.append(f"Incomplete lane(s) {', '.join(incomplete_ids)}: missing lane is not negative evidence.")
+
+    collapsed = {h: tuple(sorted(urls)) for h, urls in urls_by_hash.items() if len(urls) > 1}
+    metrics = {
+        "coordinator_effort_calls": coordinator_calls,
+        "worker_model_calls": sum(p.model_calls for p in ordered),
+        "total_model_calls": total_model_calls,
+        "total_source_reads": len(all_reads),
+        "unique_source_reads": len(unique_reads),
+        "duplicated_reads": duplicated_reads,
+        "synthesis_rereads": reread_count,
+        "elapsed_ms": elapsed_ms,
+        "total_cost_usd": total_cost,
+        "verified_claim_count": len(verified),
+        "rejected_claim_count": len(rejected),
+        "independent_origin_count": len(urls_by_hash),
+        "collapsed_syndicated_copies": sum(len(v) - 1 for v in collapsed.values()),
+    }
+
+    return ResearchTeamResult(
+        handle_id=handle_id,
+        mode=mode,
+        state=state,
+        mcp_task_status=mcp_status,
+        take_state=take_state,
+        question=question,
+        completed_lanes=tuple(completed_ids),
+        incomplete_lanes=tuple(incomplete_ids),
+        unresolved_questions=tuple(unresolved),
+        verified_claims=tuple(verified),
+        rejected_unverified_claims=tuple(rejected),
+        conflicting_evidence=tuple(conflicts),
+        unchecked=tuple(unchecked),
+        independent_origin_hashes=tuple(sorted(urls_by_hash)),
+        collapsed_syndicated_urls=collapsed,
+        metrics=metrics,
+        lane_packets=ordered,
+        resumed_from_partial=resumed_from_partial,
+    )
+
+
+def resume_research_handle(
+    prior: ResearchTeamResult,
+    resumed_packets: Sequence[ResearchLanePacket],
+    *,
+    corpus: CorpusStore,
+    additional_coordinator_calls: int = 0,
+) -> ResearchTeamResult:
+    """Resume a partial handle by merging newly finished lane packets onto the same handle_id."""
+    by_lane: dict[str, ResearchLanePacket] = {p.lane_id: p for p in prior.lane_packets}
+    for packet in resumed_packets:
+        by_lane[packet.lane_id] = packet
+    prior_coord = int(prior.metrics.get("coordinator_effort_calls", 0) or 0)
+    return synthesize_research_handle(
+        handle_id=prior.handle_id,
+        mode=prior.mode,
+        question=prior.question,
+        packets=list(by_lane.values()),
+        corpus=corpus,
+        coordinator_calls=prior_coord + additional_coordinator_calls,
+        resumed_from_partial=True,
+    )
+
+
+__all__ = [
+    "DEFAULT_RESEARCH_MODE",
+    "LANE_PACKET_SCHEMA_VERSION",
+    "TEAM_RESULT_SCHEMA_VERSION",
+    "LaneEvidenceClaim",
+    "LaneRole",
+    "LaneStatus",
+    "ResearchLaneInput",
+    "ResearchLanePacket",
+    "ResearchTeamResult",
+    "TeamResultState",
+    "VerifiedEvidenceClaim",
+    "build_isolated_lane_input",
+    "resume_research_handle",
+    "synthesize_research_handle",
+]
