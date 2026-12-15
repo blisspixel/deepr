@@ -520,6 +520,49 @@ def _register_history_pack_route(app: Flask, resolve: Resolver, logger: logging.
     )
 
 
+def _register_playbooks_route(app: Flask, resolve: Resolver, logger: logging.Logger) -> None:
+    """Read-only $0 procedural playbooks store for one expert."""
+
+    def view(name: str):
+        decoded, directory, err = resolve(name)
+        if err:
+            return err
+        if not directory.is_dir():
+            return jsonify({"error": f"Expert '{decoded}' not found"}), 404
+        try:
+            from deepr.experts.playbooks import (
+                ALLOWED_PLAYBOOK_STATUSES,
+                PlaybookUnreadableError,
+                load_playbooks,
+                playbooks_path,
+                serialize_playbooks,
+            )
+
+            path = playbooks_path(decoded, directory=directory)
+            if not path.exists():
+                return jsonify({"error": f"Expert '{decoded}' has no procedural playbooks."}), 404
+            status = str(request.args.get("status") or "").strip() or None
+            if status is not None and status not in ALLOWED_PLAYBOOK_STATUSES:
+                return jsonify({"error": "Invalid playbook status filter."}), 400
+            items = load_playbooks(decoded, directory=directory)
+            if status is not None:
+                items = [pb for pb in items if pb.status == status]
+            return jsonify(serialize_playbooks(decoded, items))
+        except PlaybookUnreadableError as exc:
+            logger.warning("Unreadable playbooks store for %s: %s", name, exc)
+            return jsonify({"error": "Playbooks store is unreadable."}), 500
+        except Exception as exc:
+            logger.error("Error reading playbooks for %s: %s", name, exc)
+            return jsonify({"error": "Internal server error"}), 500
+
+    app.add_url_rule(
+        "/api/experts/<name>/playbooks",
+        endpoint="expert_v2_playbooks",
+        view_func=view,
+        methods=["GET"],
+    )
+
+
 def register_expert_v2_api(
     app: Flask,
     decode_expert_name: Callable[[str], tuple[str, Any]],
@@ -555,4 +598,5 @@ def register_expert_v2_api(
     _register_stages_route(app, resolve, logger)
     _register_lint_route(app, resolve, logger)
     _register_history_pack_route(app, resolve, logger)
+    _register_playbooks_route(app, resolve, logger)
     _register_fleet_health_route(app, logger)

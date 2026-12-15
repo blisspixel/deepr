@@ -85,6 +85,25 @@ autonomy blocked.
   and `.lineage` across numeric-only, warning-mode, no-prose, missing-receipt,
   digest-mismatch, and metadata-only cases) is also implemented. Upstream
   Distillr media identity recovery remains an open upstream boundary.
+- [x] **Review-gated procedural playbooks (S3 seam, 2026-12-14).** Added `$0`
+  canonical non-executable playbook store (`src/deepr/experts/playbooks.py`,
+  `deepr-expert-playbooks-v1`, `executes_code: false`, `self_modifying: false`,
+  `draft -> reviewed -> deprecated` with append-only revision history), CLI
+  (`deepr expert playbooks list|propose|approve|deprecate` with `--yes` review
+  gate), read-only `deepr expert lint` provenance checks, derived
+  `knowledge_wiki.py` linked pages (preserving exact view hashes when no
+  playbooks exist), and read-only Web v2 `GET /api/experts/<name>/playbooks`.
+  See [procedural-playbooks.md](docs/design/procedural-playbooks.md).
+- [x] **Collection 009 live `$0` matched OFF/ON held-out `P-H4` (`attrs 26.1.0`, 2026-12-14).**
+  Ran all 4 cells cleanly on local `qwen3.6:27b` (RTX 4090, `$0.00`, zero
+  canonical mutations) with two independent blind reviewers before unsealing.
+  All Collection 007 `#306` regressions disappeared and ON beat OFF on
+  omissions (`c`) and practical usefulness (`e`) across all pairs with zero
+  regressions, while tying `b`/`d` (strict frozen `b`/`d` rule not met; `P-H4`
+  retired as exposed). Beta caught internal projection key attribution
+  (`highest_listed_final_unyanked_version`, `python_classifiers`), repaired
+  prospectively in `pypi-field-semantics-v3`. See
+  [collection-009-2026-12-14.md](docs/validation/collection-009-2026-12-14.md).
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and
@@ -198,11 +217,19 @@ what the next comparison measures. In order:
 3. **Prepared-advice qualification and S1 evidence.** Still open. Collection
    005 halted on #304; collection 007 (tenacity 9.1.4, on the #304 fix)
    completed and both blind model reviewers judged preparation ON worse on
-   support and omissions. The traced causes are fixed in v2.51.4 (#306). Next
-   is collection 009: a fresh held-out matched OFF/ON case on v2.51.4, with
-   P-H2 and P-H3 retired as exposed. Default-on preparation, S1 exit and S4
-   stay gated; a regression here is retained as evidence, not rerun until it
-   passes.
+   support and omissions. The traced causes were fixed in v2.51.4 (#306).
+   Collection 009 (2026-12-14, fresh held-out `P-H4` `attrs 26.1.0` on CPython
+   3.15.2 Windows x64, local `qwen3.6:27b` at `$0.00`,
+   [collection-009-2026-12-14.md](docs/validation/collection-009-2026-12-14.md))
+   completed all 4 cells cleanly with zero canonical mutations and zero
+   regressions: both blind reviewers rated ON strictly better on omissions (`c`)
+   and practical usefulness (`e`) on both pairs while tying `b` and `d` (`3/3/3/3`
+   vs `3/1/3/2` and `2/2/2/2` / `2/3/2/3` vs `2/1/2/1`), so the strict frozen
+   `b`/`d` rule was not met. Beta exposed internal projection key attribution
+   (`highest_listed_final_unyanked_version`, `python_classifiers`), repaired
+   prospectively in `pypi-field-semantics-v3`. `P-H4` (`attrs`) is now retired
+   as exposed; next is fresh held-out `P-H5` and human-calibrated review.
+   Default-on preparation, S1 exit, and S4 stay gated.
 4. [x] **Brief judgment defects shared by both arms.** Shipped in v2.51.4 as a
    prompt clarification with no improvement claim: collections 006 (world 2)
    and 008 (world 3) did not meet their frozen rule and did not regress.
@@ -1249,14 +1276,24 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.20)
+## Current Status (v2.51.21)
 
-v2.51.20 adds `openai/gpt-6.3-astra` and December 2026 model currency (#388),
-the strict S2 historical evidence boundary (#387), protocol-neutral durable
-expert-conversation takes and 9-section structured episode compaction (#386),
-the `$0` diff-oriented knowledge linter (`deepr expert lint`) and strict S2 CLI
-(`deepr expert history-pack`), live-validated #315 belief attribution delivery
-fixes, and multi-round provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
+v2.51.21 wires 9-section episode compaction, conversation takes, knowledge
+linting, and strict S2 history-pack across the conversation runtime, MCP (43
+tools), Web v2 API, and next-action hints; routes `ollama_chat_client()` through
+native Ollama `/api/chat` (`num_ctx=16384`, `think=False`); passes bounded real
+source passages into `ReportAbsorber._check_grounding()`; preserves #315
+Distillr verification limits on `AbsorbedFinding.verification` and `.lineage`;
+adds S3 review-gated non-executable procedural playbooks (`deepr expert playbooks`,
+linter, wiki, Web v2); records live `$0` multi-speaker validation and Collection
+009 (`P-H4`, `attrs 26.1.0`, zero regressions); and ships
+`pypi-field-semantics-v3`. Earlier v2.51.20 added `openai/gpt-6.3-astra` and
+December 2026 model currency (#388), the strict S2 historical evidence boundary
+(#387), protocol-neutral durable expert-conversation takes and 9-section
+structured episode compaction (#386), the `$0` diff-oriented knowledge linter
+(`deepr expert lint`) and strict S2 CLI (`deepr expert history-pack`),
+live-validated #315 belief attribution delivery fixes, and multi-round
+provider/kernel/MCP/CLI/web hardening. Earlier v2.51.19
 work updated the model registry and new-request defaults (`gpt-6.2-sol`,
 `gpt-6.2-astra`, `gemini-4-neon`, `gemini-4-hydrogen`, and `gemini-4-argon`
 deprecation effective 2026-12-15, #377), ships the pinned `2026-07-28` MCP Tasks
@@ -4793,7 +4830,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.20. The active release plan governs work and future criteria; older
+v2.51.21. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

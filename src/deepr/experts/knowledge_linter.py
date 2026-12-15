@@ -8,6 +8,7 @@ writes no canonical state.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,13 @@ from deepr.experts.consult_support import bind_study
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore
 from deepr.experts.expert_layout import part_in
 from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.playbooks import (
+    STATUS_DEPRECATED,
+    STATUS_REVIEWED,
+    PlaybookUnreadableError,
+    ProceduralPlaybook,
+    load_playbooks,
+)
 from deepr.experts.study_contracts import StudyResult
 
 KNOWLEDGE_LINT_SCHEMA_VERSION = "deepr-knowledge-lint-v1"
@@ -295,6 +303,78 @@ def _lint_brief(brief: ExpertBrief | None, study: StudyResult | None) -> list[Li
     return findings
 
 
+def _is_sha256_ref(value: str) -> bool:
+    return len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+
+
+def _lint_one_playbook(pb: ProceduralPlaybook, entries_by_sha: dict[str, CorpusEntry]) -> list[LintFinding]:
+    if pb.status == STATUS_DEPRECATED:
+        return []
+    findings: list[LintFinding] = []
+    for ref in pb.source_refs:
+        if not _is_sha256_ref(ref):
+            continue
+        entry = entries_by_sha.get(ref)
+        if entry is None:
+            findings.append(
+                LintFinding(
+                    code="playbook_missing_corpus_source",
+                    severity="error",
+                    target_kind="playbook",
+                    target_id=pb.playbook_id,
+                    message=f"Playbook '{pb.title}' cites missing corpus source {ref[:12]}.",
+                    proposed_action="Retain missing source or revise/deprecate the playbook after review.",
+                    details={"missing_sha256": ref},
+                )
+            )
+        elif entry.superseded_by:
+            findings.append(
+                LintFinding(
+                    code="playbook_superseded_source",
+                    severity="warning",
+                    target_kind="playbook",
+                    target_id=pb.playbook_id,
+                    message=f"Playbook '{pb.title}' cites superseded corpus source {ref[:12]}.",
+                    proposed_action=f"Re-verify procedure against replacement source {entry.superseded_by[:12]}.",
+                    details={"old_sha256": ref, "superseded_by": entry.superseded_by},
+                )
+            )
+    if pb.status == STATUS_REVIEWED and not pb.counterexamples:
+        findings.append(
+            LintFinding(
+                code="reviewed_playbook_missing_counterexamples",
+                severity="info",
+                target_kind="playbook",
+                target_id=pb.playbook_id,
+                message=f"Reviewed playbook '{pb.title}' records no counterexamples or scope limits.",
+                proposed_action="Document boundary cases where this procedure does not apply.",
+            )
+        )
+    return findings
+
+
+def _lint_playbooks(
+    playbooks: Sequence[ProceduralPlaybook] | None,
+    entries_by_sha: dict[str, CorpusEntry],
+    playbook_error: str | None = None,
+) -> list[LintFinding]:
+    if playbook_error:
+        return [
+            LintFinding(
+                code="playbook_store_unreadable",
+                severity="error",
+                target_kind="playbooks",
+                target_id="playbooks.json",
+                message=playbook_error,
+                proposed_action="Repair or restore playbooks.json from canonical backup before relying on playbooks.",
+            )
+        ]
+    findings: list[LintFinding] = []
+    for pb in sorted(playbooks or (), key=lambda item: item.playbook_id):
+        findings.extend(_lint_one_playbook(pb, entries_by_sha))
+    return findings
+
+
 def lint_expert_state(
     *,
     expert_name: str,
@@ -303,14 +383,18 @@ def lint_expert_state(
     corpus_dir: Path | None = None,
     study: StudyResult | None = None,
     brief: ExpertBrief | None = None,
+    playbooks: Sequence[ProceduralPlaybook] | None = None,
+    playbook_error: str | None = None,
 ) -> KnowledgeLintReport:
     """Run deterministic $0 structural and provenance lint checks over expert state."""
     entries = dict(corpus_entries or {})
+    playbook_items = list(playbooks or ())
     findings = [
         *_lint_belief_store(belief_store, entries),
         *_lint_corpus(entries, corpus_dir),
         *_lint_study(study, entries),
         *_lint_brief(brief, study),
+        *_lint_playbooks(playbook_items, entries, playbook_error=playbook_error),
     ]
     summary = {
         "belief_count": len(belief_store.beliefs) if belief_store is not None else 0,
@@ -318,6 +402,7 @@ def lint_expert_state(
         "corpus_entries": len(entries),
         "study_findings": len(study.findings) if study is not None else 0,
         "brief_positions": len(brief.positions) if brief is not None else 0,
+        "playbooks": len(playbook_items),
         "total_lint_findings": len(findings),
     }
     return KnowledgeLintReport(expert_name=expert_name, findings=tuple(findings), summary=summary)
@@ -332,6 +417,12 @@ def lint_expert_directory(expert_name: str, *, directory: Path | None = None) ->
     corpus_entries = CorpusStore(expert_name, storage_dir=corpus_dir).entries if corpus_dir.is_dir() else {}
     study = load_study(part_in(root, "noticed"))
     brief = load_brief(part_in(root, "hold_current"))
+    playbooks: list[ProceduralPlaybook] = []
+    playbook_error: str | None = None
+    try:
+        playbooks = load_playbooks(expert_name, directory=root)
+    except PlaybookUnreadableError as exc:
+        playbook_error = str(exc)
     return lint_expert_state(
         expert_name=expert_name,
         belief_store=belief_store,
@@ -339,6 +430,8 @@ def lint_expert_directory(expert_name: str, *, directory: Path | None = None) ->
         corpus_dir=corpus_dir if corpus_dir.is_dir() else None,
         study=study,
         brief=brief,
+        playbooks=playbooks,
+        playbook_error=playbook_error,
     )
 
 

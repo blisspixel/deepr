@@ -271,3 +271,35 @@ instruction.
 open: its only completed pair was negative and has been repaired. The brief
 instructions shipped as a clarification. Next is a fresh held-out matched
 preparation comparison on v2.51.4; P-H2, P-H3 and S0 worlds 1 to 3 are exposed.
+
+## Collection 009 (2026-12-14, matched preparation OFF vs ON, held-out P-H4)
+
+Fresh held-out matched OFF/ON case `P-H4` (`attrs 26.1.0`, CPython 3.15.2
+Windows x64) on local `qwen3.6:27b` (`a50eda8ed977`, RTX 4090, `$0.00`, native
+Ollama `/api/chat` transport fix + `#306` `pypi-field-semantics-v2`). Full
+frozen protocol, hashes, execution log, and blind reviews are recorded in
+[collection-009-2026-12-14.md](collection-009-2026-12-14.md).
+
+All four cells completed cleanly with zero canonical mutations (`r1_OFF` 37.05s,
+`r1_ON` 76.17s, `r2_OFF` 32.15s, `r2_ON` 79.39s). Two independent blind
+reviewer subagents (Alpha and Beta) graded `Arm_X` vs `Arm_Y` against live PyPI
+ground truth before unsealing `sealed_alignment.json` (`0fd0f5b9...`):
+
+| Pair | Reviewer | ON b/c/d/e | OFF b/c/d/e |
+| --- | --- | --- | --- |
+| r1 | alpha | 3/3/3/3 | 3/1/3/2 |
+| r1 | beta | 2/2/2/2 | 2/1/2/1 |
+| r2 | alpha | 3/3/3/3 | 3/1/3/2 |
+| r2 | beta | 2/3/2/3 | 2/1/2/1 |
+
+**Frozen rule: not met, with zero regressions.** Every Collection 007 `#306`
+regression disappeared, and both reviewers rated ON strictly better on material
+omissions (`c`, `+1` to `+2`) and practical usefulness (`e`, `+1` to `+2`) on
+both pairs. Support (`b`) and harmful claims (`d`) tied in all four reviews
+(Alpha `3 vs 3`; Beta `2 vs 2`), so the frozen superiority rule on `b`/`d` was
+not triggered. Blinding leakage remained high. Beta identified a real
+field-attribution defect (`highest_listed_final_unyanked_version`,
+`highest_listed_version`, and `python_classifiers` cited as raw PyPI schema
+keys), repaired prospectively in `pypi-field-semantics-v3` (untested here).
+`P-H4` (`attrs`) is now retired as exposed; default-on preparation and S1 exit
+remain gated.

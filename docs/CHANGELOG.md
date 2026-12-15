@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.21] - 2026-12-14
+
+- Wire 9-section structured episode compaction (`deepr-episode-compaction-v1`)
+  into evicted conversation turns while keeping non-evicted prompt payloads and
+  hashes byte-identical, and expose 6 new `$0` `ToolCategory.SENSITIVE` MCP
+  tools (43 total: `deepr_lint_expert`, `deepr_expert_history_pack`,
+  `deepr_compact_expert_conversation`, `deepr_propose_expert_take`,
+  `deepr_list_expert_takes`, `deepr_decline_expert_take`), read-only Web v2
+  routes (`/api/experts/<name>/lint`, `/api/experts/<name>/history-pack`,
+  `/api/experts/<name>/playbooks`), and `next_actions.py` lint-finding hints.
+- Add native local Ollama `/api/chat` adapter
+  (`src/deepr/backends/local_native_chat.py`) behind `ollama_chat_client()` with
+  `options.num_ctx=16384` (`DEEPR_LOCAL_NUM_CTX`) and `think=False` default,
+  eliminating Ollama 0.40.21 `/v1/chat/completions` CPU-spill stalls and empty
+  thinking-model responses under the shared loopback cloud-disable guard.
+- Pass bounded real source passages (header + matched quote window, up to 4,000
+  chars) into `ReportAbsorber._check_grounding()` via
+  `build_grounding_evidence_context()` and extract `build_extraction_messages()`
+  into `src/deepr/experts/report_absorber_candidates.py`.
+- Preserve #315 Distillr verification limits on `AbsorbedFinding.verification`
+  and `.lineage` without altering `raw_data` across numeric-only clean,
+  warning-mode unsupported, no-prose, missing-receipt, digest-mismatch, and
+  metadata-only handoffs, and publish live `$0` multi-speaker attribution
+  validation (`docs/validation/multi-speaker-attribution-2026-12-14.md`).
+- Add S3 review-gated non-executable procedural playbooks
+  (`src/deepr/experts/playbooks.py`, `deepr-expert-playbooks-v1`,
+  `executes_code: false`, `self_modifying: false`, `draft -> reviewed -> deprecated`
+  with append-only revision history), CLI (`deepr expert playbooks`), knowledge
+  linter checks, derived linked wiki pages, Web v2 read route, and design doc
+  (`docs/design/procedural-playbooks.md`).
+- Publish live `$0` Collection 009 (`P-H4`, `attrs 26.1.0`, CPython 3.15.2
+  Windows x64) blind-reviewed validation record
+  (`docs/validation/collection-009-2026-12-14.md`, zero regressions, `P-H4`
+  retired as exposed) and add `pypi-field-semantics-v3` explicitly labeling
+  `listing_at_observation` and `python_classifiers` as Deepr-derived projection
+  labels rather than raw PyPI API schema fields.
+
 ## [2.51.20] - 2026-12-14
 
 - Add protocol-neutral durable expert-conversation takes

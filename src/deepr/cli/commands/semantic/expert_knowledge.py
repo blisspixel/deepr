@@ -15,6 +15,7 @@ from deepr.experts.historical_evidence import pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.playbooks import load_playbooks
 from deepr.experts.position_ledger import load_ledger
 from deepr.experts.profile import ExpertStore
 
@@ -27,8 +28,14 @@ def render_expert_knowledge(name: str):
     if study is None or brief is None:
         raise ValueError("A readable study and brief are required; a profile alone has no knowledge to project.")
     history = load_ledger(part_in(directory, "hold_history"), expert_name=name)
+    playbooks = [pb.to_dict() for pb in load_playbooks(name, directory=directory)]
     return write_knowledge_view(
-        directory, study=study, brief=brief, entries=CorpusStore(name).active_entries(), history=history.to_dict()
+        directory,
+        study=study,
+        brief=brief,
+        entries=CorpusStore(name).active_entries(),
+        history=history.to_dict(),
+        playbooks=playbooks or None,
     )
 
 

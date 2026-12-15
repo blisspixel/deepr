@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.20 current main, 2026-12-14. This document defines what users and host
+Status: v2.51.21 current main, 2026-12-14. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,24 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.21 highlights.** Wires 9-section structured episode compaction into
+evicted long-conversation turns, exposes 6 new `$0` MCP tools (43 tools total:
+`deepr_lint_expert`, `deepr_expert_history_pack`,
+`deepr_compact_expert_conversation`, `deepr_propose_expert_take`,
+`deepr_list_expert_takes`, `deepr_decline_expert_take`) and read-only Web v2
+routes (`GET /api/experts/<name>/lint`, `GET /api/experts/<name>/history-pack`,
+`GET /api/experts/<name>/playbooks`), and adds the S3 review-gated
+non-executable procedural playbook store (`deepr.experts.playbooks`,
+`deepr expert playbooks list|propose|approve|deprecate`, linter checks, and
+derived wiki pages). Routes `ollama_chat_client()` through native Ollama
+`/api/chat` with `options.num_ctx=16384` and `think=False` default, passes
+bounded real source passages into `ReportAbsorber._check_grounding()`, preserves
+#315 Distillr verification limits on `AbsorbedFinding.verification` and
+`.lineage`, documents live `$0` multi-speaker attribution (`Alder`/`Bramble`/`Cedar`)
+and Collection 009 (`P-H4`, `attrs 26.1.0`, zero regressions, `P-H4` retired as
+exposed), and adds `pypi-field-semantics-v3` to prevent internal projection keys
+from being attributed to raw PyPI API schemas.
 
 **v2.51.20 highlights.** Registers and promotes `openai/gpt-6.3-astra` (1M
 context, 272K long-context tier), corrects Azure Foundry `gpt-4o`

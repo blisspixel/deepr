@@ -32,10 +32,11 @@ _DECLARED = "uploader-declared metadata; not an install, import or runtime test"
 _ARCHIVE_DIGEST = "digest of the archive bytes named by filename; not installed files or other archives"
 _PUBLISHED = "as published at observed_at; may change later"
 _V1 = "pypi-field-semantics-v1"
-FIELD_SEMANTICS_VERSION = "pypi-field-semantics-v2"
+_V2 = "pypi-field-semantics-v2"
+FIELD_SEMANTICS_VERSION = "pypi-field-semantics-v3"
 # Fixed meaning of retained projection fields, versioned so frozen projections
 # store only the identifier. Text describes form, never a verdict. A new field
-# gets a new version; frozen v1 projections keep exactly their v1 meanings.
+# gets a new version; frozen v1 and v2 projections keep exactly their recorded meanings.
 FIELD_SEMANTICS: dict[str, tuple[tuple[str, str], ...]] = {
     _V1: (
         ("requires_python", _DECLARED),
@@ -61,9 +62,27 @@ FIELD_SEMANTICS: dict[str, tuple[tuple[str, str], ...]] = {
     )
 }
 # v2 (#306): the release's own "Programming Language :: Python" classifiers.
-FIELD_SEMANTICS[FIELD_SEMANTICS_VERSION] = (
+FIELD_SEMANTICS[_V2] = (
     *FIELD_SEMANTICS[_V1],
     ("python_classifiers", "uploader-declared 'Programming Language :: Python' classifiers; " + _DECLARED),
+)
+# v3 (Collection 009): explicitly mark Deepr-derived summary/filter labels so models
+# do not attribute internal projection keys to raw PyPI API schemas.
+FIELD_SEMANTICS[FIELD_SEMANTICS_VERSION] = (
+    *(entry for entry in FIELD_SEMANTICS[_V1] if entry[0] != "listing_at_observation"),
+    (
+        "listing_at_observation",
+        "Deepr-derived summary computed from PyPI versions/files at observation time (not a PyPI API field); "
+        "listing at observation time only; not completeness, future currentness, or safety. "
+        "highest_listed_version and highest_listed_final_unyanked_version are Deepr-computed labels; "
+        "highest_listed_final_unyanked_version excludes PEP 440 pre-releases, dev releases and versions "
+        "with no listed file that is not yanked",
+    ),
+    (
+        "python_classifiers",
+        "uploader-declared 'Programming Language :: Python' subset filtered by Deepr from PyPI info.classifiers "
+        "(not a PyPI field name); " + _DECLARED,
+    ),
 )
 
 
