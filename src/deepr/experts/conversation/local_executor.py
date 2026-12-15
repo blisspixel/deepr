@@ -130,6 +130,25 @@ def _add_prior_turn_refs(catalog: dict[str, dict[str, Any]], recent_turns: list[
                 )
 
 
+def _add_compaction_refs(catalog: dict[str, dict[str, Any]], compaction: dict[str, Any] | None) -> None:
+    if not isinstance(compaction, dict):
+        return
+    for raw_turn_id in compaction.get("source_turn_ids", []):
+        turn_id = str(raw_turn_id or "").strip()
+        if turn_id:
+            catalog.setdefault(f"prior_turn:{turn_id}", _catalog_row("prior_turn"))
+    sections = compaction.get("sections")
+    quotes = sections.get("bounded_evidence_quotes", []) if isinstance(sections, dict) else []
+    if not isinstance(quotes, list):
+        return
+    for item in quotes:
+        if not isinstance(item, dict):
+            continue
+        evidence_ref = item.get("evidence_ref")
+        if isinstance(evidence_ref, str) and evidence_ref and len(evidence_ref) <= 256:
+            catalog.setdefault(evidence_ref, _catalog_row("prior_turn"))
+
+
 def _evidence_catalog(context: ConversationExecutionContext) -> dict[str, dict[str, Any]]:
     catalog: dict[str, dict[str, Any]] = {
         f"caller:{context.turn_id}": _catalog_row("caller_supplied"),
@@ -138,6 +157,7 @@ def _evidence_catalog(context: ConversationExecutionContext) -> dict[str, dict[s
     if isinstance(snapshots, list):
         _add_snapshot_claim_refs(catalog, snapshots)
     _add_prior_turn_refs(catalog, list(context.recent_turns))
+    _add_compaction_refs(catalog, context.episode_compaction)
     return catalog
 
 
@@ -174,7 +194,7 @@ def _messages(
     context: ConversationExecutionContext,
     evidence_catalog: dict[str, dict[str, Any]],
 ) -> list[dict[str, str]]:
-    payload = {
+    payload: dict[str, Any] = {
         "decision_brief": context.decision_brief,
         "current_message": context.message,
         "frozen_expert_snapshot": context.context_snapshot,
@@ -183,6 +203,8 @@ def _messages(
         "valid_evidence_refs": evidence_catalog,
         "remaining_capacity": context.remaining,
     }
+    if context.episode_compaction is not None:
+        payload["compacted_earlier_turns"] = context.episode_compaction
     return [
         {
             "role": "system",

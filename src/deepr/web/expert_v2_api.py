@@ -33,7 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 from deepr.experts.expert_layout import (
     canonical_expert_dir,  # via the module, so a patched expert root is honoured
@@ -443,6 +443,83 @@ def _register_fleet_health_route(app: Flask, logger: logging.Logger) -> None:
     app.add_url_rule("/api/fleet/health", endpoint="expert_v2_fleet_health", view_func=view, methods=["GET"])
 
 
+def _register_lint_route(app: Flask, resolve: Resolver, logger: logging.Logger) -> None:
+    """Read-only $0 structural and provenance lint report for one expert."""
+
+    def view(name: str):
+        decoded, directory, err = resolve(name)
+        if err:
+            return err
+        if not directory.is_dir():
+            return jsonify({"error": f"Expert '{decoded}' not found"}), 404
+        try:
+            from deepr.experts.knowledge_linter import lint_expert_directory
+
+            report = lint_expert_directory(decoded, directory=directory)
+            return jsonify(report.to_dict())
+        except Exception as exc:
+            logger.error("Error linting expert %s: %s", name, exc)
+            return jsonify({"error": "Internal server error"}), 500
+
+    app.add_url_rule("/api/experts/<name>/lint", endpoint="expert_v2_lint", view_func=view, methods=["GET"])
+
+
+def _register_history_pack_route(app: Flask, resolve: Resolver, logger: logging.Logger) -> None:
+    """Read-only $0 strict S2 point-in-time historical evidence packet."""
+
+    def view(name: str):
+        decoded, directory, err = resolve(name)
+        if err:
+            return err
+        if not directory.is_dir():
+            return jsonify({"error": f"Expert '{decoded}' not found"}), 404
+        as_of = str(request.args.get("as_of") or request.args.get("observed_until") or "").strip()
+        if not as_of:
+            return jsonify({"error": "Query parameter 'as_of' (ISO 8601) is required."}), 400
+        raw_limit = request.args.get("limit", "50")
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            return jsonify({"error": "Query parameter 'limit' must be an integer between 1 and 200."}), 400
+        try:
+            from deepr.experts.beliefs import BeliefStore
+            from deepr.experts.historical_evidence import pack_historical_evidence
+            from deepr.experts.position_ledger import load_ledger
+
+            beliefs_dir = directory / "beliefs"
+            if not beliefs_dir.is_dir():
+                return jsonify({"error": f"Expert '{decoded}' has no retained belief store."}), 404
+            belief_store = BeliefStore(decoded, storage_dir=beliefs_dir, read_only=True)
+            ledger = load_ledger(part_in(directory, "hold_history"), expert_name=decoded)
+            packet = pack_historical_evidence(
+                belief_store,
+                observed_until=as_of,
+                valid_at=request.args.get("valid_at") or None,
+                observed_since=request.args.get("observed_since") or None,
+                edge_type=str(request.args.get("edge_type") or ""),
+                belief_ref=str(request.args.get("belief_ref") or ""),
+                limit=limit,
+                ledger=ledger,
+                expert_name=decoded,
+            )
+            packet["cost_usd"] = 0.0
+            packet["writes_canonical_state"] = False
+            return jsonify(packet)
+        except ValueError as exc:
+            logger.warning("Invalid history-pack request for %s: %s", name, exc)
+            return jsonify({"error": "Invalid temporal filter or unreadable position ledger."}), 400
+        except Exception as exc:
+            logger.error("Error packing historical evidence for %s: %s", name, exc)
+            return jsonify({"error": "Internal server error"}), 500
+
+    app.add_url_rule(
+        "/api/experts/<name>/history-pack",
+        endpoint="expert_v2_history_pack",
+        view_func=view,
+        methods=["GET"],
+    )
+
+
 def register_expert_v2_api(
     app: Flask,
     decode_expert_name: Callable[[str], tuple[str, Any]],
@@ -476,4 +553,6 @@ def register_expert_v2_api(
     _register_corpus_route(app, resolve, logger)
     _register_source_route(app, resolve, logger)
     _register_stages_route(app, resolve, logger)
+    _register_lint_route(app, resolve, logger)
+    _register_history_pack_route(app, resolve, logger)
     _register_fleet_health_route(app, logger)

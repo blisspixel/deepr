@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from deepr.mcp.expert_conversation import conversation_tool_dispatch
+from deepr.mcp.expert_reads import expert_read_dispatch
 from deepr.mcp.runtime_registry import create_runtime_registry
 from deepr.mcp.seat_consumer import seat_consumer_dispatch
 from deepr.mcp.security.scoped_keys import (
@@ -49,6 +50,7 @@ def _dispatch_tool_names() -> set[str]:
         return (
             static_names
             | set(conversation_tool_dispatch(SimpleNamespace()))
+            | set(expert_read_dispatch(SimpleNamespace()))
             | set(seat_consumer_dispatch(SimpleNamespace()))
         )
 

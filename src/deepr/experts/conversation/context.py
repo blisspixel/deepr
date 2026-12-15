@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from deepr.experts.conversation.compaction import build_episode_compaction_card
 from deepr.experts.conversation.models import (
     CONTEXT_BUILDER_VERSION,
     MAX_RECENT_TURNS,
@@ -32,28 +33,36 @@ class BoundedTurnContext:
     decision_ledger: dict[str, Any]
     context_bytes: int
     context_sha256: str
+    episode_compaction: dict[str, Any] | None = None
 
     @property
     def recent_turn_ids(self) -> tuple[str, ...]:
         return tuple(str(turn["turn_id"]) for turn in self.recent_turns)
 
     def execution_payload(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "snapshot": self.snapshot,
             "decision_brief": self.decision_brief,
             "message": self.message,
             "recent_turns": list(self.recent_turns),
             "decision_ledger": self.decision_ledger,
         }
+        if self.episode_compaction is not None:
+            payload["episode_compaction"] = self.episode_compaction
+        return payload
 
     def lineage_payload(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "snapshot_id": self.snapshot["snapshot_id"],
             "snapshot_sha256": self.snapshot["snapshot_sha256"],
             "recent_turn_ids": list(self.recent_turn_ids),
             "context_bytes": self.context_bytes,
             "context_sha256": self.context_sha256,
         }
+        if self.episode_compaction is not None:
+            payload["compaction_sha256"] = self.episode_compaction.get("card_sha256")
+            payload["compacted_turn_ids"] = list(self.episode_compaction.get("source_turn_ids", []))
+        return payload
 
 
 def build_frozen_snapshot(
@@ -181,6 +190,27 @@ def build_bounded_turn_context(
         encoded = proposed_encoded
 
     selected = tuple(reversed(selected_newest_first))
+    episode_compaction: dict[str, Any] | None = None
+    evicted_count = len(recent_turn_candidates) - len(selected)
+    if evicted_count > 0:
+        evicted_turns = tuple(recent_turn_candidates[:evicted_count])
+        headroom = max_context_bytes - utf8_size(encoded)
+        if headroom >= 600:
+            card = build_episode_compaction_card(
+                conversation_id=str(snapshot.get("conversation_id") or ""),
+                snapshot=snapshot,
+                decision_brief=decision_brief,
+                turns=evicted_turns,
+                max_bytes=max(512, headroom - 200),
+            )
+            card_dict = card.to_dict()
+            candidate_material = {**material, "episode_compaction": card_dict}
+            candidate_encoded = canonical_json(candidate_material)
+            if utf8_size(candidate_encoded) <= max_context_bytes:
+                episode_compaction = card_dict
+                material = candidate_material
+                encoded = candidate_encoded
+
     return BoundedTurnContext(
         snapshot=snapshot,
         decision_brief=decision_brief,
@@ -189,4 +219,5 @@ def build_bounded_turn_context(
         decision_ledger=ledger,
         context_bytes=utf8_size(encoded),
         context_sha256=sha256_json(material),
+        episode_compaction=episode_compaction,
     )

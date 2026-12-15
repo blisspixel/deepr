@@ -252,6 +252,10 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_continue_expert_conversation` | Continue a local-only conversation with optimistic version and idempotency checks | Free |
 | `deepr_get_expert_conversation` | Inspect durable conversation state | Free |
 | `deepr_close_expert_conversation` | Close a durable expert conversation | Free |
+| `deepr_compact_expert_conversation` | Build a read-only 9-section structured episode compaction card for an owned conversation | Free |
+| `deepr_propose_expert_take` | Record a conversation-proposed research take without dispatching any job or reserving spend | Free |
+| `deepr_list_expert_takes` | List proposed, admitted, settled, absorbed, or declined takes and return posts for an owned conversation | Free |
+| `deepr_decline_expert_take` | Decline a proposed research take in an owned conversation | Free |
 | `deepr_get_expert_info` | Expert details and stats | Free |
 | `deepr_expert_manifest` | Expert manifest (policy + knowledge snapshot) | Free |
 | `deepr_expert_validate` | Paid validation contract; production provider dispatch is blocked | Gated |
@@ -268,6 +272,8 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_contested` | Open contradiction pairs with both sides' claims and provenance | Free |
 | `deepr_explain_belief` | Why the expert believes something (evidence, history, support chains) | Free |
 | `deepr_temporal_edges` | Temporal edge qualifiers filtered by valid or observed time | Free |
+| `deepr_lint_expert` | Read-only `$0` structural, temporal, and provenance lint checks with reviewable diff pack | Free |
+| `deepr_expert_history_pack` | Strict S2 point-in-time historical evidence packet reconstructed strictly from retained history at or before `observed_until` | Free |
 
 ### Task Management Tools
 
@@ -518,6 +524,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 37 (3 system + 5 research + 23 expert + 4 task management + 2 skills)
+**Tools:** 43 (3 system + 5 research + 29 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

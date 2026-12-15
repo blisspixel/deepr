@@ -53,6 +53,8 @@ _TOOL_EXPERT_ARG_KEYS: dict[str, tuple[str, ...]] = {
     "deepr_contested": ("expert_name",),
     "deepr_explain_belief": ("expert_name",),
     "deepr_temporal_edges": ("expert_name",),
+    "deepr_lint_expert": ("expert_name",),
+    "deepr_expert_history_pack": ("expert_name",),
     "deepr_expert_absorb": ("expert_name",),
     "deepr_agentic_research": ("expert_name",),
 }
@@ -79,9 +81,15 @@ _EXPLICIT_METERED_BUDGET_TOOLS = frozenset(
 )
 _FIXED_TOOL_COST_ESTIMATES_USD = {
     "deepr_close_expert_conversation": 0.0,
+    "deepr_compact_expert_conversation": 0.0,
     "deepr_continue_expert_conversation": 0.0,
+    "deepr_decline_expert_take": 0.0,
     "deepr_expert_absorb": 0.10,
+    "deepr_expert_history_pack": 0.0,
     "deepr_get_expert_conversation": 0.0,
+    "deepr_lint_expert": 0.0,
+    "deepr_list_expert_takes": 0.0,
+    "deepr_propose_expert_take": 0.0,
     "deepr_reflect": 0.02,
     "deepr_start_expert_conversation": 0.0,
 }

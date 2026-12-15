@@ -96,6 +96,27 @@ def _operational_stage(*, claim_count: int, freshness_status: str, learning: dic
     return "maintenance"
 
 
+def _lint_next_actions(name: str, lint_summary: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(lint_summary, dict):
+        return []
+    lint_errors = int(lint_summary.get("error", 0) or 0)
+    lint_warnings = int(lint_summary.get("warning", 0) or 0)
+    if lint_errors <= 0 and lint_warnings <= 0:
+        return []
+    return [
+        _action(
+            "inspect_lint_findings",
+            priority=2 if lint_errors > 0 else 3,
+            title="Inspect structural and provenance lint findings",
+            reason=(
+                f"Knowledge lint reported {lint_errors} error(s) and {lint_warnings} warning(s) "
+                "needing operator review."
+            ),
+            command_argv=[["deepr", "expert", "lint", name]],
+        )
+    ]
+
+
 def _prioritize_actions(
     actions: list[dict[str, Any]],
     *,
@@ -121,6 +142,7 @@ def build_expert_next_actions(
     formation: dict[str, Any] | None = None,
     needs_formation: bool = False,
     has_sources: bool = False,
+    lint_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build deterministic, read-only guidance from current expert evidence."""
     if max_actions < 1:
@@ -260,6 +282,8 @@ def build_expert_next_actions(
                 command_argv=[["deepr", "expert", "contested", name]],
             )
         )
+
+    actions.extend(_lint_next_actions(name, lint_summary))
 
     if manifest.claim_count and learning["verified_improvement_count"] == 0:
         actions.append(

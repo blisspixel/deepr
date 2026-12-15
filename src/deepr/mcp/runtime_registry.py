@@ -65,8 +65,10 @@ def create_runtime_registry() -> ToolRegistry:
     )
 
     from deepr.mcp.expert_conversation import register_conversation_tools
+    from deepr.mcp.expert_knowledge_tools import register_knowledge_tools
 
     register_conversation_tools(registry)
+    register_knowledge_tools(registry)
     register_bridge_tool_schemas(registry)
     return registry
 

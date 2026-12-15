@@ -20,6 +20,7 @@ from deepr.experts.conversation.models import (
 from deepr.experts.conversation.service import ExpertConversationService
 from deepr.experts.conversation.snapshots import compile_conversation_snapshots
 from deepr.experts.conversation.store import ExpertConversationStore
+from deepr.experts.conversation.takes import ResearchProposal
 from deepr.mcp.request_context import MCPRequestIdentity, current_mcp_request_identity
 from deepr.mcp.search.registry import ToolSchema
 
@@ -114,6 +115,57 @@ CLOSE_INPUT_SCHEMA: dict[str, Any] = {
     "required": ["conversation_id", "expected_version"],
 }
 
+COMPACT_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "max_bytes": {"type": "integer", "minimum": 512, "maximum": 1_048_576},
+    },
+    "required": ["conversation_id"],
+}
+
+PROPOSE_TAKE_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "source_turn_id": {"type": "string", "pattern": "^turn_[A-Za-z0-9_-]{16,64}$"},
+        "question": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "gap_reason": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "plan_steps": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 7,
+            "items": {"type": "string", "minLength": 1, "maxLength": 512},
+        },
+        "route": {"type": "string", "enum": ["local", "plan", "metered"], "default": "local"},
+        "cost_ceiling_usd": {"type": "number", "minimum": 0.0, "default": 0.0},
+        "stop_rule": {"type": "string", "minLength": 1, "maxLength": 1024},
+    },
+    "required": ["conversation_id", "source_turn_id", "question", "gap_reason", "plan_steps", "stop_rule"],
+}
+
+LIST_TAKES_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+    },
+    "required": ["conversation_id"],
+}
+
+DECLINE_TAKE_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "take_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "reason": {"type": "string", "maxLength": 512, "default": "host_declined"},
+    },
+    "required": ["conversation_id", "take_id"],
+}
+
 OPERATION_OUTPUT_SCHEMA: dict[str, Any] = {
     "oneOf": [
         {
@@ -194,6 +246,46 @@ CONVERSATION_TOOL_SCHEMAS = (
         ),
         input_schema=CLOSE_INPUT_SCHEMA,
         output_schema=OPERATION_OUTPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_compact_expert_conversation",
+        description=(
+            "Build a deterministic 9-section episode compaction card (goal, frozen snapshot, confirmed decisions, "
+            "proposals, bounded evidence quotes, assumptions, dissent, open questions, takes) for an owned "
+            "conversation. Read-only, $0, and never writes canonical expert memory."
+        ),
+        input_schema=COMPACT_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_propose_expert_take",
+        description=(
+            "Record a conversation-proposed research take for an owned conversation turn without dispatching "
+            "any job, reserving spend, or calling a model. Host admission remains a separate explicit step."
+        ),
+        input_schema=PROPOSE_TAKE_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_list_expert_takes",
+        description=(
+            "List proposed, admitted, settled, absorbed, or declined research takes and return posts for an "
+            "owned expert conversation. Read-only and $0."
+        ),
+        input_schema=LIST_TAKES_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_decline_expert_take",
+        description=(
+            "Decline a proposed research take in an owned expert conversation without creating any job or spend."
+        ),
+        input_schema=DECLINE_TAKE_INPUT_SCHEMA,
         category="experts",
         cost_tier="free",
     ),
@@ -426,6 +518,127 @@ class MCPExpertConversationTools:
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation close failed safely."))
 
+    async def compact(
+        self,
+        *,
+        conversation_id: str,
+        max_bytes: int | None = None,
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            card = await self.service.compact_episode(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+                max_bytes=max_bytes,
+            )
+            payload = card.to_dict()
+            payload["cost_usd"] = 0.0
+            return payload
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation compaction failed safely."))
+
+    async def propose_take(
+        self,
+        *,
+        conversation_id: str,
+        source_turn_id: str,
+        question: str,
+        gap_reason: str,
+        plan_steps: list[str],
+        stop_rule: str,
+        route: str = "local",
+        cost_ceiling_usd: float = 0.0,
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            proposal = ResearchProposal(
+                question=question,
+                gap_reason=gap_reason,
+                plan_steps=tuple(plan_steps),
+                route=route,
+                cost_ceiling_usd=float(cost_ceiling_usd),
+                stop_rule=stop_rule,
+            )
+            record = await self.service.propose_take(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+                source_turn_id=source_turn_id,
+                proposal=proposal,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-take-v1",
+                "kind": "deepr.expert.conversation_take",
+                "operation": "propose_take",
+                "dispatched": False,
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "take": record.to_dict(),
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Take proposal failed safely."))
+
+    async def list_takes(self, *, conversation_id: str) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            takes, return_posts = await self.service.list_takes(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-take-v1",
+                "kind": "deepr.expert.conversation_takes_list",
+                "conversation_id": conversation_id,
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "takes": [item.to_dict() for item in takes],
+                "return_posts": [post.to_dict() for post in return_posts],
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Take listing failed safely."))
+
+    async def decline_take(
+        self,
+        *,
+        conversation_id: str,
+        take_id: str,
+        reason: str = "host_declined",
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            record = await self.service.decline_take(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+                take_id=take_id,
+                reason=reason,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-take-v1",
+                "kind": "deepr.expert.conversation_take",
+                "operation": "decline_take",
+                "dispatched": False,
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "take": record.to_dict(),
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Take decline failed safely."))
+
 
 def register_conversation_tools(registry: Any) -> None:
     """Register the four durable conversation tools on a ToolRegistry."""
@@ -455,6 +668,10 @@ def conversation_tool_dispatch(
         "deepr_continue_expert_conversation": lambda args: _tools().continue_conversation(**args),
         "deepr_get_expert_conversation": lambda args: _tools().get(**args),
         "deepr_close_expert_conversation": lambda args: _tools().close(**args),
+        "deepr_compact_expert_conversation": lambda args: _tools().compact(**args),
+        "deepr_propose_expert_take": lambda args: _tools().propose_take(**args),
+        "deepr_list_expert_takes": lambda args: _tools().list_takes(**args),
+        "deepr_decline_expert_take": lambda args: _tools().decline_take(**args),
     }
 
 
