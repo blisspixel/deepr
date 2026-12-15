@@ -53,7 +53,13 @@ class ExpertConversationService:
     ) -> None:
         self.store = store
         self._executor_factory = executor_factory
-        self._takes = ConversationTakeManager(store)
+        self._takes_manager: ConversationTakeManager | None = None
+
+    @property
+    def _takes(self) -> ConversationTakeManager:
+        if self._takes_manager is None:
+            self._takes_manager = ConversationTakeManager(self.store)
+        return self._takes_manager
 
     async def start(self, request: ConversationStartRequest) -> ConversationOperationResult:
         lease = await asyncio.to_thread(self.store.reserve_start, request)
