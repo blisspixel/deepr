@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
 
+from deepr.experts.conversation.branching import ConversationBranchManager, ConversationBranchRecord
 from deepr.experts.conversation.compaction import EpisodeCompactionCard, build_episode_compaction_card
 from deepr.experts.conversation.models import (
     ConversationContinueRequest,
@@ -54,12 +55,19 @@ class ExpertConversationService:
         self.store = store
         self._executor_factory = executor_factory
         self._takes_manager: ConversationTakeManager | None = None
+        self._branch_manager: ConversationBranchManager | None = None
 
     @property
     def _takes(self) -> ConversationTakeManager:
         if self._takes_manager is None:
             self._takes_manager = ConversationTakeManager(self.store)
         return self._takes_manager
+
+    @property
+    def _branches(self) -> ConversationBranchManager:
+        if self._branch_manager is None:
+            self._branch_manager = ConversationBranchManager(self.store)
+        return self._branch_manager
 
     async def start(self, request: ConversationStartRequest) -> ConversationOperationResult:
         lease = await asyncio.to_thread(self.store.reserve_start, request)
@@ -197,6 +205,40 @@ class ExpertConversationService:
             return self._takes.decline_take(owner_id=owner_id, take_id=take_id, reason=reason)
 
         return await asyncio.to_thread(_decline)
+
+    async def fork_conversation(
+        self,
+        *,
+        owner_id: str,
+        parent_conversation_id: str,
+        at_turn_ordinal: int | None = None,
+        decision_brief: str | None = None,
+        reason: str = "",
+        idempotency_key: str | None = None,
+    ) -> ConversationBranchRecord:
+        """Fork an owned conversation into a new branch preserving immutable lineage ($0)."""
+        return await asyncio.to_thread(
+            self._branches.fork_conversation,
+            owner_id=owner_id,
+            parent_conversation_id=parent_conversation_id,
+            at_turn_ordinal=at_turn_ordinal,
+            decision_brief=decision_brief,
+            reason=reason,
+            idempotency_key=idempotency_key,
+        )
+
+    async def list_branches(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+    ) -> dict[str, object]:
+        """List immutable parent/child branch lineage for an owned conversation ($0)."""
+        return await asyncio.to_thread(
+            self._branches.list_branches,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+        )
 
     async def _dispatch(self, owner_id: str, lease: TurnLease) -> ConversationOperationResult:
         if not lease.dispatch_required:

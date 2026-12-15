@@ -176,8 +176,8 @@ class Belief:
             if _URL_SCHEME_RE.match(token):
                 if source_key := _canonical_url_source_key(token):
                     keys.add(source_key)
-            elif token.lower().startswith("conflicting:"):
-                continue  # a rejected conflict candidate is not corroborating evidence
+            elif token.lower().startswith(("conflicting:", "attribution:")):
+                continue  # rejected conflict or speaker attribution metadata is not a new origin
             else:
                 keys.add(token.lower())
         return len(keys)

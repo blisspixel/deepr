@@ -18,8 +18,10 @@ Invariants:
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from deepr.experts.belief_edges import (
     EDGE_TYPES,
@@ -31,9 +33,14 @@ from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.position_ledger import PositionLedger
 from deepr.experts.record_time import contains
 
+HISTORICAL_DIFF_SCHEMA_VERSION = "deepr-historical-diff-v1"
+HISTORICAL_DIFF_KIND = "deepr.expert.historical_diff"
+
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
 _WORD_PUNCT = ".,;:!?'\"()[]{}"
+_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
+_TRUST_CLASSES = frozenset({"primary", "secondary", "tertiary"})
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -132,6 +139,42 @@ def _missing_endpoint_state(
     }
 
 
+def _count_independent_sources(evidence_refs: list[str]) -> int:
+    """Count distinct pre-cutoff source origins (matching Belief._independent_source_count)."""
+    keys: set[str] = set()
+    for ref in evidence_refs:
+        token = str(ref).strip()
+        if not token or any(ch.isspace() for ch in token):
+            continue
+        lowered = token.lower()
+        if lowered.startswith(("conflicting:", "attribution:")):
+            continue
+        if _URL_SCHEME_RE.match(token):
+            host = (urlsplit(token).hostname or "").strip().lower()
+            if host:
+                keys.add(host)
+        else:
+            keys.add(lowered)
+    return len(keys)
+
+
+def _historical_trust_ceiling(trust_class: str | None, independent_sources: int) -> float | None:
+    if trust_class not in _TRUST_CLASSES:
+        return None
+    if trust_class in ("primary", "secondary"):
+        return 1.0
+    return 0.80 if independent_sources >= 2 else 0.60
+
+
+def _extract_snapshot_trust_class(change: BeliefChange, current: str | None) -> str | None:
+    snapshot = change.snapshot if isinstance(change.snapshot, dict) else None
+    if snapshot:
+        raw = str(snapshot.get("trust_class") or "").strip().lower()
+        if raw in _TRUST_CLASSES:
+            return raw
+    return current
+
+
 def _reconstruct_from_events(
     belief_id: str,
     belief_events: list[tuple[datetime, int, BeliefChange]],
@@ -153,16 +196,28 @@ def _reconstruct_from_events(
     status = "unknown"
     last_observed_at: datetime | None = None
     evidence_refs: list[str] = []
+    trust_class: str | None = None
 
     for ts, change in prior:
         last_observed_at = ts
         _collect_change_evidence(change, evidence_refs)
+        trust_class = _extract_snapshot_trust_class(change, trust_class)
         status, claim, confidence = _apply_change_event(change, claim)
+
+    independent_sources = _count_independent_sources(evidence_refs)
+    ceiling = _historical_trust_ceiling(trust_class, independent_sources)
+    effective_conf = (
+        round(min(confidence, ceiling), 3) if (confidence is not None and ceiling is not None) else confidence
+    )
 
     return {
         "belief_id": belief_id,
         "claim": claim,
         "confidence": confidence,
+        "effective_confidence": effective_conf,
+        "trust_class": trust_class,
+        "trust_ceiling": ceiling,
+        "independent_source_count": independent_sources,
         "status": status,
         "history_status": "reconstructed",
         "last_observed_at": last_observed_at.isoformat() if last_observed_at is not None else None,
@@ -428,7 +483,172 @@ def pack_historical_evidence(
     return packet
 
 
+def _belief_changed(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    return (
+        before.get("claim") != after.get("claim")
+        or before.get("confidence") != after.get("confidence")
+        or before.get("effective_confidence") != after.get("effective_confidence")
+        or before.get("evidence_refs") != after.get("evidence_refs")
+    )
+
+
+def _diff_belief_maps(
+    before_map: dict[str, dict[str, Any]],
+    after_map: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    added: list[dict[str, Any]] = []
+    revised: list[dict[str, Any]] = []
+    archived: list[dict[str, Any]] = []
+    restored: list[dict[str, Any]] = []
+    unchanged_count = 0
+
+    for bid in sorted(set(before_map) | set(after_map)):
+        before = before_map.get(bid)
+        after = after_map.get(bid)
+        b_status = before["status"] if before is not None else None
+        a_status = after["status"] if after is not None else None
+        if b_status is None and a_status == "open" and after is not None:
+            added.append(after)
+        elif b_status == "open" and a_status == "archived" and before is not None and after is not None:
+            archived.append({"belief_id": bid, "before": before, "after": after})
+        elif b_status == "archived" and a_status == "open" and before is not None and after is not None:
+            restored.append({"belief_id": bid, "before": before, "after": after})
+        elif b_status == "open" and a_status == "open" and before is not None and after is not None:
+            if _belief_changed(before, after):
+                b_conf = before.get("confidence")
+                a_conf = after.get("confidence")
+                delta = (
+                    round(a_conf - b_conf, 3)
+                    if isinstance(b_conf, (int, float)) and isinstance(a_conf, (int, float))
+                    else None
+                )
+                prior_refs = set(before.get("evidence_refs") or ())
+                added_refs = [ref for ref in (after.get("evidence_refs") or ()) if ref not in prior_refs]
+                revised.append(
+                    {
+                        "belief_id": bid,
+                        "before": before,
+                        "after": after,
+                        "claim_changed": before.get("claim") != after.get("claim"),
+                        "confidence_delta": delta,
+                        "added_evidence_refs": added_refs,
+                    }
+                )
+            else:
+                unchanged_count += 1
+    return {
+        "added": added,
+        "revised": revised,
+        "archived": archived,
+        "restored": restored,
+        "unchanged_count": unchanged_count,
+    }
+
+
+def _diff_edge_lists(before_edges: list[dict[str, Any]], after_edges: list[dict[str, Any]]) -> dict[str, Any]:
+    before_by_key = {(e["edge_type"], e["source_belief_id"], e["target_belief_id"]): e for e in before_edges}
+    after_by_key = {(e["edge_type"], e["source_belief_id"], e["target_belief_id"]): e for e in after_edges}
+    added = [after_by_key[k] for k in sorted(set(after_by_key) - set(before_by_key))]
+    removed = [before_by_key[k] for k in sorted(set(before_by_key) - set(after_by_key))]
+    unchanged_count = len(set(before_by_key) & set(after_by_key))
+    return {"added": added, "removed": removed, "unchanged_count": unchanged_count}
+
+
+def _diff_positions(
+    ledger: PositionLedger | None,
+    from_iso: str,
+    to_iso: str,
+) -> dict[str, Any] | None:
+    if ledger is None:
+        return None
+    before_by_q = {v.question: v.to_dict() for v in ledger.as_of(from_iso)}
+    after_by_q = {v.question: v.to_dict() for v in ledger.as_of(to_iso)}
+    added = [after_by_q[q] for q in sorted(set(after_by_q) - set(before_by_q))]
+    removed = [before_by_q[q] for q in sorted(set(before_by_q) - set(after_by_q))]
+    revised: list[dict[str, Any]] = []
+    unchanged_count = 0
+    for q in sorted(set(before_by_q) & set(after_by_q)):
+        if before_by_q[q] != after_by_q[q]:
+            revised.append({"question": q, "before": before_by_q[q], "after": after_by_q[q]})
+        else:
+            unchanged_count += 1
+    return {"added": added, "revised": revised, "removed": removed, "unchanged_count": unchanged_count}
+
+
+def diff_historical_evidence(
+    store: BeliefStore,
+    *,
+    from_as_of: str | datetime,
+    to_as_of: str | datetime,
+    edge_type: str = "",
+    belief_ref: str = "",
+    ledger: PositionLedger | None = None,
+    expert_name: str = "",
+) -> dict[str, Any]:
+    """Compare two strict point-in-time cutoffs strictly from retained revision history ($0)."""
+    from_dt = _require_iso_instant("from_as_of", from_as_of)
+    to_dt = _require_iso_instant("to_as_of", to_as_of)
+    if from_dt >= to_dt:
+        raise ValueError("from_as_of must be strictly earlier than to_as_of")
+
+    before_beliefs = reconstruct_beliefs_as_of(store, as_of=from_dt, include_archived=True)
+    after_beliefs = reconstruct_beliefs_as_of(store, as_of=to_dt, include_archived=True)
+    belief_diff = _diff_belief_maps(before_beliefs, after_beliefs)
+
+    before_pack = pack_historical_evidence(
+        store,
+        observed_until=from_dt,
+        edge_type=edge_type,
+        belief_ref=belief_ref,
+        limit=_MAX_LIMIT,
+        expert_name=expert_name,
+    )
+    after_pack = pack_historical_evidence(
+        store,
+        observed_until=to_dt,
+        edge_type=edge_type,
+        belief_ref=belief_ref,
+        limit=_MAX_LIMIT,
+        expert_name=expert_name,
+    )
+    edge_diff = _diff_edge_lists(before_pack["edges"], after_pack["edges"])
+    position_diff = _diff_positions(ledger, from_dt.isoformat(), to_dt.isoformat())
+
+    result: dict[str, Any] = {
+        "schema_version": HISTORICAL_DIFF_SCHEMA_VERSION,
+        "kind": HISTORICAL_DIFF_KIND,
+        "packet_boundary": "strict_historical_diff",
+        "expert_name": expert_name or store.expert_name,
+        "from_as_of": from_dt.isoformat(),
+        "to_as_of": to_dt.isoformat(),
+        "cost_usd": 0.0,
+        "writes_canonical_state": False,
+        "window_truncated": bool(before_pack["window_truncated"] or after_pack["window_truncated"]),
+        "beliefs": belief_diff,
+        "edges": edge_diff,
+        "summary": {
+            "beliefs_added": len(belief_diff["added"]),
+            "beliefs_revised": len(belief_diff["revised"]),
+            "beliefs_archived": len(belief_diff["archived"]),
+            "beliefs_restored": len(belief_diff["restored"]),
+            "beliefs_unchanged": belief_diff["unchanged_count"],
+            "edges_added": len(edge_diff["added"]),
+            "edges_removed": len(edge_diff["removed"]),
+            "edges_unchanged": edge_diff["unchanged_count"],
+        },
+    }
+    if position_diff is not None:
+        result["positions"] = position_diff
+        result["summary"]["positions_added"] = len(position_diff["added"])
+        result["summary"]["positions_revised"] = len(position_diff["revised"])
+        result["summary"]["positions_removed"] = len(position_diff["removed"])
+    return result
+
+
 __all__ = [
+    "HISTORICAL_DIFF_KIND",
+    "HISTORICAL_DIFF_SCHEMA_VERSION",
+    "diff_historical_evidence",
     "pack_historical_evidence",
     "reconstruct_beliefs_as_of",
     "reconstruct_endpoint_as_of",

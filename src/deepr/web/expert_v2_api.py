@@ -520,6 +520,54 @@ def _register_history_pack_route(app: Flask, resolve: Resolver, logger: logging.
     )
 
 
+def _register_history_diff_route(app: Flask, resolve: Resolver, logger: logging.Logger) -> None:
+    """Read-only $0 strict S2 historical diff between two ISO 8601 cutoffs."""
+
+    def view(name: str):
+        decoded, directory, err = resolve(name)
+        if err:
+            return err
+        if not directory.is_dir():
+            return jsonify({"error": f"Expert '{decoded}' not found"}), 404
+        from_as_of = str(request.args.get("from") or request.args.get("from_as_of") or "").strip()
+        to_as_of = str(request.args.get("to") or request.args.get("to_as_of") or "").strip()
+        if not from_as_of or not to_as_of:
+            return jsonify({"error": "Query parameters 'from' and 'to' (ISO 8601) are required."}), 400
+        try:
+            from deepr.experts.beliefs import BeliefStore
+            from deepr.experts.historical_evidence import diff_historical_evidence
+            from deepr.experts.position_ledger import load_ledger
+
+            beliefs_dir = directory / "beliefs"
+            if not beliefs_dir.is_dir():
+                return jsonify({"error": f"Expert '{decoded}' has no retained belief store."}), 404
+            belief_store = BeliefStore(decoded, storage_dir=beliefs_dir, read_only=True)
+            ledger = load_ledger(part_in(directory, "hold_history"), expert_name=decoded)
+            diff = diff_historical_evidence(
+                belief_store,
+                from_as_of=from_as_of,
+                to_as_of=to_as_of,
+                edge_type=str(request.args.get("edge_type") or ""),
+                belief_ref=str(request.args.get("belief_ref") or ""),
+                ledger=ledger,
+                expert_name=decoded,
+            )
+            return jsonify(diff)
+        except ValueError as exc:
+            logger.warning("Invalid history-diff request for %s: %s", name, exc)
+            return jsonify({"error": "Invalid temporal cutoff range or unreadable position ledger."}), 400
+        except Exception as exc:
+            logger.error("Error computing historical diff for %s: %s", name, exc)
+            return jsonify({"error": "Internal server error"}), 500
+
+    app.add_url_rule(
+        "/api/experts/<name>/history-diff",
+        endpoint="expert_v2_history_diff",
+        view_func=view,
+        methods=["GET"],
+    )
+
+
 def _register_playbooks_route(app: Flask, resolve: Resolver, logger: logging.Logger) -> None:
     """Read-only $0 procedural playbooks store for one expert."""
 
@@ -598,5 +646,6 @@ def register_expert_v2_api(
     _register_stages_route(app, resolve, logger)
     _register_lint_route(app, resolve, logger)
     _register_history_pack_route(app, resolve, logger)
+    _register_history_diff_route(app, resolve, logger)
     _register_playbooks_route(app, resolve, logger)
     _register_fleet_health_route(app, logger)
