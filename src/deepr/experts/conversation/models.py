@@ -695,6 +695,7 @@ class ConversationExecutionContext:
     context_sha256: str
     bounds: ConversationBounds
     remaining: dict[str, int | float]
+    episode_compaction: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

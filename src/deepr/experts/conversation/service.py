@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
 
+from deepr.experts.conversation.compaction import EpisodeCompactionCard, build_episode_compaction_card
 from deepr.experts.conversation.models import (
     ConversationContinueRequest,
     ConversationError,
@@ -22,6 +23,12 @@ from deepr.experts.conversation.models import (
     TurnUsage,
 )
 from deepr.experts.conversation.store import ExpertConversationStore
+from deepr.experts.conversation.takes import (
+    ConversationTakeManager,
+    ConversationTakeRecord,
+    ResearchProposal,
+    ReturnPostRecord,
+)
 
 
 class ExpertConversationTurnExecutor(Protocol):
@@ -46,6 +53,7 @@ class ExpertConversationService:
     ) -> None:
         self.store = store
         self._executor_factory = executor_factory
+        self._takes = ConversationTakeManager(store)
 
     async def start(self, request: ConversationStartRequest) -> ConversationOperationResult:
         lease = await asyncio.to_thread(self.store.reserve_start, request)
@@ -106,6 +114,83 @@ class ExpertConversationService:
 
     async def expire_due(self) -> int:
         return await asyncio.to_thread(self.store.expire_due)
+
+    async def compact_episode(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        max_bytes: int | None = None,
+    ) -> EpisodeCompactionCard:
+        """Build a read-only 9-section structured episode compaction card."""
+
+        def _build() -> EpisodeCompactionCard:
+            inputs = self.store.load_compaction_inputs(owner_id=owner_id, conversation_id=conversation_id)
+            takes = self._takes.list_takes(owner_id=owner_id, conversation_id=conversation_id)
+            posts = self._takes.list_return_posts(owner_id=owner_id, conversation_id=conversation_id)
+            budget = int(max_bytes) if max_bytes is not None else int(inputs["max_context_bytes"])
+            return build_episode_compaction_card(
+                conversation_id=conversation_id,
+                snapshot=inputs["snapshot"],
+                decision_brief=inputs["decision_brief"],
+                turns=inputs["turns"],
+                takes=takes,
+                return_posts=posts,
+                max_bytes=budget,
+            )
+
+        return await asyncio.to_thread(_build)
+
+    async def propose_take(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        source_turn_id: str,
+        proposal: ResearchProposal,
+    ) -> ConversationTakeRecord:
+        """Record a conversation-proposed research take without dispatching any job."""
+        return await asyncio.to_thread(
+            self._takes.propose_take,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            source_turn_id=source_turn_id,
+            proposal=proposal,
+        )
+
+    async def list_takes(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+    ) -> tuple[list[ConversationTakeRecord], list[ReturnPostRecord]]:
+        """List durable takes and return posts for an owned conversation."""
+
+        def _list() -> tuple[list[ConversationTakeRecord], list[ReturnPostRecord]]:
+            return (
+                self._takes.list_takes(owner_id=owner_id, conversation_id=conversation_id),
+                self._takes.list_return_posts(owner_id=owner_id, conversation_id=conversation_id),
+            )
+
+        return await asyncio.to_thread(_list)
+
+    async def decline_take(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        take_id: str,
+        reason: str = "host_declined",
+    ) -> ConversationTakeRecord:
+        """Decline a proposed take owned by the caller's conversation."""
+
+        def _decline() -> ConversationTakeRecord:
+            take = self._takes.get_take(owner_id=owner_id, take_id=take_id)
+            if take.conversation_id != conversation_id:
+                raise ConversationError(ErrorCode.NOT_FOUND, "Conversation take not found.")
+            return self._takes.decline_take(owner_id=owner_id, take_id=take_id, reason=reason)
+
+        return await asyncio.to_thread(_decline)
 
     async def _dispatch(self, owner_id: str, lease: TurnLease) -> ConversationOperationResult:
         if not lease.dispatch_required:

@@ -37,6 +37,7 @@ from deepr.experts.conversation.models import (
     VersionConflict,
     canonical_json,
     new_opaque_id,
+    owner_binding_sha256,
     parse_datetime,
     remaining_capacity,
     require_utc,
@@ -374,6 +375,7 @@ class ExpertConversationStore:
             context_sha256=bounded.context_sha256,
             bounds=bounds,
             remaining=remaining_capacity(bounds, self._usage(row)),
+            episode_compaction=bounded.episode_compaction,
         )
 
     def _existing_idempotency(
@@ -434,6 +436,31 @@ class ExpertConversationStore:
 
     def get_snapshot(self, *, owner_id: str, conversation_id: str) -> dict[str, Any]:
         return conversation_transitions.get_snapshot(self, owner_id=owner_id, conversation_id=conversation_id)
+
+    def load_compaction_inputs(self, *, owner_id: str, conversation_id: str) -> dict[str, Any]:
+        """Read immutable snapshot, brief, and completed turns for read-only compaction."""
+        conversation_transitions.expire_due(self, conversation_id=conversation_id)
+        with self._reader() as connection:
+            row = self._owned_row(connection, conversation_id, owner_binding_sha256(owner_id))
+            snapshot = self._snapshot_payload(connection, row)
+            if snapshot.get("content_available") is not True or snapshot.get("expert_snapshots") is None:
+                raise ConversationError(ErrorCode.CONTENT_DELETED, "Conversation content has been deleted.")
+            decision_brief = self._decision_brief(connection, row)
+            max_ordinal = int(
+                connection.execute(
+                    "SELECT COALESCE(MAX(ordinal), 0) + 1 FROM conversation_turns WHERE conversation_id = ?",
+                    (conversation_id,),
+                ).fetchone()[0]
+            )
+            turns = self._recent_turn_candidates(connection, conversation_id, before_ordinal=max_ordinal)
+            return {
+                "conversation_id": conversation_id,
+                "expert_names": list(self._loads(str(row["expert_names_json"]))),
+                "snapshot": snapshot,
+                "decision_brief": decision_brief,
+                "turns": turns,
+                "max_context_bytes": self._bounds(row).max_context_bytes,
+            }
 
     def close_conversation(
         self, *, owner_id: str, conversation_id: str, expected_version: int

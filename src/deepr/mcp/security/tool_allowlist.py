@@ -295,6 +295,20 @@ class ToolAllowlist:
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),
+        "deepr_lint_expert": ToolConfig(
+            name="deepr_lint_expert",
+            category=ToolCategory.SENSITIVE,
+            description="Run deterministic $0 structural and provenance lint checks (read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_expert_history_pack": ToolConfig(
+            name="deepr_expert_history_pack",
+            category=ToolCategory.SENSITIVE,
+            description="Build strict S2 point-in-time historical evidence packet (read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
         # Reflect runs a small paid evaluation call and surfaces report content;
         # read-only (no mutation) but SENSITIVE like the other expert tools.
         "deepr_reflect": ToolConfig(
@@ -357,6 +371,34 @@ class ToolAllowlist:
             name="deepr_close_expert_conversation",
             category=ToolCategory.SENSITIVE,
             description="Close or purge an owned durable expert conversation",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_compact_expert_conversation": ToolConfig(
+            name="deepr_compact_expert_conversation",
+            category=ToolCategory.SENSITIVE,
+            description="Build a read-only 9-section structured episode compaction card",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_propose_expert_take": ToolConfig(
+            name="deepr_propose_expert_take",
+            category=ToolCategory.SENSITIVE,
+            description="Record a conversation-proposed research take without dispatching any job",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_list_expert_takes": ToolConfig(
+            name="deepr_list_expert_takes",
+            category=ToolCategory.SENSITIVE,
+            description="List durable takes and return posts for an owned conversation (read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_decline_expert_take": ToolConfig(
+            name="deepr_decline_expert_take",
+            category=ToolCategory.SENSITIVE,
+            description="Decline a proposed research take in an owned conversation",
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),

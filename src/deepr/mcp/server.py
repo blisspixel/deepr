@@ -73,7 +73,7 @@ from deepr.experts.consult_transaction import DEFAULT_CONSULT_MAX_ELAPSED_SECOND
 from deepr.experts.profile import ExpertStore
 from deepr.mcp.consult_tool import PREPARATION_UNSET, consult_experts_tool, log_tool_execution_failure
 from deepr.mcp.cost_status import current_cost_status
-from deepr.mcp.expert_reads import get_expert_handoff, get_expert_loop_status, get_semantic_recall, get_temporal_edges
+from deepr.mcp.expert_reads import expert_read_dispatch
 from deepr.mcp.metered_contract import (
     MeteredMCPContractError,
     refuse_metered_mcp_production_dispatch,
@@ -1517,6 +1517,7 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
         "deepr_query_expert": lambda args: server.query_expert(**args),
         **seat_consumer_dispatch(server),
         **conversation_tool_dispatch(server),
+        **expert_read_dispatch(server.store),
         "deepr_get_expert_info": lambda args: server.get_expert_info(
             expert_name=args.get("expert_name", ""),
         ),
@@ -1539,9 +1540,6 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
         "deepr_expert_health_check": lambda args: server.expert_health_check(
             expert_name=args.get("expert_name", ""),
         ),
-        "deepr_expert_loop_status": lambda args: get_expert_loop_status(server.store, **args),
-        "deepr_semantic_recall": lambda args: get_semantic_recall(server.store, **args),
-        "deepr_expert_handoff": lambda args: get_expert_handoff(server.store, **args),
         "deepr_route_gaps": lambda args: server.route_gaps(
             expert_name=args.get("expert_name", ""),
             top_n=args.get("top_n", 5),
@@ -1558,7 +1556,6 @@ async def _handle_tools_call(server: DeeprMCPServer, params: dict[str, Any]) -> 
             belief=args.get("belief", ""),
             depth=args.get("depth", 2),
         ),
-        "deepr_temporal_edges": lambda args: get_temporal_edges(server.store, **args),
         "deepr_reflect": lambda args: server.reflect(
             report_id=args.get("report_id", ""),
             depth=args.get("depth", 1),

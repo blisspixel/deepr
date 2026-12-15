@@ -15,10 +15,14 @@ context, 272K long-context tier), corrects Azure Foundry `gpt-4o`
 scripts off retiring OpenAI-direct IDs while recording `judge_model` (#388),
 and adds the strict S2 point-in-time historical evidence boundary
 (`deepr.experts.historical_evidence.pack_historical_evidence`,
-`deepr expert history-pack --as-of`, #387). Adds durable protocol-neutral
-expert-conversation takes and 9-section structured episode compaction (#386),
-adds the `$0` read-only diff-oriented knowledge linter (`deepr expert lint`),
-repairs live-validated belief attribution delivery and `source_count` in
+`deepr expert history-pack --as-of`, MCP `deepr_expert_history_pack`, and HTTP
+`GET /api/experts/<name>/history-pack`, #387). Adds durable protocol-neutral
+expert-conversation takes and 9-section structured episode compaction wired into
+long-conversation turn eviction and `$0` MCP tools
+(`deepr_compact_expert_conversation`, `deepr_propose_expert_take`,
+`deepr_list_expert_takes`, `deepr_decline_expert_take`, #386), adds the `$0`
+read-only diff-oriented knowledge linter (`deepr expert lint`, MCP
+`deepr_lint_expert`, and HTTP `GET /api/experts/<name>/lint`), repairs live-validated belief attribution delivery and `source_count` in
 consultation (#315), and hardens provider pricing/payloads, security `NaN`
 guards, quarantined read-only key inventory, SQLite queue/FTS5/FindingsStore
 locking, MCP Tasks lifecycle and revocation, CLI/web priority alignment, and

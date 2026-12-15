@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from deepr.experts.conversation.models import (
     DEFAULT_MAX_CONTEXT_BYTES,
@@ -18,7 +18,9 @@ from deepr.experts.conversation.models import (
     sha256_text,
     utf8_size,
 )
-from deepr.experts.conversation.takes import ConversationTakeRecord, ReturnPostRecord
+
+if TYPE_CHECKING:
+    from deepr.experts.conversation.takes import ConversationTakeRecord, ReturnPostRecord
 
 COMPACTION_SCHEMA_VERSION = "deepr-episode-compaction-v1"
 COMPACTION_KIND = "deepr.expert.episode_compaction"
