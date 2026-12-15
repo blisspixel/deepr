@@ -679,3 +679,165 @@ export interface ExpertPerspective {
   confidence: number
   cost: number
 }
+
+export interface ExpertLintFinding {
+  code: string
+  severity: 'error' | 'warning' | 'info'
+  target_kind: string
+  target_id: string
+  message: string
+  proposed_action: string
+  details?: Record<string, unknown>
+}
+
+export interface ExpertLintDiffItem {
+  code: string
+  target_kind: string
+  target_id: string
+  proposed_action: string
+  requires_review: boolean
+}
+
+export interface ExpertLintReport {
+  schema_version: string
+  kind: string
+  expert_name: string
+  ok: boolean
+  cost_usd: number
+  writes_canonical_state: boolean
+  summary: Record<string, number>
+  counts_by_code: Record<string, number>
+  counts_by_severity: { error: number; warning: number; info: number }
+  findings: ExpertLintFinding[]
+  proposed_diff_pack: ExpertLintDiffItem[]
+}
+
+export type PlaybookStatus = 'draft' | 'reviewed' | 'deprecated'
+
+export interface PlaybookRevisionEvent {
+  event_type: string
+  at: string
+  from_status: string | null
+  to_status: string
+  note: string
+}
+
+export interface ProceduralPlaybook {
+  playbook_id: string
+  title: string
+  applicability: string
+  required_inputs: string[]
+  steps: string[]
+  counterexamples: string[]
+  source_refs: string[]
+  status: PlaybookStatus
+  created_at: string
+  updated_at: string
+  review_note: string
+  deprecation_reason: string
+  revision_history: PlaybookRevisionEvent[]
+}
+
+export interface ExpertPlaybooksResponse {
+  schema_version: string
+  kind: string
+  expert_name: string
+  contract: {
+    executes_code: boolean
+    self_modifying: boolean
+    review_gated: boolean
+    cost_usd: number
+  }
+  counts: { draft: number; reviewed: number; deprecated: number }
+  playbooks: ProceduralPlaybook[]
+}
+
+export interface HistoricalEndpointState {
+  belief_id: string
+  claim: string | null
+  confidence: number | null
+  effective_confidence?: number | null
+  trust_class?: string | null
+  trust_ceiling?: number | null
+  independent_source_count?: number
+  status: string
+  history_status: string
+  last_observed_at: string | null
+  evidence_refs: string[]
+  disclosure?: string
+}
+
+export interface HistoricalEdgeRow {
+  edge_type: string
+  source_belief_id: string
+  target_belief_id: string
+  status: string
+  source: HistoricalEndpointState
+  target: HistoricalEndpointState
+  provenance: string[]
+  temporal_contexts: Record<string, string>[]
+}
+
+export interface ExpertHistoryPackResponse {
+  packet_boundary: string
+  expert_name: string
+  cost_usd: number
+  writes_canonical_state: boolean
+  window_truncated: boolean
+  filters: {
+    observed_until: string
+    valid_at: string
+    observed_since: string
+    edge_type: string
+    belief_ref: string
+    limit: number
+  }
+  total_edges: number
+  returned_edges: number
+  edges: HistoricalEdgeRow[]
+  positions?: Record<string, unknown>[]
+}
+
+export interface ExpertHistoryDiffResponse {
+  schema_version: string
+  kind: string
+  packet_boundary: string
+  expert_name: string
+  from_as_of: string
+  to_as_of: string
+  cost_usd: number
+  writes_canonical_state: boolean
+  window_truncated: boolean
+  beliefs: {
+    added: HistoricalEndpointState[]
+    revised: {
+      belief_id: string
+      before: HistoricalEndpointState
+      after: HistoricalEndpointState
+      claim_changed: boolean
+      confidence_delta: number | null
+      added_evidence_refs: string[]
+    }[]
+    archived: { belief_id: string; before: HistoricalEndpointState; after: HistoricalEndpointState }[]
+    restored: { belief_id: string; before: HistoricalEndpointState; after: HistoricalEndpointState }[]
+    unchanged_count: number
+  }
+  edges: {
+    added: HistoricalEdgeRow[]
+    removed: HistoricalEdgeRow[]
+    unchanged_count: number
+  }
+  summary: {
+    beliefs_added: number
+    beliefs_revised: number
+    beliefs_archived: number
+    beliefs_restored: number
+    beliefs_unchanged: number
+    edges_added: number
+    edges_removed: number
+    edges_unchanged: number
+    positions_added?: number
+    positions_revised?: number
+    positions_removed?: number
+  }
+}

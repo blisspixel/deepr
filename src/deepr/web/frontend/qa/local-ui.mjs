@@ -104,6 +104,87 @@ async function fixture(width, theme) {
       ? json({ error: 'Synthetic study failure' }, 500)
       : json({ noticed: { started_at: '2026-09-05T10:00:00Z', outcomes: [{ findings: [{ finding_id: 'mechanism-123', title: 'Retained mechanism', anchors: ['A retained source passage.', 'An unmatched excerpt.'], corpus_shas: ['source-1'], is_grounded: true, ungrounded_anchor_count: 1 }] }] } })
     if (url.pathname.endsWith('/corpus')) return json({ corpus: { sources: [{ sha256: 'source-1', title: 'Synthetic reference', url: 'https://example.com/reference' }] } })
+    if (url.pathname.endsWith('/lint')) {
+      return json({
+        schema_version: 'deepr-knowledge-lint-v1',
+        kind: 'deepr.expert.knowledge_lint',
+        expert_name: expertName,
+        ok: true,
+        cost_usd: 0,
+        writes_canonical_state: false,
+        summary: { belief_count: 1, edge_count: 0, corpus_entries: 1, study_findings: 1, brief_positions: 1, playbooks: 1, total_lint_findings: 1 },
+        counts_by_code: { reviewed_playbook_missing_counterexamples: 1 },
+        counts_by_severity: { error: 0, warning: 0, info: 1 },
+        findings: [{
+          code: 'reviewed_playbook_missing_counterexamples',
+          severity: 'info',
+          target_kind: 'playbook',
+          target_id: 'pb_1234567890ab',
+          message: 'Reviewed playbook records no counterexamples.',
+          proposed_action: 'Document boundary cases where this procedure does not apply.',
+        }],
+        proposed_diff_pack: [{
+          code: 'reviewed_playbook_missing_counterexamples',
+          target_kind: 'playbook',
+          target_id: 'pb_1234567890ab',
+          proposed_action: 'Document boundary cases where this procedure does not apply.',
+          requires_review: true,
+        }],
+      })
+    }
+    if (url.pathname.endsWith('/playbooks')) {
+      return json({
+        schema_version: 'deepr-expert-playbooks-v1',
+        kind: 'deepr.expert.playbooks',
+        expert_name: expertName,
+        contract: { executes_code: false, self_modifying: false, review_gated: true, cost_usd: 0 },
+        counts: { draft: 0, reviewed: 1, deprecated: 0 },
+        playbooks: [{
+          playbook_id: 'pb_1234567890ab',
+          title: 'Synthetic source verification checklist',
+          applicability: 'Before trusting a newly retained source.',
+          required_inputs: ['source SHA-256'],
+          steps: ['Check source observation date.', 'Verify literal anchor quotes against retained bytes.'],
+          counterexamples: [],
+          source_refs: ['source-1'],
+          status: 'reviewed',
+          created_at: '2026-09-05T10:00:00Z',
+          updated_at: '2026-09-05T10:00:00Z',
+          review_note: 'Reviewed in fixture.',
+          deprecation_reason: '',
+          revision_history: [],
+        }],
+      })
+    }
+    if (url.pathname.endsWith('/history-pack')) {
+      return json({
+        packet_boundary: 'strict_historical',
+        expert_name: expertName,
+        cost_usd: 0,
+        writes_canonical_state: false,
+        window_truncated: false,
+        filters: { observed_until: url.searchParams.get('as_of') || '2026-09-05T10:00:00Z', valid_at: '', observed_since: '', edge_type: '', belief_ref: '', limit: 25 },
+        total_edges: 0,
+        returned_edges: 0,
+        edges: [],
+      })
+    }
+    if (url.pathname.endsWith('/history-diff')) {
+      return json({
+        schema_version: 'deepr-historical-diff-v1',
+        kind: 'deepr.expert.historical_diff',
+        packet_boundary: 'strict_historical_diff',
+        expert_name: expertName,
+        from_as_of: url.searchParams.get('from') || '2026-09-01T00:00:00Z',
+        to_as_of: url.searchParams.get('to') || '2026-09-05T00:00:00Z',
+        cost_usd: 0,
+        writes_canonical_state: false,
+        window_truncated: false,
+        beliefs: { added: [], revised: [], archived: [], restored: [], unchanged_count: 1 },
+        edges: { added: [], removed: [], unchanged_count: 0 },
+        summary: { beliefs_added: 0, beliefs_revised: 0, beliefs_archived: 0, beliefs_restored: 0, beliefs_unchanged: 1, edges_added: 0, edges_removed: 0, edges_unchanged: 0 },
+      })
+    }
     if (url.pathname.endsWith('/formation')) {
       if (state.buildRequested && ++state.pendingBuildReads > 1) {
         state.buildRequested = false
@@ -174,6 +255,10 @@ async function fixture(width, theme) {
   await page.getByText('Some recorded excerpts were not found in the retained text. Check their wording and relevance in the source.', { exact: true }).waitFor()
   assert.equal(await page.getByRole('link', { name: 'Synthetic reference', exact: true }).first().getAttribute('href'), 'https://example.com/reference')
   await checkLayout('perspective-and-evidence')
+  await page.getByRole('tab', { name: 'Knowledge Audit', exact: true }).click()
+  await page.getByText('No blocking errors', { exact: true }).waitFor()
+  await page.getByText('Synthetic source verification checklist', { exact: true }).waitFor()
+  await checkLayout('knowledge-audit')
   await page.getByRole('tab', { name: 'Claims', exact: true }).click()
   await page.getByText('This is a retained synthetic claim.').waitFor()
   assert.equal(await page.getByRole('tab', { name: 'Claims', exact: true }).getAttribute('aria-selected'), 'true')

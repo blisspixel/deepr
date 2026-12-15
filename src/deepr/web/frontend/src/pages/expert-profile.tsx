@@ -49,6 +49,7 @@ import EmptyState from '@/components/shared/empty-state'
 import PartialQueryError from '@/components/shared/partial-query-error'
 import { ExpertPortrait } from '@/components/expert-portrait'
 import { ExpertPerspective } from '@/components/expert-perspective'
+import { ExpertKnowledgeAudit } from '@/components/expert-knowledge-audit'
 import { localConsultPowerShellCommand, resolveExpertProfileTab, type ExpertProfileTab } from '@/lib/expert-profile-navigation'
 
 type TabKey = ExpertProfileTab
@@ -683,6 +684,7 @@ export default function ExpertProfile() {
 
   const tabs: { key: TabKey; label: string }[] = [
     { key: 'perspective', label: 'Perspective' },
+    { key: 'audit', label: 'Knowledge Audit' },
     { key: 'claims', label: 'Claims' },
     { key: 'gaps', label: 'Knowledge Gaps' },
     { key: 'decisions', label: 'Decisions' },
@@ -807,6 +809,7 @@ export default function ExpertProfile() {
       {/* Content */}
       <div className="flex-1 overflow-auto">
         {activeTab === 'perspective' && <ExpertPerspective key={decodedName} name={decodedName} />}
+        {activeTab === 'audit' && <ExpertKnowledgeAudit key={decodedName} name={decodedName} />}
         {activeTab === 'chat' && (
           <div className="flex h-full">
             {/* Conversation sidebar */}
