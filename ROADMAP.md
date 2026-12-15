@@ -72,9 +72,19 @@ autonomy blocked.
   before consultation synthesis and `self_model._claim_summary()` inflating
   `source_count` on attribution/excerpt refs. Re-running Arm B after the fix
   recovered speaker, timestamp, rule, abstention, and `source_count: 1`. See
-  [held-out-attribution-2026-12-14.md](docs/validation/held-out-attribution-2026-12-14.md).
-  Upstream Distillr media identity and longer multi-speaker benchmarks remain
-  explicitly open limits.
+  [held-out-attribution-2026-12-14.md](docs/validation/held-out-attribution-2026-12-14.md)
+  and [multi-speaker-attribution-2026-12-14.md](docs/validation/multi-speaker-attribution-2026-12-14.md).
+  Follow-up live `$0` multi-speaker trials (`qwen3.6:27b` on RTX 4090 across
+  Alder, held-out Bramble, and held-out Cedar) caught and fixed two more real
+  defects: routing `ollama_chat_client()` through native `/api/chat` with
+  `options.num_ctx=16384` and `think=False` (eliminating 35 GB CPU-spill stalls
+  and empty thinking-model replies on `/v1/chat/completions`), and passing the
+  bounded real source passage into `ReportAbsorber._check_grounding()` so
+  pronoun-resolved and multi-clause claims verify against actual source text.
+  Distillr handoff verification-limit preservation (`AbsorbedFinding.verification`
+  and `.lineage` across numeric-only, warning-mode, no-prose, missing-receipt,
+  digest-mismatch, and metadata-only cases) is also implemented. Upstream
+  Distillr media identity recovery remains an open upstream boundary.
 
 **2026-12-03 retained-source check (#315).** A checked Oriel belief carried
 the K6 rule and its filename into consultation, but lost the speaker and

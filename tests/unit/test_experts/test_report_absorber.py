@@ -1096,7 +1096,7 @@ class TestGroundingCheck:
 
         await absorber.absorb("rep1", "report")
 
-        assert calls == [("X is true", quote)]
+        assert calls == [("X is true", f"{quote}\nSource passage:\nreport")]
 
     @pytest.mark.asyncio
     async def test_refuted_claim_is_flagged_and_not_absorbed(self, tmp_path):
@@ -1310,3 +1310,32 @@ def test_belief_grounding_assurance_roundtrips():
     legacy = Belief.from_dict({"claim": "y", "confidence": 0.5})
     assert legacy.grounding_assurance == "unverified"
     assert legacy.grounding_verified_at is None
+
+
+def test_build_grounding_evidence_context_includes_bounded_source_passage() -> None:
+    from deepr.experts.report_absorber_candidates import build_grounding_evidence_context
+
+    source = (
+        "Session: Panel P14 (Bramble Island Microgrid).\n"
+        "[21:10] Chair: Final winter policy sign-off is deferred to Panel P15, which has not yet been scheduled."
+    )
+    rendered = build_grounding_evidence_context(
+        ['"which has not yet been scheduled."'],
+        "attribution: speaker=Chair; timestamp=21:10; locator=Panel P14",
+        source_text=source,
+    )
+    assert "attribution: speaker=Chair; timestamp=21:10; locator=Panel P14" in rendered
+    assert '"which has not yet been scheduled."' in rendered
+    assert "Source passage:\n" in rendered
+    assert "Panel P15, which has not yet been scheduled." in rendered
+
+    long_source = "Session: Header S99.\n" + ("filler line\n" * 600) + "Target quote: valve capped at 25 percent."
+    bounded = build_grounding_evidence_context(
+        ["valve capped at 25 percent"],
+        "",
+        source_text=long_source,
+        max_source_chars=1200,
+    )
+    assert "Session: Header S99." in bounded
+    assert "valve capped at 25 percent" in bounded
+    assert len(bounded) <= 1350

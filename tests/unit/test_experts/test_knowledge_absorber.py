@@ -160,6 +160,149 @@ class TestDistillrAbsorption:
         absorber = KnowledgeAbsorber()
         assert absorber.categorize_distillr_response({}) == []
 
+    def test_verification_limits_preserved_across_all_handoff_cases(self) -> None:
+        """Issue #315 Nov 4 contract: preserve check scope, warnings, omissions, and digest binding."""
+        absorber = KnowledgeAbsorber()
+        digest_a = "a" * 64
+        digest_b = "b" * 64
+        claim_text = "Valve V2 requires pressure below 3.5 bar before opening."
+
+        # 1. Numeric-only clean checks (prose omitted -> partial, NOT blanket verified)
+        [numeric_only] = absorber.categorize_distillr_response(
+            {
+                "items": [
+                    {
+                        "kind": "paper",
+                        "text": claim_text,
+                        "content_sha256": digest_a,
+                        "derived_from": ["sources/valve-spec.pdf"],
+                        "verification": {
+                            "mode": "strict",
+                            "coverage": ["numeric"],
+                            "result": "clean",
+                            "artifact_digest": digest_a,
+                        },
+                    }
+                ]
+            }
+        )
+        assert numeric_only.category == "source_material"
+        assert numeric_only.confidence is None
+        assert numeric_only.verification["present"] is True
+        assert numeric_only.verification["status"] == "partial"
+        assert numeric_only.verification["mode"] == "strict"
+        assert numeric_only.verification["coverage"] == ["numeric"]
+        assert numeric_only.verification["digest_match"] is True
+        assert "prose_check_omitted" in numeric_only.verification["omissions"]
+        assert numeric_only.verification["blanket_verified"] is False
+        assert numeric_only.verification["grants_local_authority"] is False
+        assert numeric_only.lineage["derived_from"] == ["sources/valve-spec.pdf"]
+        assert numeric_only.lineage["artifact_digest"] == digest_a
+
+        # 2. Warning-mode unsupported claim (retained for review with warning status)
+        [warn_unsupported] = absorber.categorize_distillr_response(
+            {
+                "items": [
+                    {
+                        "kind": "paper",
+                        "text": claim_text,
+                        "content_sha256": digest_a,
+                        "verification": {
+                            "mode": "warn",
+                            "coverage": ["numeric"],
+                            "result": "warn",
+                            "unsupported_claims": ["3.5 bar threshold not matched in table 1"],
+                            "artifact_digest": digest_a,
+                        },
+                    }
+                ]
+            }
+        )
+        assert warn_unsupported.text == claim_text
+        assert warn_unsupported.category == "source_material"
+        assert warn_unsupported.confidence is None
+        assert warn_unsupported.verification["status"] == "warning"
+        assert warn_unsupported.verification["mode"] == "warn"
+        assert warn_unsupported.verification["unsupported_claims"] == ["3.5 bar threshold not matched in table 1"]
+        assert warn_unsupported.verification["blanket_verified"] is False
+
+        # 3. No optional prose checker explicitly reported
+        [no_prose] = absorber.categorize_distillr_response(
+            {
+                "path": "topics/valves/insight.md",
+                "content": claim_text,
+                "kind": "paper",
+                "content_sha256": digest_a,
+                "verification_receipt": {
+                    "mode": "warn",
+                    "coverage": ["numeric", "citations"],
+                    "prose_checked": False,
+                    "result": "clean",
+                    "artifact_digest": digest_a,
+                },
+            }
+        )
+        assert no_prose.verification["status"] == "partial"
+        assert "prose_check_omitted" in no_prose.verification["omissions"]
+        assert no_prose.verification["digest_match"] is True
+        assert no_prose.verification["blanket_verified"] is False
+
+        # 4. Missing verification receipt stays explicitly unknown and material is preserved
+        [missing_receipt] = absorber.categorize_distillr_response(
+            {
+                "items": [
+                    {
+                        "kind": "paper",
+                        "text": claim_text,
+                        "content_sha256": digest_a,
+                    }
+                ]
+            }
+        )
+        assert missing_receipt.text == claim_text
+        assert missing_receipt.verification["present"] is False
+        assert missing_receipt.verification["status"] == "unknown"
+        assert missing_receipt.verification["mode"] == "unknown"
+        assert missing_receipt.verification["result"] == "unknown"
+        assert "producer_verification_receipt_missing" in missing_receipt.verification["omissions"]
+        assert missing_receipt.verification["blanket_verified"] is False
+
+        # 5. Receipt bound to a different artifact digest is flagged digest_mismatch
+        [mismatched] = absorber.categorize_distillr_response(
+            {
+                "items": [
+                    {
+                        "kind": "paper",
+                        "text": claim_text,
+                        "content_sha256": digest_a,
+                        "verification": {
+                            "mode": "strict",
+                            "coverage": ["numeric", "prose"],
+                            "result": "clean",
+                            "artifact_digest": digest_b,
+                        },
+                    }
+                ]
+            }
+        )
+        assert mismatched.verification["status"] == "digest_mismatch"
+        assert mismatched.verification["digest_match"] is False
+        assert "receipt_bound_to_different_artifact_digest" in mismatched.verification["omissions"]
+        assert mismatched.verification["blanket_verified"] is False
+
+        # 6. Path/count-only result remains activity metadata, never substantive evidence
+        [count_only] = absorber.categorize_distillr_response(
+            {
+                "topic": "valves",
+                "papers_ingested": 12,
+                "corpus_synthesis_path": "library/topics/valves/valves_Corpus_Synthesis.md",
+            }
+        )
+        assert count_only.category == "metadata"
+        assert count_only.confidence is None
+        assert count_only.verification["status"] == "unknown"
+        assert count_only.lineage["synthesis_path"] == "library/topics/valves/valves_Corpus_Synthesis.md"
+
     def test_non_dict_result_wrapper_does_not_crash(self) -> None:
         # Regression: {"result": <non-dict>} previously crashed on data.get(...).
         absorber = KnowledgeAbsorber()

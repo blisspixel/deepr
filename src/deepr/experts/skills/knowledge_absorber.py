@@ -9,6 +9,7 @@ Feature: mcp-client-agent-interop
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -69,6 +70,8 @@ class AbsorbedFinding:
     source_type: str  # e.g., "DNS", "paper", "scrape", "api"
     source_tool: str  # e.g., "recon/domain_lookup"
     raw_data: dict[str, Any] = field(default_factory=dict)
+    verification: dict[str, Any] = field(default_factory=dict)
+    lineage: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         label = self.source_tool or self.source_type or "tool output"
@@ -76,6 +79,191 @@ class AbsorbedFinding:
         self.text = sanitized.sanitized
         if sanitized.patterns_detected:
             self.raw_data = {**self.raw_data, "prompt_security": sanitized.to_metadata()}
+
+
+def _clean_str(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _str_list(value: Any) -> list[str]:
+    if isinstance(value, str) and value.strip():
+        return [value.strip()]
+    if isinstance(value, list):
+        return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    return []
+
+
+def _extract_artifact_digest(record: Mapping[str, Any], parent: Mapping[str, Any] | None = None) -> str:
+    """Locate an exact producer artifact digest without computing one over partial text."""
+    for source in (record, parent or {}):
+        for key in ("whole_artifact_sha256", "content_sha256", "artifact_digest", "artifact_sha256"):
+            digest = _clean_str(source.get(key))
+            if digest:
+                return digest
+        for nested_key in ("delivered", "evidence"):
+            nested = source.get(nested_key)
+            if isinstance(nested, Mapping):
+                for key in ("whole_artifact_sha256", "content_sha256", "artifact_digest", "artifact_sha256"):
+                    digest = _clean_str(nested.get(key))
+                    if digest:
+                        return digest
+    return ""
+
+
+def _find_verification_receipt(
+    record: Mapping[str, Any], parent: Mapping[str, Any] | None = None
+) -> Mapping[str, Any] | None:
+    for source in (record, parent or {}):
+        for key in ("verification_receipt", "check_receipt", "verification", "checks"):
+            candidate = source.get(key)
+            if isinstance(candidate, Mapping) and candidate:
+                return candidate
+        evidence = source.get("evidence")
+        if isinstance(evidence, Mapping):
+            for key in ("verification_receipt", "check_receipt", "verification", "checks"):
+                candidate = evidence.get(key)
+                if isinstance(candidate, Mapping) and candidate:
+                    return candidate
+    return None
+
+
+def _receipt_digest_binding(artifact_digest: str, receipt_digest: str) -> tuple[bool | None, list[str]]:
+    if not receipt_digest:
+        return None, ["receipt_missing_artifact_digest"]
+    if not artifact_digest:
+        return None, ["artifact_missing_digest_for_receipt_binding"]
+    if receipt_digest != artifact_digest:
+        return False, ["receipt_bound_to_different_artifact_digest"]
+    return True, []
+
+
+def _verification_status(
+    *,
+    digest_match: bool | None,
+    result: str,
+    mode: str,
+    has_unsupported: bool,
+    has_omissions: bool,
+) -> str:
+    lower_result = result.lower()
+    if digest_match is False:
+        return "digest_mismatch"
+    if lower_result in {"fail", "failed", "error"}:
+        return "failed"
+    if has_unsupported or lower_result in {"warn", "warning", "unsupported", "flagged"}:
+        return "warning"
+    if has_omissions or mode.lower() == "warn":
+        return "partial"
+    return "recorded"
+
+
+def _extract_verification_limits(
+    record: Mapping[str, Any],
+    parent: Mapping[str, Any] | None = None,
+    *,
+    artifact_digest: str = "",
+) -> dict[str, Any]:
+    """Preserve producer verification scope, result, digest binding, and omissions.
+
+    Missing or partial checks never become a blanket verified verdict, and
+    unverified or warning-mode material is retained for operator review rather
+    than silently discarded.
+    """
+    receipt = _find_verification_receipt(record, parent)
+    if receipt is None:
+        return {
+            "present": False,
+            "status": "unknown",
+            "mode": "unknown",
+            "coverage": [],
+            "result": "unknown",
+            "omissions": ["producer_verification_receipt_missing"],
+            "artifact_digest": "",
+            "digest_match": None,
+            "blanket_verified": False,
+            "grants_local_authority": False,
+        }
+
+    mode = _clean_str(receipt.get("mode")) or "unknown"
+    result = _clean_str(receipt.get("result") or receipt.get("status")) or "unknown"
+    coverage = _str_list(receipt.get("coverage") or receipt.get("checked") or receipt.get("scopes"))
+    omissions = _str_list(receipt.get("omissions") or receipt.get("skipped") or receipt.get("unchecked"))
+    prose_omitted = receipt.get("prose_checked") is False or (
+        bool(coverage) and all("numeric" in item.lower() for item in coverage)
+    )
+    if prose_omitted and "prose_check_omitted" not in omissions:
+        omissions.append("prose_check_omitted")
+
+    unsupported = receipt.get("unsupported_claims")
+    has_unsupported = (isinstance(unsupported, list) and bool(unsupported)) or (
+        isinstance(unsupported, int) and not isinstance(unsupported, bool) and unsupported > 0
+    )
+
+    receipt_digest = _clean_str(
+        receipt.get("artifact_digest") or receipt.get("content_sha256") or receipt.get("artifact_sha256")
+    )
+    digest_match, digest_omissions = _receipt_digest_binding(artifact_digest, receipt_digest)
+    omissions.extend(note for note in digest_omissions if note not in omissions)
+
+    status = _verification_status(
+        digest_match=digest_match,
+        result=result,
+        mode=mode,
+        has_unsupported=has_unsupported,
+        has_omissions=bool(omissions),
+    )
+
+    out: dict[str, Any] = {
+        "present": True,
+        "status": status,
+        "mode": mode,
+        "coverage": coverage,
+        "result": result,
+        "omissions": omissions,
+        "artifact_digest": receipt_digest,
+        "digest_match": digest_match,
+        "blanket_verified": False,
+        "grants_local_authority": False,
+    }
+    if unsupported is not None:
+        out["unsupported_claims"] = unsupported
+    return out
+
+
+def _extract_distillr_lineage(
+    record: Mapping[str, Any],
+    parent: Mapping[str, Any] | None = None,
+    *,
+    source_kind: str = "unknown",
+    artifact_digest: str = "",
+) -> dict[str, Any]:
+    """Preserve source kind, artifact identity, and derived-synthesis lineage."""
+    parent_map = parent or {}
+    evidence = record.get("evidence") if isinstance(record.get("evidence"), Mapping) else {}
+    delivered = record.get("delivered") if isinstance(record.get("delivered"), Mapping) else {}
+    derived_from = _str_list(record.get("derived_from") or parent_map.get("derived_from"))
+    lineage_obj = record.get("lineage") or parent_map.get("lineage")
+    lineage: dict[str, Any] = {
+        "source_kind": source_kind,
+        "artifact_digest": artifact_digest,
+        "path": _clean_str(record.get("path") or parent_map.get("path")),
+        "origin": _clean_str(record.get("origin") or parent_map.get("origin")),
+        "artifact_type": _clean_str(
+            record.get("artifact_type") or evidence.get("artifact_type") or parent_map.get("artifact_type")
+        ),
+        "synthesis_path": _clean_str(
+            record.get("corpus_synthesis_path")
+            or record.get("synthesis_path")
+            or parent_map.get("corpus_synthesis_path")
+            or parent_map.get("synthesis_path")
+        ),
+        "derived_from": derived_from,
+    }
+    if delivered:
+        lineage["delivered"] = dict(delivered)
+    if isinstance(lineage_obj, Mapping):
+        lineage["producer_lineage"] = dict(lineage_obj)
+    return {k: v for k, v in lineage.items() if v not in ("", [], {})}
 
 
 def _distillr_entries(data: dict[str, Any], topic: str, tool: str) -> list[AbsorbedFinding]:
@@ -107,14 +295,18 @@ def _distillr_entries(data: dict[str, Any], topic: str, tool: str) -> list[Absor
         provenance = {"topic": topic, "entry": entry}
         if "content_sha256_meaning" in data:
             provenance["content_sha256_meaning"] = data["content_sha256_meaning"]
+        source_kind = kinds.pop() if len(kinds) == 1 else "unknown"
+        artifact_digest = _extract_artifact_digest(row, data)
         staged.append(
             AbsorbedFinding(
                 text=str(summary)[:300],
                 category="discovery" if discovery else "source_material",
                 confidence=None,
-                source_type=kinds.pop() if len(kinds) == 1 else "unknown",
+                source_type=source_kind,
                 source_tool=tool,
                 raw_data=provenance,
+                verification=_extract_verification_limits(row, data, artifact_digest=artifact_digest),
+                lineage=_extract_distillr_lineage(row, data, source_kind=source_kind, artifact_digest=artifact_digest),
             )
         )
     return staged
@@ -420,7 +612,25 @@ class KnowledgeAbsorber:
         content = data.get("content")
         path = data.get("path")
         if isinstance(path, str) and path.strip() and isinstance(content, str) and content.strip():
-            return [AbsorbedFinding(content[:300], "source_material", None, "artifact", tool, data)]
+            artifact_digest = _extract_artifact_digest(data)
+            kinds = {
+                value.strip()
+                for value in (data.get("source_type"), data.get("kind"))
+                if isinstance(value, str) and value.strip()
+            }
+            source_kind = kinds.pop() if len(kinds) == 1 else "unknown"
+            return [
+                AbsorbedFinding(
+                    content[:300],
+                    "source_material",
+                    None,
+                    "artifact",
+                    tool,
+                    data,
+                    verification=_extract_verification_limits(data, artifact_digest=artifact_digest),
+                    lineage=_extract_distillr_lineage(data, source_kind=source_kind, artifact_digest=artifact_digest),
+                )
+            ]
 
         findings = []
         synthesis = data.get("corpus_synthesis_path") or data.get("synthesis_path")
@@ -432,6 +642,7 @@ class KnowledgeAbsorber:
                 text += f" on '{topic}'"
             if synthesis:
                 text += f"; synthesis at {synthesis}"
+            artifact_digest = _extract_artifact_digest(data)
             findings.append(
                 AbsorbedFinding(
                     text,
@@ -440,6 +651,8 @@ class KnowledgeAbsorber:
                     "corpus",
                     tool,
                     {"topic": topic, "synthesis": synthesis, "counts": counts},
+                    verification=_extract_verification_limits(data, artifact_digest=artifact_digest),
+                    lineage=_extract_distillr_lineage(data, source_kind="corpus", artifact_digest=artifact_digest),
                 )
             )
 
