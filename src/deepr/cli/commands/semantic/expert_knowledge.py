@@ -11,7 +11,7 @@ from deepr.experts.beliefs import BeliefStore
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
-from deepr.experts.historical_evidence import pack_historical_evidence
+from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.paths import canonical_expert_dir
@@ -127,4 +127,49 @@ def expert_history_pack(
     click.echo(
         f"Strict historical packet for {profile.name} as of {packet['filters']['observed_until']}: "
         f"{packet['returned_edges']}/{packet['total_edges']} edge(s)"
+    )
+
+
+@expert.command(name="history-diff")
+@click.argument("name")
+@click.option("--from", "from_as_of", required=True, help="Earlier ISO 8601 record cutoff (T1)")
+@click.option("--to", "to_as_of", required=True, help="Later ISO 8601 record cutoff (T2)")
+@click.option("--edge-type", default="", help="Optional edge type filter")
+@click.option("--belief", "belief_ref", default="", help="Optional belief ID or claim prefix filter")
+@click.option("--json", "json_output", is_flag=True, help="Emit structured S2 historical diff JSON")
+def expert_history_diff(
+    name: str,
+    from_as_of: str,
+    to_as_of: str,
+    edge_type: str,
+    belief_ref: str,
+    json_output: bool,
+) -> None:
+    """Compare two strict S2 point-in-time cutoffs from retained history ($0, read-only)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise click.ClickException(f"Expert not found: {name}")
+    directory = canonical_expert_dir(profile.name)
+    belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
+    ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
+    try:
+        diff = diff_historical_evidence(
+            belief_store,
+            from_as_of=from_as_of,
+            to_as_of=to_as_of,
+            edge_type=edge_type,
+            belief_ref=belief_ref,
+            ledger=ledger,
+            expert_name=profile.name,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if json_output:
+        click.echo(json.dumps(diff, indent=2, sort_keys=True))
+        return
+    s = diff["summary"]
+    click.echo(
+        f"Strict historical diff for {profile.name} ({diff['from_as_of']} -> {diff['to_as_of']}): "
+        f"+{s['beliefs_added']} added, ~{s['beliefs_revised']} revised, "
+        f"-{s['beliefs_archived']} archived, +{s['edges_added']}/-{s['edges_removed']} edges ($0, read-only)"
     )

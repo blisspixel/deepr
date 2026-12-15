@@ -9,9 +9,15 @@ from typing import Any
 
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.expert_layout import part_in
-from deepr.experts.historical_evidence import pack_historical_evidence
+from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.playbooks import (
+    ALLOWED_PLAYBOOK_STATUSES,
+    PlaybookError,
+    PlaybookStore,
+    serialize_playbooks,
+)
 from deepr.experts.position_ledger import load_ledger
 from deepr.experts.profile import ExpertStore
 from deepr.mcp.search.registry import ToolRegistry, ToolSchema
@@ -80,6 +86,105 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
                 },
             },
             "required": ["expert_name", "observed_until"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_expert_history_diff",
+        description=(
+            "Compare two strict point-in-time historical cutoffs (from_as_of -> to_as_of, ISO 8601) "
+            "strictly from retained revision history. Shows beliefs added/revised/archived/restored, "
+            "edge additions/removals, and position revisions without copying live state. Read-only and $0."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert"},
+                "from_as_of": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Earlier ISO 8601 record cutoff (T1)",
+                },
+                "to_as_of": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Later ISO 8601 record cutoff (T2, must be after from_as_of)",
+                },
+                "edge_type": {
+                    "type": "string",
+                    "description": "Optional edge type filter: supports, contradicts, enables, or derived_from",
+                },
+                "belief_ref": {
+                    "type": "string",
+                    "description": "Optional belief id or claim text filter",
+                },
+            },
+            "required": ["expert_name", "from_as_of", "to_as_of"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_list_expert_playbooks",
+        description=(
+            "List S3 review-gated non-executable procedural playbooks for an expert ($0, read-only). "
+            "Optionally filter by status (draft, reviewed, deprecated)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert"},
+                "status": {
+                    "type": "string",
+                    "enum": ["draft", "reviewed", "deprecated"],
+                    "description": "Optional status filter",
+                },
+            },
+            "required": ["expert_name"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_propose_expert_playbook",
+        description=(
+            "Stage a new S3 non-executable procedural playbook as a draft ($0, executes_code=False, "
+            "self_modifying=False). Promotion to reviewed requires explicit operator CLI confirmation (--yes)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert"},
+                "title": {"type": "string", "minLength": 1, "maxLength": 200},
+                "applicability": {"type": "string", "minLength": 1, "maxLength": 1000},
+                "steps": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 12,
+                    "items": {"type": "string", "minLength": 1, "maxLength": 512},
+                },
+                "required_inputs": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {"type": "string", "minLength": 1, "maxLength": 256},
+                },
+                "counterexamples": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {"type": "string", "minLength": 1, "maxLength": 512},
+                },
+                "source_refs": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {"type": "string", "minLength": 1, "maxLength": 256},
+                },
+                "note": {"type": "string", "maxLength": 512},
+            },
+            "required": ["expert_name", "title", "applicability", "steps"],
         },
         category="experts",
         cost_tier="free",
@@ -181,8 +286,142 @@ async def get_expert_history_pack(
         return _error("HISTORY_PACK_FAILED", "Historical evidence packing failed safely.")
 
 
+async def get_expert_history_diff(
+    store: ExpertStore,
+    *,
+    expert_name: str = "",
+    from_as_of: str = "",
+    to_as_of: str = "",
+    edge_type: str = "",
+    belief_ref: str = "",
+) -> dict[str, Any]:
+    """Compare two strict S2 point-in-time historical cutoffs for one expert ($0, read-only)."""
+    name = str(expert_name or "").strip()
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+    t1 = str(from_as_of or "").strip()
+    t2 = str(to_as_of or "").strip()
+    if not t1 or not t2:
+        return _error(
+            "INVALID_TEMPORAL_FILTER",
+            "from_as_of and to_as_of are required (ISO 8601)",
+            category="validation",
+        )
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        expert_dir = canonical_expert_dir(name)
+        belief_store = BeliefStore(name, storage_dir=expert_dir / "beliefs", read_only=True)
+        ledger = load_ledger(part_in(expert_dir, "hold_history"), expert_name=name)
+        return diff_historical_evidence(
+            belief_store,
+            from_as_of=t1,
+            to_as_of=t2,
+            edge_type=edge_type,
+            belief_ref=belief_ref,
+            ledger=ledger,
+            expert_name=name,
+        )
+
+    try:
+        return await asyncio.to_thread(_run)
+    except ValueError as exc:
+        logger.warning("Invalid historical diff filter for %s: %s", name, exc)
+        return _error(
+            "INVALID_TEMPORAL_FILTER",
+            "Invalid temporal cutoff range or unreadable position ledger.",
+            category="validation",
+        )
+    except (OSError, KeyError) as exc:
+        logger.warning("Historical evidence diff failed for %s: %s", name, exc)
+        return _error("HISTORY_DIFF_FAILED", "Historical evidence diff failed safely.")
+
+
+async def list_expert_playbooks(
+    store: ExpertStore,
+    *,
+    expert_name: str = "",
+    status: str | None = None,
+) -> dict[str, Any]:
+    """List S3 review-gated non-executable procedural playbooks ($0, read-only)."""
+    name = str(expert_name or "").strip()
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+    clean_status = str(status).strip() if status is not None and str(status).strip() else None
+    if clean_status is not None and clean_status not in ALLOWED_PLAYBOOK_STATUSES:
+        return _error("INVALID_REQUEST", "status must be draft, reviewed, or deprecated", category="validation")
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        items = PlaybookStore(name, directory=canonical_expert_dir(name)).list_all(status=clean_status)
+        payload = serialize_playbooks(name, items)
+        payload["writes_canonical_state"] = False
+        return payload
+
+    try:
+        return await asyncio.to_thread(_run)
+    except (PlaybookError, OSError) as exc:
+        logger.warning("Listing playbooks failed for %s: %s", name, exc)
+        return _error("PLAYBOOKS_READ_FAILED", "Reading expert playbooks failed safely.")
+
+
+async def propose_expert_playbook(
+    store: ExpertStore,
+    *,
+    expert_name: str = "",
+    title: str = "",
+    applicability: str = "",
+    steps: list[str] | None = None,
+    required_inputs: list[str] | None = None,
+    counterexamples: list[str] | None = None,
+    source_refs: list[str] | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Stage a draft S3 non-executable procedural playbook ($0; never auto-approved)."""
+    name = str(expert_name or "").strip()
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        record = PlaybookStore(name, directory=canonical_expert_dir(name)).propose(
+            title=title,
+            applicability=applicability,
+            steps=steps or [],
+            required_inputs=required_inputs or [],
+            counterexamples=counterexamples or [],
+            source_refs=source_refs or [],
+            note=note,
+        )
+        return {
+            "schema_version": "deepr-expert-playbook-proposal-v1",
+            "kind": "deepr.expert.playbook_proposal",
+            "expert_name": name,
+            "executes_code": False,
+            "self_modifying": False,
+            "review_gated": True,
+            "cost_usd": 0.0,
+            "playbook": record.to_dict(),
+        }
+
+    try:
+        return await asyncio.to_thread(_run)
+    except PlaybookError as exc:
+        logger.warning("Playbook proposal rejected for %s: %s", name, exc)
+        return _error("INVALID_PLAYBOOK", "Playbook proposal validation failed.", category="validation")
+    except OSError as exc:
+        logger.warning("Playbook proposal write failed for %s: %s", name, exc)
+        return _error("PLAYBOOK_WRITE_FAILED", "Staging playbook proposal failed safely.")
+
+
 def register_knowledge_tools(registry: ToolRegistry) -> None:
-    """Register read-only $0 knowledge lint and S2 history-pack MCP tools."""
+    """Register $0 knowledge lint, S2 history-pack/diff, and S3 playbook MCP tools."""
     for schema in KNOWLEDGE_TOOL_SCHEMAS:
         registry.register(schema)
 
@@ -190,17 +429,23 @@ def register_knowledge_tools(registry: ToolRegistry) -> None:
 def knowledge_tool_dispatch(
     store: ExpertStore,
 ) -> dict[str, Callable[[dict[str, Any]], Awaitable[Any]]]:
-    """Build tool-name dispatch entries for read-only knowledge tools."""
+    """Build tool-name dispatch entries for knowledge and S3 playbook tools."""
     return {
         "deepr_lint_expert": lambda args: get_expert_lint(store, **args),
         "deepr_expert_history_pack": lambda args: get_expert_history_pack(store, **args),
+        "deepr_expert_history_diff": lambda args: get_expert_history_diff(store, **args),
+        "deepr_list_expert_playbooks": lambda args: list_expert_playbooks(store, **args),
+        "deepr_propose_expert_playbook": lambda args: propose_expert_playbook(store, **args),
     }
 
 
 __all__ = [
     "KNOWLEDGE_TOOL_SCHEMAS",
+    "get_expert_history_diff",
     "get_expert_history_pack",
     "get_expert_lint",
     "knowledge_tool_dispatch",
+    "list_expert_playbooks",
+    "propose_expert_playbook",
     "register_knowledge_tools",
 ]

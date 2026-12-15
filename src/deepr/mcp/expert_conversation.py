@@ -166,6 +166,19 @@ DECLINE_TAKE_INPUT_SCHEMA: dict[str, Any] = {
     "required": ["conversation_id", "take_id"],
 }
 
+FORK_CONVERSATION_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "at_turn_ordinal": {"type": "integer", "minimum": 0},
+        "decision_brief": {"type": "string", "minLength": 1, "maxLength": 8000},
+        "reason": {"type": "string", "maxLength": 512, "default": ""},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 256},
+    },
+    "required": ["conversation_id"],
+}
+
 OPERATION_OUTPUT_SCHEMA: dict[str, Any] = {
     "oneOf": [
         {
@@ -286,6 +299,16 @@ CONVERSATION_TOOL_SCHEMAS = (
             "Decline a proposed research take in an owned expert conversation without creating any job or spend."
         ),
         input_schema=DECLINE_TAKE_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_fork_expert_conversation",
+        description=(
+            "Fork an owned durable conversation at a completed turn ordinal into a new branch preserving "
+            "frozen snapshot, consumed capacity bounds, and immutable parent lineage ($0, zero model calls)."
+        ),
+        input_schema=FORK_CONVERSATION_INPUT_SCHEMA,
         category="experts",
         cost_tier="free",
     ),
@@ -639,6 +662,40 @@ class MCPExpertConversationTools:
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Take decline failed safely."))
 
+    async def fork_conversation(
+        self,
+        *,
+        conversation_id: str,
+        at_turn_ordinal: int | None = None,
+        decision_brief: str | None = None,
+        reason: str = "",
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            record = await self.service.fork_conversation(
+                owner_id=identity.owner_id,
+                parent_conversation_id=conversation_id,
+                at_turn_ordinal=at_turn_ordinal,
+                decision_brief=decision_brief,
+                reason=reason,
+                idempotency_key=idempotency_key,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-fork-v1",
+                "kind": "deepr.expert.conversation_fork",
+                "operation": "fork_conversation",
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "branch": record.to_dict(),
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation fork failed safely."))
+
 
 def register_conversation_tools(registry: Any) -> None:
     """Register the four durable conversation tools on a ToolRegistry."""
@@ -672,6 +729,7 @@ def conversation_tool_dispatch(
         "deepr_propose_expert_take": lambda args: _tools().propose_take(**args),
         "deepr_list_expert_takes": lambda args: _tools().list_takes(**args),
         "deepr_decline_expert_take": lambda args: _tools().decline_take(**args),
+        "deepr_fork_expert_conversation": lambda args: _tools().fork_conversation(**args),
     }
 
 
