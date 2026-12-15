@@ -782,3 +782,52 @@ def test_delivered_view_hides_duplicate_file_fields_with_disclosure(captured):
     assert "\nfiles[].digests, files[].md5_digest: digest of the archive bytes named by filename" in text
     assert "    field_semantics" not in text
     assert json.loads(observation.metadata_projection_json)["files"] == [file]
+
+
+def test_delivered_view_labels_derived_summary_and_python_classifiers_inline(captured):
+    """Collection 010: derived summary keys and filtered classifiers must be labelled inline."""
+    capture, _ = captured
+    data = {
+        "name": "click",
+        "version": "8.4.2",
+        "requires_python": ">=3.10",
+        "python_classifiers": ["Programming Language :: Python"],
+        "listing_at_observation": {
+            "highest_listed_final_unyanked_version": "8.5.1",
+            "highest_listed_version": "8.5.1",
+            "listed_version_count": 66,
+        },
+        "omitted_source_keys": {"info": ["author", "classifiers", "summary"]},
+        "field_semantics": "pypi-field-semantics-v3",
+    }
+    prepared = _observed_packet(capture, projection_data=data, source_class="pypi_release")
+    text = prepared.mandatory_text()
+    observation = PreparationPacket.model_validate_json(prepared.frozen.content).observations[0]
+    assert "    Deepr-derived summary, not a PyPI API field (listing_at_observation):\n" in text
+    assert '      highest_listed_final_unyanked_version: "8.5.1"\n' in text
+    assert "\n    listing_at_observation:\n" not in text
+    assert (
+        "    Deepr-filtered subset of PyPI info.classifiers, not a PyPI field name "
+        '(python_classifiers): ["Programming Language :: Python"]\n' in text
+    )
+    assert "\n    python_classifiers:" not in text
+    assert (
+        "    omitted_source_keys: info.{author, classifiers (non-Python only; Python classifiers shown above), summary}"
+        in text
+    )
+    # Canonical frozen projection JSON remains completely unchanged.
+    frozen_proj = json.loads(observation.metadata_projection_json)
+    assert frozen_proj["listing_at_observation"]["highest_listed_final_unyanked_version"] == "8.5.1"
+    assert frozen_proj["python_classifiers"] == ["Programming Language :: Python"]
+    assert frozen_proj["omitted_source_keys"] == {"info": ["author", "classifiers", "summary"]}
+
+
+def test_omitted_classifiers_without_python_classifiers_stays_plain(captured):
+    capture, _ = captured
+    data = {
+        "name": "fixture",
+        "omitted_source_keys": {"info": ["author", "classifiers"]},
+    }
+    prepared = _observed_packet(capture, projection_data=data, source_class="pypi_release")
+    text = prepared.mandatory_text()
+    assert "    omitted_source_keys: info.{author, classifiers}\n" in text

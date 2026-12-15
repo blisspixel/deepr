@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.22] - 2026-12-15
+
+- Add strict S2 point-in-time historical diff (`diff_historical_evidence`,
+  `deepr-historical-diff-v1`, `deepr expert history-diff NAME --from --to`, Web
+  v2 `GET /api/experts/<name>/history-diff`) and pre-cutoff provenance-capped
+  trust ceilings (`trust_class`, `independent_source_count`, `trust_ceiling`,
+  `effective_confidence`) in `src/deepr/experts/historical_evidence.py`, while
+  fixing `Belief._independent_source_count()` to skip `attribution:` metadata
+  lines.
+- Add Pi-style durable conversation branching
+  (`src/deepr/experts/conversation/branching.py`, `ConversationBranchManager`,
+  `fork_conversation`, `list_branches`), inheriting consumed parent turns,
+  tokens, cost, and elapsed time so branching can never widen
+  `ConversationBounds` while preserving deterministic `verify_projection()`.
+- Expose 4 new `$0` `ToolCategory.SENSITIVE` MCP tools (47 tools total:
+  `deepr_expert_history_diff`, `deepr_list_expert_playbooks`,
+  `deepr_propose_expert_playbook`, `deepr_fork_expert_conversation`) with
+  explicit scope bindings and host-profile verification.
+- Add the read-only `$0` **Knowledge Audit** tab (`audit`) to the React
+  dashboard (`ExpertProfile`), surfacing Knowledge Lint (`/lint`), S3
+  review-gated procedural playbooks (`/playbooks`), and strict S2 point-in-time
+  replay and diff (`/history-pack`, `/history-diff`) with Playwright QA
+  coverage and rebuilt deterministic `frontend-dist.zip`.
+- Publish live `$0` Collection 010 (`P-H5`, `click 8.4.2`, CPython 3.15.2
+  Windows x64) blind-reviewed validation
+  (`docs/validation/collection-010-2026-12-15.md`, `P-H5` retired as exposed)
+  and live `$0` dependability acceptance diagnostic
+  (`docs/validation/dependability-acceptance-2026-12-15.md`: contrary evidence,
+  weak control, misleading premise, sound premise control, plus live
+  `deepr expert lint` and sub-second `deepr expert history-diff` verification).
+- Fix the Collection 010 view-layer defects in
+  `src/deepr/experts/preparation_context.py` by adding inline Deepr-derived
+  labels on `listing_at_observation` and `python_classifiers` and clarifying
+  `omitted_source_keys.info.classifiers` as non-Python only when
+  `python_classifiers` is present, leaving frozen packet bytes and projection
+  SHA-256 hashes unchanged.
+
 ## [2.51.21] - 2026-12-14
 
 - Wire 9-section structured episode compaction (`deepr-episode-compaction-v1`)

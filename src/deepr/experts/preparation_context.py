@@ -661,6 +661,23 @@ def _view_projection(projection: dict[str, Any]) -> tuple[dict[str, Any], list[s
     return view, list(hidden)
 
 
+def _omitted_source_keys_line(value: dict[str, Any], *, has_python_classifiers: bool) -> str:
+    groups = []
+    for group, names in value.items():
+        if not isinstance(names, list):
+            continue
+        rendered = [
+            (
+                "classifiers (non-Python only; Python classifiers shown above)"
+                if group == "info" and str(name) == "classifiers" and has_python_classifiers
+                else str(name)
+            )
+            for name in names
+        ]
+        groups.append(", ".join(rendered) if group == "response" else f"{group}.{{{', '.join(rendered)}}}")
+    return f"    omitted_source_keys: {_line('; '.join(groups)) or 'none'}"
+
+
 def _projection_lines(projection: dict[str, Any], target: str | None = None, projection_sha256: str = "") -> list[str]:
     """One line per retained field; map members and record lists get their own lines.
 
@@ -669,20 +686,27 @@ def _projection_lines(projection: dict[str, Any], target: str | None = None, pro
     projection, hidden = _view_projection(projection)
     keys = [key for key in projection if key not in _TRAILING_PROJECTION_KEYS]
     keys += [key for key in _TRAILING_PROJECTION_KEYS if key in projection]
+    has_python_classifiers = "python_classifiers" in projection
     lines = []
     for key in keys:
         value = projection[key]
         if key == "field_semantics":
             continue
         if key == "omitted_source_keys" and isinstance(value, dict):
-            groups = [
-                ", ".join(map(str, names)) if group == "response" else f"{group}.{{{', '.join(map(str, names))}}}"
-                for group, names in value.items()
-                if isinstance(names, list)
-            ]
-            lines.append(f"    omitted_source_keys: {_line('; '.join(groups)) or 'none'}")
+            lines.append(_omitted_source_keys_line(value, has_python_classifiers=has_python_classifiers))
         elif key == "versions" and target is not None and isinstance(value, list):
             lines += _versions_view(value, target, projection_sha256)
+        elif key == "listing_at_observation" and isinstance(value, dict) and value:
+            # Collection 010: glossary-only labels still let models cite derived summary keys as raw PyPI API fields.
+            lines += [
+                "    Deepr-derived summary, not a PyPI API field (listing_at_observation):",
+                *(f"      {_line(name)}: {_compact(item)}" for name, item in value.items()),
+            ]
+        elif key == "python_classifiers":
+            lines.append(
+                "    Deepr-filtered subset of PyPI info.classifiers, not a PyPI field name "
+                f"(python_classifiers): {_compact(value)}"
+            )
         elif isinstance(value, dict) and value:
             lines += [f"    {_line(key)}:", *(f"      {_line(name)}: {_compact(item)}" for name, item in value.items())]
         elif isinstance(value, list) and any(isinstance(item, dict | list) for item in value):
