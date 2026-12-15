@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import click
 
@@ -16,6 +17,7 @@ from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.playbooks import load_playbooks
+from deepr.experts.portable_brief import export_portable_brief, plan_portable_brief_export
 from deepr.experts.position_ledger import load_ledger
 from deepr.experts.profile import ExpertStore
 
@@ -173,3 +175,53 @@ def expert_history_diff(
         f"+{s['beliefs_added']} added, ~{s['beliefs_revised']} revised, "
         f"-{s['beliefs_archived']} archived, +{s['edges_added']}/-{s['edges_removed']} edges ($0, read-only)"
     )
+
+
+@expert.command(name="export-brief")
+@click.argument("name")
+@click.option("--out", "out_dir", type=click.Path(path_type=Path), required=True, help="Target output directory")
+@click.option("--canvas", is_flag=True, help="Also emit an optional JSON Canvas 1.0 projection (brief.canvas)")
+@click.option("--as-of", default=None, help="Optional ISO 8601 historical cutoff (excludes later revisions)")
+@click.option("--dry-run", is_flag=True, help="Preview planned files and overwrite checks without writing")
+@click.option("--force", is_flag=True, help="Allow overwriting existing files in --out")
+@click.option("--json", "json_output", is_flag=True, help="Emit export plan/result JSON")
+def expert_export_brief(
+    name: str,
+    out_dir: Path,
+    canvas: bool,
+    as_of: str | None,
+    dry_run: bool,
+    force: bool,
+    json_output: bool,
+) -> None:
+    """Export an existing frozen expert brief as portable Markdown and optional JSON Canvas 1.0 ($0)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise click.ClickException(f"Expert not found: {name}")
+    directory = canonical_expert_dir(profile.name)
+    brief = load_brief(part_in(directory, "hold_current"))
+    if brief is None:
+        raise click.ClickException(f"No readable brief found for {profile.name}; form a brief first.")
+    study = load_study(part_in(directory, "noticed"))
+    corpus = CorpusStore(profile.name)
+    ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
+    try:
+        plan = plan_portable_brief_export(
+            brief=brief,
+            out_dir=out_dir,
+            study=study,
+            entries=list(corpus.entries.values()),
+            corpus=corpus,
+            ledger=ledger,
+            include_canvas=canvas,
+            as_of=as_of,
+        )
+        result = export_portable_brief(plan, dry_run=dry_run, force=force)
+    except (FileExistsError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if json_output:
+        click.echo(json.dumps(result, indent=2, sort_keys=True))
+        return
+    verb = "Planned (dry-run)" if dry_run else "Exported"
+    names = ", ".join(item["relative_path"] for item in result["files"])
+    click.echo(f"{verb} portable brief for {profile.name} to {out_dir}: {names} ($0, derived view only)")

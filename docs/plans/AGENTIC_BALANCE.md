@@ -467,8 +467,13 @@ permissions, or call an external side-effecting tool.
   explicit admission status, and disconfirmation hooks, not online-source
   vetoes. Model form assessment and operator-confirmed apply are not human
   review, truth verification, or novelty verification.
-- Generated portable artifacts (OKF bundles, digests, reports, skills) are
-  derived views or ingestion sources, never authoritative state.
+- Generated portable artifacts (OKF bundles, portable evidence briefs in
+  Markdown and optional JSON Canvas 1.0, digests, reports, skills) are derived
+  views or ingestion sources, never authoritative state. Portable brief export
+  (`deepr expert export-brief`, #399) guards file preview, overwrite refusal,
+  export-scope filtering, quoted-vs-inferred labeling, and JSON Canvas 1.0
+  form conformance without model calls, live refresh, external embeds, or
+  tested-consumer claims.
 
 ## Sources
 

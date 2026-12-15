@@ -19,6 +19,7 @@ EXPORT_VALIDATION_KIND = "deepr.expert.export_validation"
 
 ARTIFACT_CLASS_HANDOFF = "handoff_payload"
 ARTIFACT_CLASS_OKF = "okf_bundle"
+ARTIFACT_CLASS_PORTABLE_BRIEF = "portable_brief_bundle"
 ARTIFACT_CLASS_SKILL = "skill_export"
 ARTIFACT_CLASS_UNKNOWN = "unknown"
 
@@ -41,6 +42,14 @@ def _contract() -> dict[str, Any]:
 
 def _classify(path: Path) -> str:
     if path.is_dir():
+        manifest_path = path / "manifest.json"
+        if manifest_path.exists():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                manifest = None
+            if isinstance(manifest, dict) and manifest.get("schema_version") == "deepr-portable-brief-v1":
+                return ARTIFACT_CLASS_PORTABLE_BRIEF
         return ARTIFACT_CLASS_OKF if any(path.rglob("*.md")) else ARTIFACT_CLASS_UNKNOWN
     if path.name.upper() == "SKILL.MD":
         return ARTIFACT_CLASS_SKILL
@@ -180,6 +189,12 @@ def _validate_skill_export(path: Path) -> list[dict[str, Any]]:
     return checks
 
 
+def _validate_portable_brief(path: Path) -> list[dict[str, Any]]:
+    from deepr.experts.portable_brief import validate_portable_brief_bundle
+
+    return [_check(name, passed, detail) for name, passed, detail in validate_portable_brief_bundle(path)]
+
+
 def validate_export(path: Path) -> dict[str, Any]:
     """Validate one exported derived view; returns a form-only report."""
     artifact_class = _classify(path) if path.exists() else ARTIFACT_CLASS_UNKNOWN
@@ -187,6 +202,8 @@ def validate_export(path: Path) -> dict[str, Any]:
         checks = [_check("path_exists", False, str(path))]
     elif artifact_class == ARTIFACT_CLASS_HANDOFF:
         checks = _validate_handoff(path)
+    elif artifact_class == ARTIFACT_CLASS_PORTABLE_BRIEF:
+        checks = _validate_portable_brief(path)
     elif artifact_class == ARTIFACT_CLASS_OKF:
         checks = _validate_okf_bundle(path)
     elif artifact_class == ARTIFACT_CLASS_SKILL:
@@ -196,7 +213,7 @@ def validate_export(path: Path) -> dict[str, Any]:
             _check(
                 "artifact_class",
                 False,
-                "unrecognized export; expected a handoff .json, an OKF Markdown bundle directory, or a SKILL.md",
+                "unrecognized export; expected a handoff .json, an OKF or portable-brief bundle directory, or a SKILL.md",
             )
         ]
 
@@ -216,6 +233,7 @@ def validate_export(path: Path) -> dict[str, Any]:
 __all__ = [
     "ARTIFACT_CLASS_HANDOFF",
     "ARTIFACT_CLASS_OKF",
+    "ARTIFACT_CLASS_PORTABLE_BRIEF",
     "ARTIFACT_CLASS_SKILL",
     "ARTIFACT_CLASS_UNKNOWN",
     "EXPORT_VALIDATION_KIND",
