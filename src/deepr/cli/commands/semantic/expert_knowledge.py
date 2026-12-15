@@ -9,6 +9,7 @@ import click
 
 from deepr.cli.commands.semantic.experts import expert
 from deepr.experts.beliefs import BeliefStore
+from deepr.experts.brief_freshness import evaluate_brief_freshness
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
@@ -225,3 +226,44 @@ def expert_export_brief(
     verb = "Planned (dry-run)" if dry_run else "Exported"
     names = ", ".join(item["relative_path"] for item in result["files"])
     click.echo(f"{verb} portable brief for {profile.name} to {out_dir}: {names} ($0, derived view only)")
+
+
+@expert.command(name="brief-freshness")
+@click.argument("name")
+@click.option("--as-of", default=None, help="Optional ISO 8601 historical cutoff")
+@click.option("--json", "json_output", is_flag=True, help="Emit freshness guard verdict JSON")
+def expert_brief_freshness(name: str, as_of: str | None, json_output: bool) -> None:
+    """Check whether NAME's synthesized brief is fresh against retained sources and beliefs ($0, read-only)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise click.ClickException(f"Expert not found: {name}")
+    directory = canonical_expert_dir(profile.name)
+    brief = load_brief(part_in(directory, "hold_current"))
+    if brief is None:
+        raise click.ClickException(f"No readable brief found for {profile.name}.")
+    study = load_study(part_in(directory, "noticed"))
+    corpus_dir = directory / "corpus"
+    entries = list(CorpusStore(profile.name, storage_dir=corpus_dir).entries.values()) if corpus_dir.is_dir() else []
+    beliefs_dir = directory / "beliefs"
+    belief_store = BeliefStore(profile.name, storage_dir=beliefs_dir, read_only=True) if beliefs_dir.is_dir() else None
+    try:
+        verdict = evaluate_brief_freshness(
+            brief,
+            study=study,
+            entries=entries,
+            belief_store=belief_store,
+            as_of=as_of,
+        )
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    payload = verdict.to_dict()
+    if json_output:
+        click.echo(json.dumps(payload, indent=2, sort_keys=True))
+        return
+    click.echo(
+        f"Brief freshness for {profile.name}: {payload['status']} "
+        f"(usable_for_current={payload['usable_for_current']}, "
+        f"fallback_to_sources={payload['fallback_to_sources']}, $0, read-only)"
+    )
+    for reason in payload["reasons"]:
+        click.echo(f"  - {reason}")
