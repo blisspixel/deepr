@@ -113,6 +113,26 @@ globalThis.window = {
 }
 const { ACCENTS, useUIStore } = await import('../src/stores/ui-store.ts')
 
+test('a fresh profile follows the system theme with the blue accent', () => {
+  const initial = useUIStore.getInitialState()
+  assert.equal(initial.theme, 'system')
+  assert.equal(initial.accent, 'blue')
+  for (const [theme, tokens] of Object.entries(themes)) {
+    const root = documentRoot()
+    runInNewContext(bootstrap, {
+      localStorage: { getItem: () => null },
+      document: { documentElement: root },
+      window: { matchMedia: () => ({ matches: theme === 'dark' }) },
+    })
+    assert.ok(root.classes.has(theme))
+    assert.equal(root.styles.size, 0)
+    for (const key of ['--primary', '--ring', '--sidebar-primary', '--sidebar-ring']) {
+      assert.equal(tokens[key], ACCENTS.blue[theme])
+    }
+    assert.equal(tokens['--primary-hover'], ACCENTS.blue[theme + 'Hover'])
+  }
+})
+
 for (const [theme, tokens] of Object.entries(themes)) {
   test(`${theme} filled status controls retain readable text`, () => {
     for (const semantic of ['success', 'warning', 'info', 'destructive', 'secondary']) {
@@ -161,7 +181,7 @@ test('returning to the default accent clears every custom color override', () =>
   useUIStore.getState().setTheme('light')
   useUIStore.getState().setAccent('amber')
   assert.ok(root.styles.size > 0)
-  useUIStore.getState().setAccent('teal')
+  useUIStore.getState().setAccent('blue')
   assert.equal(root.styles.size, 0)
 })
 

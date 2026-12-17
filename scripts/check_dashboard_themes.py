@@ -31,16 +31,26 @@ _SAFE_ENVIRONMENT = {
     "APPDATA",
     "LOCALAPPDATA",
 }
-_SERVER = r"""
-import json, os, sys
+_NETWORK_GUARD = r"""
+import json, os, socket, sys
 from pathlib import Path
 runtime = Path(os.environ['DEEPR_DATA_DIR']).parent.resolve()
+pair_code = getattr(socket.socketpair, '__code__', None)
 def local_only(event, args):
     if event == 'socket.connect':
+        # Windows asyncio creates its wakeup pipe with CPython's TCP
+        # socketpair fallback. Ordinary loopback connections still fail.
+        if (os.name == 'nt' and sys._getframe(1).f_code is pair_code
+                and args[1][0] in ('127.0.0.1', '::1')):
+            return
         with (runtime.parent / 'network-attempts.txt').open('a', encoding='utf-8') as target:
             target.write('socket.connect refused\n')
         raise RuntimeError('Outgoing connection refused by dashboard QA')
 sys.addaudithook(local_only)
+"""
+_SERVER = (
+    _NETWORK_GUARD
+    + r"""
 from deepr.config import load_config
 config = load_config()
 roots = {key: config[key] for key in ['queue_db_path', 'results_dir', 'experts_dir']}
@@ -58,6 +68,7 @@ def identify_fixture(response):
     return response
 _run_loopback_development_server(host='127.0.0.1', port=int(sys.argv[1]), debug=False)
 """
+)
 
 
 def _environment(output: Path, inherited: dict[str, str], instance: str) -> dict[str, str]:

@@ -15,8 +15,10 @@ blocked operation is executable.
   for data. Body text uses normal font features; `.data-figure`,
   `[data-figure]`, and numeric cells opt into tabular numerals. The interface
   scale runs from 11px labels through 13px controls and 18px page titles.
-- **Color:** warm neutral light surfaces, dark raised surfaces, and petrol
-  teal by default. Eight selectable accents retain the same semantic roles.
+- **Color:** warm neutral light surfaces, dark raised surfaces, and blue by
+  default. Keep saved accents, including teal. Use the chosen accent for
+  actions and focus. Label the reasoning behind a stance with a definition
+  list so repeated positions do not compete with the links below them.
   Filled buttons have explicit hover tokens; noninteractive badges do not
   change color on hover. Unknown financial state is labeled unknown.
 - **Shape:** the base radius is `0.3125rem` (5px at the default root size).
