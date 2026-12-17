@@ -18,6 +18,7 @@ from deepr.cli.colors import (
 )
 from deepr.cli.commands.semantic.local_expert import local_creation_options, make_local_expert_profile
 from deepr.cli.model_choices import model_help
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.claim_inventory import read_claim_inventory
 from deepr.experts.metered_mutation_gate import (
     MeteredExpertMutationDisabledError,
@@ -598,10 +599,7 @@ def expert_info(name: str):
     profile = store.load(name)
 
     if not profile:
-        click.echo(f"Error: Expert not found: {name}")
-        click.echo("\nList available experts:")
-        click.echo("  deepr expert list")
-        return
+        raise ExpertNotFound(name)
 
     from deepr.cli.colors import console, print_header, print_key_value
 
@@ -734,9 +732,7 @@ def validate_claim(
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     validator = ExpertValidator(
         model=model or DEFAULT_VALIDATION_MODEL,
@@ -847,7 +843,6 @@ def health_check(name: str, json_output: bool, archive_stale: bool, scheduled: b
       deepr expert health-check "AI Strategy Expert" --scheduled --json
     """
     import json as _json
-    import sys
 
     from deepr.experts.health_check import ExpertHealthChecker
     from deepr.experts.profile import ExpertStore
@@ -855,9 +850,7 @@ def health_check(name: str, json_output: bool, archive_stale: bool, scheduled: b
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     if archive_stale:
         from deepr.cli.commands.semantic.expert_health_archive import (
@@ -955,8 +948,7 @@ def what_changed_cmd(name: str, since: str, json_output: bool):
     from deepr.experts.profile import ExpertStore
 
     if not ExpertStore().load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     rel = re.fullmatch(r"(\d+)([dhm])", since.strip().lower())
     if rel:
@@ -1027,8 +1019,7 @@ def why_cmd(name: str, belief_ref: str, depth: int, json_output: bool):
     from deepr.experts.profile import ExpertStore
 
     if not ExpertStore().load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     result = _explain_belief(BeliefStore(name), belief_ref, expert_name=name, depth=depth)
     if result is None:
@@ -1098,15 +1089,13 @@ def contested_cmd(name: str, json_output: bool):
       deepr expert contested "AI Strategy Expert"
     """
     import json as _json
-    import sys
 
     from deepr.experts.beliefs import BeliefStore
     from deepr.experts.perspective import contested as _contested
     from deepr.experts.profile import ExpertStore
 
     if not ExpertStore().load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     result = _contested(BeliefStore(name), expert_name=name)
 
@@ -1166,8 +1155,7 @@ def digest_cmd(name: str, print_only: bool, force: bool):
 
     store = ExpertStore()
     if not store.load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     content = build_digest(BeliefStore(name), expert_name=name)
 
@@ -1209,8 +1197,7 @@ def subscribe_cmd(name: str, topic: str, query: str, cadence_days: float, budget
     from deepr.experts.sync import Subscription, SubscriptionStore
 
     if not ExpertStore().load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     store = SubscriptionStore(name)
     try:
@@ -1237,8 +1224,7 @@ def subscriptions_cmd(name: str, remove_topic: str | None, json_output: bool):
     from deepr.experts.sync import SubscriptionStore
 
     if not ExpertStore().load(name):
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     store = SubscriptionStore(name)
 
@@ -1282,8 +1268,7 @@ def delete_expert(name: str, purge: bool, yes: bool):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     action = "Delete" if purge else "Archive and delete"
     if not yes and not click.confirm(f"{action} expert '{profile.name}'?"):
@@ -1416,16 +1401,13 @@ def learn_expert(
             click.echo(f"Error: {e}", err=True)
             return
 
-    print_header(f"Learn: {name}")
-
     store = ExpertStore()
     profile = store.load(name)
 
     if not profile:
-        print_error(f"Expert not found: {name}")
-        console.print("\nList available experts:")
-        console.print("  deepr expert list")
-        return
+        raise ExpertNotFound(name)
+
+    print_header(f"Learn: {name}")
 
     if topic:
         print_key_value("Topic to research", topic)
@@ -1619,16 +1601,13 @@ def resume_expert_learning(name: str, budget: float | None, yes: bool):
         click.echo(f"Error: {e}", err=True)
         return
 
-    print_header(f"Resume Learning: {name}")
-
     store = ExpertStore()
     profile = store.load(name)
 
     if not profile:
-        print_error(f"Expert not found: {name}")
-        console.print("\nList available experts:")
-        console.print("  deepr expert list")
-        return
+        raise ExpertNotFound(name)
+
+    print_header(f"Resume Learning: {name}")
 
     _require_metered_expert_cli(
         "api_expert_resume", safe_alternative=f'deepr expert sync "{name}" --local --scheduled --yes'
@@ -1791,9 +1770,7 @@ def reflect_report(
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     index = ContextIndex()
     result = index.get_report_by_job_id(report_id)
@@ -1977,7 +1954,6 @@ def export_skill(name: str, output: str | None, print_only: bool):
       deepr expert export-skill "AI Strategy Expert" -o ~/.claude/skills/ai-strategy
       deepr expert export-skill "AI Strategy Expert" --print
     """
-    import sys
     from pathlib import Path
 
     from deepr.experts.profile import ExpertStore
@@ -1986,9 +1962,7 @@ def export_skill(name: str, output: str | None, print_only: bool):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     packager = build_expert_skill(profile.name, profile.domain or "", profile.description or "")
 
@@ -2046,10 +2020,7 @@ def export_expert(name: str, output: str, yes: bool):
     profile = store.load(name)
 
     if not profile:
-        print_error(f"Expert not found: {name}")
-        console.print("\nList available experts:")
-        console.print("  deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     output_path = Path(output)
     corpus_name = name.lower().replace(" ", "-")
@@ -2266,10 +2237,7 @@ def fill_gaps(
     profile = store.load(name)
 
     if not profile:
-        print_error(f"Expert not found: {name}")
-        console.print("\nList available experts:")
-        console.print("  deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     # Load worldview
     knowledge_dir = store.get_knowledge_dir(name)
@@ -2547,8 +2515,7 @@ def validate_citations_cmd(name: str):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     knowledge_dir = store.get_knowledge_dir(name)
     worldview_path = knowledge_dir / "worldview.json"
@@ -2623,8 +2590,7 @@ def discover_gaps_cmd(name: str):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     knowledge_dir = store.get_knowledge_dir(name)
     worldview_path = knowledge_dir / "worldview.json"
@@ -3247,8 +3213,7 @@ def run_skill_cmd(name: str, skill_name: str, tool_name: str, tool_args: str):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        return
+        raise ExpertNotFound(name)
 
     manager = SkillManager(expert_name=name)
     skill_def = manager.get_skill(skill_name)

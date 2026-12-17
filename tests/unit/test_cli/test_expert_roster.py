@@ -36,8 +36,10 @@ def test_missing_name_prevents_every_requested_change() -> None:
 
     result = CliRunner().invoke(cli, ["expert", "roster", "feature", "Evidence", "Missing"])
 
-    assert result.exit_code == 1
-    assert "Expert not found: Missing" in result.output
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert "Expert not found: Missing" in result.stderr
+    assert "Next: deepr expert list" in result.stderr
     assert store.load("Evidence").roster_tier == "standard"
 
 

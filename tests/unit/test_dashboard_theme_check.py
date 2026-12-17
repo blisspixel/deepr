@@ -13,6 +13,36 @@ checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 
 
+def test_asyncio_wakeup_pipe_works_but_loopback_clients_still_fail(tmp_path):
+    import os
+    import sys
+
+    (tmp_path / "runtime").mkdir()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            checker._NETWORK_GUARD
+            + """
+import asyncio
+asyncio.run(asyncio.sleep(0))
+assert not (runtime.parent / 'network-attempts.txt').exists()
+print('loop completed')
+with socket.socket() as client:
+    client.connect(('127.0.0.1', 1))
+""",
+        ],
+        env=checker._environment(tmp_path, dict(os.environ), "fixture"),
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert result.returncode != 0
+    assert result.stdout.strip() == "loop completed"
+    assert "Outgoing connection refused by dashboard QA" in result.stderr
+    assert (tmp_path / "network-attempts.txt").read_text().splitlines() == ["socket.connect refused"]
+
+
 def test_capture_environment_binds_private_roots_and_drops_credentials_and_overrides(tmp_path):
     inherited = {
         "PATH": "fixture",

@@ -353,8 +353,8 @@ DEPRECATION_REGISTRY: dict[str, DeprecationEntry] = {
         sunset_date="2026-12-15",
         warning=(
             "gemini-4-argon is deprecated and removed from Google AI Studio on 2026-12-15. "
-            "API requests automatically route to gemini-4-carbon at Carbon rates. "
-            "Recommended successor: gemini-4-carbon. Explicit selection is unchanged until that date."
+            "Existing projects route to gemini-4-carbon at Carbon rates. New projects cannot use Argon. "
+            "Select gemini-4-carbon explicitly."
         ),
         auto_migrate=False,
         match_prefix=False,

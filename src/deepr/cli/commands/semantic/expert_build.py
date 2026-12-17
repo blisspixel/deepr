@@ -11,6 +11,7 @@ from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.local_expert import build_command, local_formation_options
 from deepr.cli.commands.semantic.study_backend import build_study_backend
 from deepr.cli.companion import companion_work, print_companion
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.formation import FormationLimits, form_expert, read_formation_state
 from deepr.experts.profile import ExpertStore
 
@@ -86,7 +87,7 @@ def expert_build(
     """
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     try:
         if refresh_sources and no_discovery:
             raise ValueError("--refresh-sources and --no-discovery cannot be combined")

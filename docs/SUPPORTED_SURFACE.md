@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.23 current main, 2026-12-15. This document defines what users and host
+Status: v2.51.24 current main, 2026-12-17. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,15 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.24 highlights.** A base install reaches expert lookup without DOCX
+dependencies. Missing names return exit code 2 and recovery steps on stderr.
+New dashboard sessions use blue. Existing accent choices are preserved.
+A stale brief can deliver a recorded replacement and its literal passage
+within the same four-source limit. Inspect the [local comparison](validation/evidence-comparison-2026-12-17.md)
+before relying on this behavior. There is no new index, automatic revision,
+research team default or authority to spend. The [Gemini reader](design/model-currency-2026-12-17.md)
+supports final model steps and their citations offline.
 
 **v2.51.23 highlights.** Adds `$0` portable evidence brief export in Markdown
 and optional JSON Canvas 1.0 (`deepr expert export-brief`,
@@ -605,7 +614,10 @@ must not be described as usable capacity.
 - Attended OpenRouter research: explicit
   `deepr research --provider openrouter` after a stored key, owner ceiling,
   wallet credits, and `deepr budget authorize openrouter`. Omitting `--model`
-  defaults to `qwen/qwen3.8-flash`. Other catalog slugs stay explicit. One
+  defaults to `qwen/qwen3.8-flash`. This default failed the
+  [December 17 public check](validation/openrouter-2026-12-17.json).
+  Each confirmed request now checks public metadata for the exact slug.
+  Failure stops before reservation. Other catalog slugs stay explicit. One
   pinned no-tool completion, cache off, no fallbacks, settlement from
   `usage.cost`. MCP, schedules, automatic routing, and automatic fallback
   stay blocked.

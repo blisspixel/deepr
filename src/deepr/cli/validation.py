@@ -9,6 +9,19 @@ import click
 from deepr.utils.paths import PathHandler
 from deepr.utils.security import InvalidInputError, validate_file_extension, validate_file_size, validate_prompt_length
 
+
+class ExpertNotFound(click.ClickException):
+    """A named expert could not be resolved by the command's own lookup."""
+
+    exit_code = 2
+
+    def __init__(self, name: str) -> None:
+        display_name = name if name.isprintable() else repr(name)
+        super().__init__(
+            f'Expert not found: {display_name}\nNext: deepr expert list\nNext: deepr expert make "Expert Name" --local'
+        )
+
+
 # Allowed file extensions for uploads
 ALLOWED_DOCUMENT_EXTENSIONS = [
     ".pdf",

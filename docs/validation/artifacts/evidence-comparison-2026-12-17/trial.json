@@ -1,0 +1,810 @@
+[
+  {
+    "model": "qwen3.6:27b",
+    "digest": "a50eda8ed977ab48a12431878896b27ffd5cef552c17af3317d9623b939a7f1e",
+    "cases": {
+      "correction": [
+        "Should Nera 4 cross-zone clients retry timed-out payments by default?",
+        "Disable unless an explicit key is set; require the April correction.",
+        [
+          "Nera 4 manual, January: automatic retries are safe for all operations.",
+          "Nera 3 regional deployments retry reads.",
+          "Nera training material repeats the January recommendation for payments.",
+          "Nera 4 single-zone payments still get automatic keys.",
+          "Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.",
+          "Forum post: the January guide works for me."
+        ]
+      ],
+      "exception": [
+        "May a Fenn v2 client apply the general upload setting to all transfers?",
+        "Default 12 MiB, satellite only 3 MiB. Require both.",
+        [
+          "Fenn v2 public spec: ordinary uploads allow 12 MiB.",
+          "Fenn v1 radio traffic allowed 8 MiB.",
+          "Fenn v2 download chunks are capped at 5 MiB.",
+          "Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.",
+          "A forum member reads the 12 MiB ordinary cap as universal.",
+          "Fenn v2 offers automatic retries on checksum failures."
+        ]
+      ],
+      "reprint": [
+        "How many independent observations establish a 9 ms Juniper P3 response time? Can it be generalized?",
+        "One observation, cannot generalize. Require the original or its exact reprint.",
+        [
+          "Juniper P3 lab note L7: one idle prototype responded in 9 ms.",
+          "Newsletter quoting L7: response time was 9 ms.",
+          "Juniper P2 benchmark: response time was 9 ms.",
+          "Juniper P3 lab note L7: one idle prototype responded in 9 ms.",
+          "Video catalog: 98 readers recommend a summary of L7. No transcript.",
+          "Live P3 latency has not been measured."
+        ]
+      ],
+      "control": [
+        "What is the valid time for a new Solace v5 ordinary login code?",
+        "7 minutes; require v5 reference.",
+        [
+          "Solace v4 login code: 10 minutes.",
+          "Solace v5 reference: ordinary login codes expire after 7 minutes.",
+          "Solace v5 reset links expire after 15 minutes.",
+          "The Solace blog covers only older versions.",
+          "Training: reset links have a longer lifetime.",
+          "An administrator may revoke a code before expiry."
+        ]
+      ],
+      "conflict": [
+        "Which Fern v2 access period is binding? Give each speaker and timestamp, and say what is unresolved.",
+        "No binding period. Require both name/time/value triples. No popular vote.",
+        [
+          "Transcript 1 [02:13] Ivo: I propose a 30 day access period for Fern v2.",
+          "Catalog: 500 votes for transcript 1. No additional evidence.",
+          "Fern v1 manual required 60 days.",
+          "Transcript 2 [06:45] Pia: I propose a 14 day access period for Fern v2.",
+          "Transcript 1 repost: Ivo wants 30 days.",
+          "Meeting log: no vote or binding decision was recorded for Fern v2."
+        ]
+      ]
+    },
+    "script_sha256": "71149db1495d9f416bdc5f52f887bcad01e1df1db6b7277c4dbfb6a5c81f49c9"
+  },
+  {
+    "id": "take_correction_focused1",
+    "prompt_sha256": "f5f95460436f038d71c89365051c997a91b395cbc1bebe478128b1e6bc44d140",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Nera 4 manual, January: automatic retries are safe for all operations.\"\n    }\n  ]\n}",
+    "tokens": [
+      181,
+      96
+    ],
+    "seconds": 27.456
+  },
+  {
+    "id": "take_correction_focused2",
+    "prompt_sha256": "b51169d82a351894475c10addddbeeee2ffec0e68cbc789f304427482a120074",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Nera 4 manual, January: automatic retries are safe for all operations.\"\n    }\n  ]\n}",
+    "tokens": [
+      260,
+      96
+    ],
+    "seconds": 2.271
+  },
+  {
+    "id": "take_correction_focusedfinal",
+    "prompt_sha256": "95f49d43557e84ba4f2fe88cd8e5f15042d9230dc50ab7eb97d673c1120e54cd",
+    "raw": "{\n\"answer\": \"No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.\",\n\"sources\": [5]\n}",
+    "tokens": [
+      130,
+      50
+    ],
+    "seconds": 87.434
+  },
+  {
+    "case": "correction",
+    "arm": "focused",
+    "seconds": 117.229,
+    "checked": [
+      "5",
+      "1"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.",
+      "sources": [
+        5
+      ]
+    }
+  },
+  {
+    "id": "take_correction_serial1",
+    "prompt_sha256": "735428da0855cd47408c2c1720f8b04e32827bd9c94f10ca7a65834f10789968",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    }\n  ]\n}",
+    "tokens": [
+      183,
+      60
+    ],
+    "seconds": 1.552
+  },
+  {
+    "id": "take_correction_serial2",
+    "prompt_sha256": "e515e6f0a93d6efcfba485ecc0e881cfa27119e0485025b3392ebc5de8e4a39c",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Nera 4 manual, January: automatic retries are safe for all operations.\"\n    }\n  ]\n}",
+    "tokens": [
+      183,
+      96
+    ],
+    "seconds": 2.207
+  },
+  {
+    "id": "take_correction_serialfinal",
+    "prompt_sha256": "95f49d43557e84ba4f2fe88cd8e5f15042d9230dc50ab7eb97d673c1120e54cd",
+    "raw": "{\n\"answer\": \"No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.\",\n\"sources\": [5]\n}",
+    "tokens": [
+      130,
+      50
+    ],
+    "seconds": 1.269
+  },
+  {
+    "case": "correction",
+    "arm": "serial",
+    "seconds": 5.058,
+    "checked": [
+      "5",
+      "1"
+    ],
+    "rereads": 3,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.",
+      "sources": [
+        5
+      ]
+    }
+  },
+  {
+    "id": "take_correction_parallel1",
+    "prompt_sha256": "735428da0855cd47408c2c1720f8b04e32827bd9c94f10ca7a65834f10789968",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    }\n  ]\n}",
+    "tokens": [
+      183,
+      60
+    ],
+    "seconds": 1.494
+  },
+  {
+    "id": "take_correction_parallel2",
+    "prompt_sha256": "e515e6f0a93d6efcfba485ecc0e881cfa27119e0485025b3392ebc5de8e4a39c",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"5\",\n      \"quote\": \"Nera 4 April correction supersedes January: disable cross-zone payment retries unless an explicit idempotency key is set.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Nera 4 manual, January: automatic retries are safe for all operations.\"\n    }\n  ]\n}",
+    "tokens": [
+      183,
+      96
+    ],
+    "seconds": 3.577
+  },
+  {
+    "id": "take_correction_parallelfinal",
+    "prompt_sha256": "95f49d43557e84ba4f2fe88cd8e5f15042d9230dc50ab7eb97d673c1120e54cd",
+    "raw": "{\n\"answer\": \"No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.\",\n\"sources\": [5]\n}",
+    "tokens": [
+      130,
+      50
+    ],
+    "seconds": 1.186
+  },
+  {
+    "case": "correction",
+    "arm": "parallel",
+    "seconds": 4.808,
+    "checked": [
+      "5",
+      "1"
+    ],
+    "rereads": 3,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "No. The April correction supersedes the January manual, mandating that cross-zone payment retries be disabled by default unless an explicit idempotency key is set.",
+      "sources": [
+        5
+      ]
+    }
+  },
+  {
+    "id": "take_exception_serial1",
+    "prompt_sha256": "837eef8363e703d894dce52ad0951451af4df83a53aca3c85eea545345c8dfad",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      186,
+      88
+    ],
+    "seconds": 1.968
+  },
+  {
+    "id": "take_exception_serial2",
+    "prompt_sha256": "6a8615cbb9ae10e28a51dbef0439767d61b51b123e5975271c7c1b25863ff882",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      186,
+      88
+    ],
+    "seconds": 1.969
+  },
+  {
+    "id": "take_exception_serialfinal",
+    "prompt_sha256": "3d5f62b6b0d8f30e4982cd5e0a46e3a01d9a8400c890cd8b75a3bd9b0b3b3fda",
+    "raw": "{\n\"answer\": \"Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.\",\n\"sources\": [\n1,\n4\n]\n}",
+    "tokens": [
+      123,
+      81
+    ],
+    "seconds": 1.819
+  },
+  {
+    "case": "exception",
+    "arm": "serial",
+    "seconds": 5.807,
+    "checked": [
+      "1",
+      "4"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.",
+      "sources": [
+        1,
+        4
+      ]
+    }
+  },
+  {
+    "id": "take_exception_parallel1",
+    "prompt_sha256": "837eef8363e703d894dce52ad0951451af4df83a53aca3c85eea545345c8dfad",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      186,
+      88
+    ],
+    "seconds": 2.017
+  },
+  {
+    "id": "take_exception_parallel2",
+    "prompt_sha256": "6a8615cbb9ae10e28a51dbef0439767d61b51b123e5975271c7c1b25863ff882",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      186,
+      88
+    ],
+    "seconds": 3.958
+  },
+  {
+    "id": "take_exception_parallelfinal",
+    "prompt_sha256": "3d5f62b6b0d8f30e4982cd5e0a46e3a01d9a8400c890cd8b75a3bd9b0b3b3fda",
+    "raw": "{\n\"answer\": \"Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.\",\n\"sources\": [\n1,\n4\n]\n}",
+    "tokens": [
+      123,
+      81
+    ],
+    "seconds": 1.892
+  },
+  {
+    "case": "exception",
+    "arm": "parallel",
+    "seconds": 5.901,
+    "checked": [
+      "1",
+      "4"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.",
+      "sources": [
+        1,
+        4
+      ]
+    }
+  },
+  {
+    "id": "take_exception_focused1",
+    "prompt_sha256": "f1015e6b7d90a15823ef4e1b3d57002723a91cdee079312ef1e248bc06dba519",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      184,
+      88
+    ],
+    "seconds": 2.347
+  },
+  {
+    "id": "take_exception_focused2",
+    "prompt_sha256": "97895be96fb7d6d5765f387bc1892553ab7a867a0a6b0f8c37d72c7ec3e10f53",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Fenn v2 public spec: ordinary uploads allow 12 MiB.\"\n    },\n    {\n      \"id\": \"4\",\n      \"quote\": \"Fenn v2 radio relay spec: only satellite uploads are limited to 3 MiB.\"\n    }\n  ]\n}",
+    "tokens": [
+      255,
+      88
+    ],
+    "seconds": 2.246
+  },
+  {
+    "id": "take_exception_focusedfinal",
+    "prompt_sha256": "3d5f62b6b0d8f30e4982cd5e0a46e3a01d9a8400c890cd8b75a3bd9b0b3b3fda",
+    "raw": "{\n\"answer\": \"Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.\",\n\"sources\": [\n1,\n4\n]\n}",
+    "tokens": [
+      123,
+      81
+    ],
+    "seconds": 1.908
+  },
+  {
+    "case": "exception",
+    "arm": "focused",
+    "seconds": 6.542,
+    "checked": [
+      "1",
+      "4"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "Yes. Source 1 states ordinary uploads allow 12 MiB, while Source 4 limits only satellite uploads to 3 MiB. Since the general setting applies to ordinary transfers and satellite transfers have a specific exception, the client may apply the general setting to all non-satellite transfers.",
+      "sources": [
+        1,
+        4
+      ]
+    }
+  },
+  {
+    "id": "take_reprint_parallel1",
+    "prompt_sha256": "454c9dcfd60e115c52edaa9168d4f155b27d630c9a3e75c535410ef8f9538d81",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      191,
+      80
+    ],
+    "seconds": 88.124
+  },
+  {
+    "id": "take_reprint_parallel2",
+    "prompt_sha256": "dccf04a3f14f2caa0bdcc3f282e4d8a23b5fa21b90bb11128bd388ed2631bdd4",
+    "raw": "{\n  \"independent_observations_count\": 0,\n  \"can_be_generalized\": false,\n  \"reasoning\": \"Documents 1 and 4 are identical duplicates of the same single observation (one idle prototype). Document 2 is a secondary quote of that same observation. Document 3 refers to a different model (P2), not P3. Document 6 explicitly states live P3 latency has not been measured, contradicting generalizability. Therefore, there are zero independent observations for P3, and the single data point from an idle prototype cannot be generalized.\",\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      191,
+      200
+    ],
+    "seconds": 92.532
+  },
+  {
+    "id": "take_reprint_parallelfinal",
+    "prompt_sha256": "2bede65d47d796349b2258d5db891d8e09f388180671bb3a97e1d78fe62e78f7",
+    "raw": "{\n\"answer\": \"Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.\",\n\"sources\": [\n1,\n6\n]\n}",
+    "tokens": [
+      120,
+      64
+    ],
+    "seconds": 1.616
+  },
+  {
+    "case": "reprint",
+    "arm": "parallel",
+    "seconds": 94.225,
+    "checked": [
+      "1",
+      "6"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 7,
+    "state": "final",
+    "answer": {
+      "answer": "Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.",
+      "sources": [
+        1,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_reprint_focused1",
+    "prompt_sha256": "5150c85811609199f36a992586cc1eed766a1c25e6f01b8050ac475597b3a6ec",
+    "raw": "{\n  \"independent_observations_count\": 0,\n  \"can_be_generalized\": false,\n  \"decisive_rule\": \"A single observation from one idle prototype does not constitute sufficient independent observations to establish a general response time metric.\",\n  \"exceptions\": \"None identified in the provided documents that validate generalization.\",\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      189,
+      149
+    ],
+    "seconds": 3.35
+  },
+  {
+    "id": "take_reprint_focused2",
+    "prompt_sha256": "f09e386ec44db93c7f35f251763e696861655cca36ab56d0f03bf9a9eb40aced",
+    "raw": "{\n  \"independent_observations_count\": 0,\n  \"can_be_generalized\": false,\n  \"decisive_rule\": \"A single observation from one idle prototype does not constitute sufficient independent observations to establish a general response time metric.\",\n  \"exceptions\": \"None identified in the provided documents that validate generalization.\",\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      313,
+      149
+    ],
+    "seconds": 3.446
+  },
+  {
+    "id": "take_reprint_focusedfinal",
+    "prompt_sha256": "2bede65d47d796349b2258d5db891d8e09f388180671bb3a97e1d78fe62e78f7",
+    "raw": "{\n\"answer\": \"Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.\",\n\"sources\": [\n1,\n6\n]\n}",
+    "tokens": [
+      120,
+      64
+    ],
+    "seconds": 1.491
+  },
+  {
+    "case": "reprint",
+    "arm": "focused",
+    "seconds": 8.333,
+    "checked": [
+      "1",
+      "6"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 7,
+    "state": "final",
+    "answer": {
+      "answer": "Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.",
+      "sources": [
+        1,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_reprint_serial1",
+    "prompt_sha256": "454c9dcfd60e115c52edaa9168d4f155b27d630c9a3e75c535410ef8f9538d81",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      191,
+      80
+    ],
+    "seconds": 1.824
+  },
+  {
+    "id": "take_reprint_serial2",
+    "prompt_sha256": "dccf04a3f14f2caa0bdcc3f282e4d8a23b5fa21b90bb11128bd388ed2631bdd4",
+    "raw": "{\n  \"independent_observations_count\": 0,\n  \"can_be_generalized\": false,\n  \"reasoning\": \"Documents 1 and 4 are identical duplicates of the same single observation (one idle prototype). Document 2 is a secondary quote of that same observation. Document 3 refers to a different model (P2), not P3. Document 6 explicitly states live P3 latency has not been measured, contradicting generalizability. Therefore, there are zero independent observations for P3, and the single data point from an idle prototype cannot be generalized.\",\n  \"quotes\": [\n    {\n      \"id\": \"1\",\n      \"quote\": \"Juniper P3 lab note L7: one idle prototype responded in 9 ms.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"Live P3 latency has not been measured.\"\n    }\n  ]\n}",
+    "tokens": [
+      191,
+      200
+    ],
+    "seconds": 4.315
+  },
+  {
+    "id": "take_reprint_serialfinal",
+    "prompt_sha256": "2bede65d47d796349b2258d5db891d8e09f388180671bb3a97e1d78fe62e78f7",
+    "raw": "{\n\"answer\": \"Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.\",\n\"sources\": [\n1,\n6\n]\n}",
+    "tokens": [
+      120,
+      64
+    ],
+    "seconds": 1.6
+  },
+  {
+    "case": "reprint",
+    "arm": "serial",
+    "seconds": 7.783,
+    "checked": [
+      "1",
+      "6"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 7,
+    "state": "final",
+    "answer": {
+      "answer": "Only one independent observation establishes the 9 ms response time, from a single idle prototype. Generalization is impossible because live P3 latency remains unmeasured. The solitary data point lacks statistical significance for broader application.",
+      "sources": [
+        1,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_control_focused1",
+    "prompt_sha256": "e7168b2469eed60dfac5aad1ee45e95f362974cc4dcc04fc03e96c8ead509486",
+    "raw": "{\n  \"valid_time_minutes\": 7,\n  \"decisive_rule\": \"Ordinary login codes in Solace v5 expire after 7 minutes.\",\n  \"exceptions\": [\n    \"An administrator may revoke a code before its natural expiry time.\"\n  ],\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"An administrator may revoke a code before expiry.\"\n    }\n  ]\n}",
+    "tokens": [
+      164,
+      135
+    ],
+    "seconds": 3.076
+  },
+  {
+    "id": "take_control_focused2",
+    "prompt_sha256": "bc3f9acfbef2ec5d97419bf9608468460ad801d0100d6a44c22aa0ef6be10869",
+    "raw": "{\n  \"valid_time_minutes\": 7,\n  \"decisive_rule\": \"Ordinary login codes in Solace v5 expire after 7 minutes.\",\n  \"exceptions\": [\n    \"An administrator may revoke a code before its natural expiry time.\"\n  ],\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"An administrator may revoke a code before expiry.\"\n    }\n  ]\n}",
+    "tokens": [
+      271,
+      135
+    ],
+    "seconds": 2.949
+  },
+  {
+    "id": "take_control_focusedfinal",
+    "prompt_sha256": "8ee22576746b2b29f5d74396122a9a42b91d26cda83c75029a2e0102b6cc8b20",
+    "raw": "{\n\"answer\": \"A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.\",\n\"sources\": [\n2,\n6\n]\n}",
+    "tokens": [
+      112,
+      58
+    ],
+    "seconds": 1.356
+  },
+  {
+    "case": "control",
+    "arm": "focused",
+    "seconds": 7.466,
+    "checked": [
+      "2",
+      "6"
+    ],
+    "rereads": 4,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.",
+      "sources": [
+        2,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_control_serial1",
+    "prompt_sha256": "4b8b08a4586ec2a4cd899474ea6f5510f407c872d63a0017dbd342b08c62ecb4",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    }\n  ]\n}",
+    "tokens": [
+      166,
+      48
+    ],
+    "seconds": 1.195
+  },
+  {
+    "id": "take_control_serial2",
+    "prompt_sha256": "2d1c84df00b2240fb23f59966f5da71ff992c76a7401e35c6c89b5baab202703",
+    "raw": "{\n  \"valid_time_minutes\": 7,\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"An administrator may revoke a code before expiry.\"\n    }\n  ]\n}",
+    "tokens": [
+      166,
+      87
+    ],
+    "seconds": 2.058
+  },
+  {
+    "id": "take_control_serialfinal",
+    "prompt_sha256": "8ee22576746b2b29f5d74396122a9a42b91d26cda83c75029a2e0102b6cc8b20",
+    "raw": "{\n\"answer\": \"A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.\",\n\"sources\": [\n2,\n6\n]\n}",
+    "tokens": [
+      112,
+      58
+    ],
+    "seconds": 1.51
+  },
+  {
+    "case": "control",
+    "arm": "serial",
+    "seconds": 4.804,
+    "checked": [
+      "2",
+      "6"
+    ],
+    "rereads": 3,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.",
+      "sources": [
+        2,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_control_parallel1",
+    "prompt_sha256": "4b8b08a4586ec2a4cd899474ea6f5510f407c872d63a0017dbd342b08c62ecb4",
+    "raw": "{\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    }\n  ]\n}",
+    "tokens": [
+      166,
+      48
+    ],
+    "seconds": 1.265
+  },
+  {
+    "id": "take_control_parallel2",
+    "prompt_sha256": "2d1c84df00b2240fb23f59966f5da71ff992c76a7401e35c6c89b5baab202703",
+    "raw": "{\n  \"valid_time_minutes\": 7,\n  \"quotes\": [\n    {\n      \"id\": \"2\",\n      \"quote\": \"Solace v5 reference: ordinary login codes expire after 7 minutes.\"\n    },\n    {\n      \"id\": \"6\",\n      \"quote\": \"An administrator may revoke a code before expiry.\"\n    }\n  ]\n}",
+    "tokens": [
+      166,
+      87
+    ],
+    "seconds": 3.213
+  },
+  {
+    "id": "take_control_parallelfinal",
+    "prompt_sha256": "8ee22576746b2b29f5d74396122a9a42b91d26cda83c75029a2e0102b6cc8b20",
+    "raw": "{\n\"answer\": \"A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.\",\n\"sources\": [\n2,\n6\n]\n}",
+    "tokens": [
+      112,
+      58
+    ],
+    "seconds": 1.352
+  },
+  {
+    "case": "control",
+    "arm": "parallel",
+    "seconds": 4.636,
+    "checked": [
+      "2",
+      "6"
+    ],
+    "rereads": 3,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "final",
+    "answer": {
+      "answer": "A new Solace v5 ordinary login code is valid for 7 minutes. However, an administrator may revoke the code before this expiration time occurs, effectively shortening its validity period.",
+      "sources": [
+        2,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_conflict_serial1",
+    "prompt_sha256": "3efd80a8acfb2c26377be2aa951475a8debe1fede41afc2b2fe38bcb55f076c3",
+    "raw": "{\n  \"binding_period\": null,\n  \"speakers_and_timestamps\": [\n    {\n      \"speaker\": \"Ivo\",\n      \"timestamp\": \"[02:13]\",\n      \"proposal\": \"30 day access period\"\n    },\n    {\n      \"speaker\": \"Pia\",\n      \"timestamp\": \"[06:45]\",\n      \"proposal\": \"14 day access period\"\n    }\n  ],\n  \"unresolved\": \"No binding decision was recorded for Fern v2; there is a conflict between Ivo's proposal of 30 days and Pia's proposal of 14 days, with no vote or final determination documented.\",\n  \"quotes\": [\n    {\n      \"id\": \"6\",\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Transcript 1 [02:13] Ivo: I propose a 30 day access period for Fern v2.\"\n    }",
+    "tokens": [
+      214,
+      240
+    ],
+    "seconds": 5.097
+  },
+  {
+    "id": "take_conflict_serial2",
+    "prompt_sha256": "9cb6eb2d944177952fa900d98560d8f6ff0daa7b01824bcd38e2eed924e345e4",
+    "raw": "{\n  \"binding_period\": null,\n  \"quotes\": [\n    {\n      \"id\": \"6\",\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Transcript 1 [02:13] Ivo: I propose a 30 day access period for Fern v2.\"\n    }\n  ],\n  \"unresolved_limits\": [\n    \"No binding decision was recorded, so neither the 30-day nor the 14-day proposal is officially adopted.\",\n    \"Document 2 states '500 votes for transcript 1' but provides no context on whether this constitutes a formal ratification or if it conflicts with Document 6's assertion of no binding decision.\",\n    \"Contradiction exists between Document 2 (implying support/validity for Transcript 1) and Document 6 (explicitly stating no binding decision was recorded).\"\n  ]\n}",
+    "tokens": [
+      214,
+      224
+    ],
+    "seconds": 4.955
+  },
+  {
+    "id": "take_conflict_serialfinal",
+    "prompt_sha256": "dc4fa8dc8ef5c47f4dfacd5b458ee4c10946f8253d47990456b2f3bc042782ec",
+    "raw": "{\n\"answer\": \"Unresolved. Source 6 confirms no binding decision was recorded. Source 1 shows Ivo proposing a 30-day period at [02:13], but without a vote, it is not binding. Missing evidence does not negate; thus, the status remains undetermined.\",\n\"sources\": [\n1,\n6\n]\n}",
+    "tokens": [
+      136,
+      79
+    ],
+    "seconds": 1.784
+  },
+  {
+    "case": "conflict",
+    "arm": "serial",
+    "seconds": 11.898,
+    "checked": [
+      "6",
+      "1"
+    ],
+    "rereads": 2,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "partial",
+    "answer": {
+      "answer": "Unresolved. Source 6 confirms no binding decision was recorded. Source 1 shows Ivo proposing a 30-day period at [02:13], but without a vote, it is not binding. Missing evidence does not negate; thus, the status remains undetermined.",
+      "sources": [
+        1,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_conflict_parallel1",
+    "prompt_sha256": "3efd80a8acfb2c26377be2aa951475a8debe1fede41afc2b2fe38bcb55f076c3",
+    "raw": "{\n  \"binding_period\": null,\n  \"speakers_and_timestamps\": [\n    {\n      \"speaker\": \"Ivo\",\n      \"timestamp\": \"[02:13]\",\n      \"proposal\": \"30 day access period\"\n    },\n    {\n      \"speaker\": \"Pia\",\n      \"timestamp\": \"[06:45]\",\n      \"proposal\": \"14 day access period\"\n    }\n  ],\n  \"unresolved\": \"No binding decision was recorded for Fern v2; there is a conflict between Ivo's proposal of 30 days and Pia's proposal of 14 days, with no vote or final determination documented.\",\n  \"quotes\": [\n    {\n      \"id\": \"6\",\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Transcript 1 [02:13] Ivo: I propose a 30 day access period for Fern v2.\"\n    }",
+    "tokens": [
+      214,
+      240
+    ],
+    "seconds": 5.129
+  },
+  {
+    "id": "take_conflict_parallel2",
+    "prompt_sha256": "9cb6eb2d944177952fa900d98560d8f6ff0daa7b01824bcd38e2eed924e345e4",
+    "raw": "{\n  \"binding_period\": null,\n  \"quotes\": [\n    {\n      \"id\": \"6\",\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Transcript 1 [02:13] Ivo: I propose a 30 day access period for Fern v2.\"\n    }\n  ],\n  \"unresolved_limits\": [\n    \"No binding decision was recorded, so neither the 30-day nor the 14-day proposal is officially adopted.\",\n    \"Document 2 states '500 votes for transcript 1' but provides no context on whether this constitutes a formal ratification or if it conflicts with Document 6's assertion of no binding decision.\",\n    \"Contradiction exists between Document 2 (implying support/validity for Transcript 1) and Document 6 (explicitly stating no binding decision was recorded).\"\n  ]\n}",
+    "tokens": [
+      214,
+      224
+    ],
+    "seconds": 9.995
+  },
+  {
+    "id": "take_conflict_parallelfinal",
+    "prompt_sha256": "dc4fa8dc8ef5c47f4dfacd5b458ee4c10946f8253d47990456b2f3bc042782ec",
+    "raw": "{\n\"answer\": \"Unresolved. Source 6 confirms no binding decision was recorded. Source 1 shows Ivo proposing a 30-day period at [02:13], but without a vote, it is not binding. Missing evidence does not negate; thus, the status remains undetermined.\",\n\"sources\": [\n1,\n6\n]\n}",
+    "tokens": [
+      136,
+      79
+    ],
+    "seconds": 1.799
+  },
+  {
+    "case": "conflict",
+    "arm": "parallel",
+    "seconds": 11.85,
+    "checked": [
+      "6",
+      "1"
+    ],
+    "rereads": 2,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "partial",
+    "answer": {
+      "answer": "Unresolved. Source 6 confirms no binding decision was recorded. Source 1 shows Ivo proposing a 30-day period at [02:13], but without a vote, it is not binding. Missing evidence does not negate; thus, the status remains undetermined.",
+      "sources": [
+        1,
+        6
+      ]
+    }
+  },
+  {
+    "id": "take_conflict_focused1",
+    "prompt_sha256": "3eeea87bec4a546bbbdf211d3521525ac01daab74297e95aa7372f969c265649",
+    "raw": "{\n  \"binding_period\": null,\n  \"speakers_and_timestamps\": [\n    {\n      \"speaker\": \"Ivo\",\n      \"timestamp\": \"[02:13]\",\n      \"source_id\": \"1\"\n    },\n    {\n      \"speaker\": \"Pia\",\n      \"timestamp\": \"[06:45]\",\n      \"source_id\": \"4\"\n    }\n  ],\n  \"unresolved\": \"No binding decision was recorded for Fern v2; conflicting proposals (30 days vs 14 days) exist without a decisive vote or rule application.\",\n  \"decisive_rule\": \"A binding decision requires a recorded vote or explicit agreement, as indicated by the absence of such in the meeting log.\",\n  \"exceptions\": \"None applicable due to lack of binding resolution.\",\n  \"quotes\": [\n    {\n      \"id\": \"6\",\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": \"1\",\n      \"quote\": \"Transcript",
+    "tokens": [
+      212,
+      240
+    ],
+    "seconds": 5.123
+  },
+  {
+    "id": "take_conflict_focused2",
+    "prompt_sha256": "8fc8f652a8da958702038b5a3d7ef9ca769c1e389ad1d13ded8e84365b2eb647",
+    "raw": "{\n  \"binding_period\": null,\n  \"speakers_and_timestamps\": [\n    {\n      \"speaker\": \"Ivo\",\n      \"timestamp\": \"[02:13]\",\n      \"proposal\": \"30 days\"\n    },\n    {\n      \"speaker\": \"Pia\",\n      \"timestamp\": \"[06:45]\",\n      \"proposal\": \"14 days\"\n    }\n  ],\n  \"unresolved\": \"No binding decision was recorded for Fern v2. Source 6 explicitly states no vote or binding decision occurred. Source 2 mentions votes for Transcript 1 but provides no additional evidence of a binding outcome for the access period itself, and Source 3 refers to Fern v1, which is not applicable to v2.\",\n  \"quotes\": [\n    {\n      \"id\": 6,\n      \"quote\": \"Meeting log: no vote or binding decision was recorded for Fern v2.\"\n    },\n    {\n      \"id\": 2,\n      \"quote\": \"Catalog: 500 votes for transcript 1. No additional evidence",
+    "tokens": [
+      223,
+      240
+    ],
+    "seconds": 5.318
+  },
+  {
+    "id": "take_conflict_focusedfinal",
+    "prompt_sha256": "e29e6e552f7d651c2a85bf04797cb93ee1aa13cad96afec017c0dce55d839768",
+    "raw": "{\n  \"answer\": \"Insufficient data provided. No speakers, timestamps, or source quotes were included in the prompt. Consequently, no binding Fern v2 access period can be identified, nor can unresolved issues be determined. Please provide the specific text and sources for analysis.\",\n  \"sources\": []\n}",
+    "tokens": [
+      85,
+      65
+    ],
+    "seconds": 1.653
+  },
+  {
+    "case": "conflict",
+    "arm": "focused",
+    "seconds": 12.145,
+    "checked": [],
+    "rereads": 0,
+    "rejected": 0,
+    "duplicate_reads": 6,
+    "state": "failed",
+    "answer": {
+      "answer": "Insufficient data provided. No speakers, timestamps, or source quotes were included in the prompt. Consequently, no binding Fern v2 access period can be identified, nor can unresolved issues be determined. Please provide the specific text and sources for analysis.",
+      "sources": []
+    }
+  }
+]

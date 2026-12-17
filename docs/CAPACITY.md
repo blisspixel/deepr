@@ -82,7 +82,11 @@ openrouter-check` makes at most seven pinned, public, no-key metadata requests
 and verifies the selected provider tag, rejects a base tag if it would admit
 another non-tier variant, and bounds reachable prompt, completion, cache-read,
 cache-write, reasoning, and fixed-request prices. Unclassified price fields
-and negative discount markups fail closed. Unauthenticated endpoint metadata
+and negative discount markups fail closed. The attended path repeats this
+check for just the proposed slug after confirmation and before reservation.
+It sends no key or prompt during this check. The [December 17 observation](validation/openrouter-2026-12-17.json)
+refused the Qwen default, Kimi, DeepSeek and Sol. Check the exact slug before
+planning a run. Unauthenticated endpoint metadata
 is observed current behavior, not stable unattended dispatch authority. The
 proposed request posture disables OpenRouter response caching, requests router
 metadata, and forbids explicit prompt-cache controls, fallbacks, service

@@ -192,7 +192,8 @@ export default function CostIntelligence() {
           <div>
             <p className="text-sm font-medium text-foreground">Paid API dispatch is frozen</p>
             <p className="text-sm text-muted-foreground mt-0.5">
-              {summary.freeze_reason || 'The effective monthly paid API ceiling is $0.'} Local and proven plan-quota capacity remain available.
+              {summary.freeze_reason || 'The effective monthly paid API ceiling is $0.'}
+              <span className="block">Check local readiness with <code>deepr capacity</code>. Plan quota is read-only.</span>
             </p>
           </div>
         </div>
@@ -205,7 +206,7 @@ export default function CostIntelligence() {
               {formatCurrency(summary.spend_wallet_available)} of {formatCurrency(summary.spend_wallet_authorized)} is available.
               Every positive-cost API ledger event and active hold draws down this total. This is a local Deepr ceiling,
               not provider prepaid credit. Provider prepaid-no-overage or a hard provider ceiling must also be verified
-              before dispatch. Local and verified plan-quota work does not draw it down.
+              before dispatch. Local work leaves the wallet unchanged.
             </p>
           </div>
         </div>

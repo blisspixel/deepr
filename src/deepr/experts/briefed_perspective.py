@@ -35,11 +35,14 @@ def confidence_for_coverage(coverage: str) -> float:
     return COVERAGE_CONFIDENCE.get(coverage, 0.0)
 
 
-def _freshness_fallback_blocks(brief: Any, study: Any, corpus: Any) -> tuple[dict[str, Any] | None, list[Any]]:
+def _freshness_fallback_blocks(
+    brief: Any, study: Any, corpus: Any, question: str
+) -> tuple[dict[str, Any] | None, list[Any]]:
     """Evaluate brief freshness when a receipt exists and build source fallback blocks if stale."""
     if not getattr(brief, "freshness_receipt", None) or corpus is None:
         return None, []
     from deepr.experts.brief_freshness import BriefFreshnessReceipt, entry_in_scope, evaluate_brief_freshness
+    from deepr.experts.consult_context import reference_window
     from deepr.experts.consult_prompt import PacketBlock
 
     verdict = evaluate_brief_freshness(brief, study=study, entries=list(corpus.entries.values()))
@@ -49,25 +52,37 @@ def _freshness_fallback_blocks(brief: Any, study: Any, corpus: Any) -> tuple[dic
     blocks: list[Any] = [
         PacketBlock(
             f"FRESHNESS GUARD NOTICE ({verdict.status}): {'; '.join(verdict.reasons)} "
-            "Treat the cached brief below as historical only; rely on the active retained source passages.",
+            "Treat the cached brief below as historical only. Check the scope and dates of the retained passages. "
+            "The excerpts are incomplete. Disclose conflicts and gaps.",
             key="freshness:notice",
         )
     ]
     if receipt is not None:
-        active_in_scope = [
-            entry
-            for entry in sorted(corpus.entries.values(), key=lambda e: (e.fetched_at or e.added_at or "", e.sha256))
-            if entry.is_active and entry_in_scope(entry, receipt.resolved_scope)
-        ]
+        successors = {corpus.entries[sha].superseded_by for sha in verdict.superseded_sources}
+        additions = set(verdict.added_in_scope_sources)
+        active_in_scope = sorted(
+            (e for e in corpus.active_entries() if entry_in_scope(e, receipt.resolved_scope)),
+            key=lambda e: (e.sha256 in successors, e.sha256 in additions, e.fetched_at or e.added_at, e.sha256),
+            reverse=True,
+        )
         for entry in active_in_scope[:4]:
-            text = corpus.read(entry.sha256)
+            text = corpus.read_verified(entry.sha256)
             if not text:
+                blocks.append(
+                    PacketBlock(
+                        f"Retained source [{entry.sha256[:12]}] unavailable or mismatched. Its claims are unchecked.",
+                        key=f"freshness_missing:{entry.sha256[:12]}",
+                    )
+                )
                 continue
+            _, start, passage = reference_window(question, text[:240_000], size=2000)
             blocks.append(
                 PacketBlock(
                     f"Active retained source fallback [{entry.sha256[:12]}] ({entry.origin_key}, "
-                    f"trust={entry.trust_class}, fetched={entry.fetched_at or 'unrecorded'}):\n{text[:2000]}",
+                    f"trust={entry.trust_class}, fetched={entry.fetched_at or 'unrecorded'}, "
+                    f"chars=[{start},{start + len(passage)})):\n{passage}",
                     key=f"freshness_fallback:{entry.sha256[:12]}",
+                    passages=(entry.sha256,),
                 )
             )
     return verdict.to_dict(), blocks
@@ -77,7 +92,7 @@ def load_consult_context(
     query: str, name: str, semantic_ranking: list[str] | None = None, routing_note: str = ""
 ) -> Any:
     """Assemble the studied layers for this question, or None if unbriefed."""
-    from deepr.experts.consult_context import build_consult_context, load_brief, load_study
+    from deepr.experts.consult_context import build_consult_context, gather_source_observations, load_brief, load_study
     from deepr.experts.corpus_store import CorpusStore
     from deepr.experts.expert_layout import part_in
     from deepr.experts.paths import canonical_expert_dir
@@ -100,10 +115,13 @@ def load_consult_context(
         semantic_ranking=semantic_ranking,
         routing_note=routing_note,
     )
-    verdict_dict, fallback_blocks = _freshness_fallback_blocks(brief, study, corpus)
+    verdict_dict, fallback_blocks = _freshness_fallback_blocks(brief, study, corpus, query)
     if verdict_dict is not None:
         context.freshness_verdict = verdict_dict
         context.freshness_fallback_blocks = fallback_blocks
+        if fallback_blocks:
+            shas = tuple(sha for block in fallback_blocks for sha in block.passages)
+            context.source_observed = gather_source_observations(context, corpus, extra_shas=shas)
     return context
 
 

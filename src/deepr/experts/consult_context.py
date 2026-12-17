@@ -303,7 +303,7 @@ def gather_sources(findings: list[StudyFinding], corpus: CorpusStore) -> list[tu
         if len(seen) >= _MAX_SOURCES:
             break
         entry = corpus.entries.get(sha)
-        text = corpus.read(sha)
+        text = corpus.read_verified(sha)
         if entry is None or not text:
             continue
         seen.append((sha, entry.origin_key, _source_passage(text, anchors, _SOURCE_SPAN_CHARS)))
@@ -312,7 +312,7 @@ def gather_sources(findings: list[StudyFinding], corpus: CorpusStore) -> list[tu
 
 def gather_finding_sources(context: ConsultContext, corpus: CorpusStore) -> dict[str, tuple[str, str, str]]:
     """Keep the actual supporting window for each finding in the selected sources."""
-    retained = {sha: (origin, corpus.read(sha) or "") for sha, origin, _ in context.sources}
+    retained = {sha: (origin, text) for sha, origin, _ in context.sources if (text := corpus.read_verified(sha))}
     windows = {}
     for finding in context.findings:
         for sha in finding.corpus_shas:
@@ -325,7 +325,7 @@ def gather_finding_sources(context: ConsultContext, corpus: CorpusStore) -> dict
 
 def _source_readable(corpus: CorpusStore, sha: str) -> bool:
     entry = corpus.entries.get(sha)
-    return entry is not None and bool(corpus.read(sha))
+    return entry is not None and bool(corpus.read_verified(sha))
 
 
 def gather_source_bundles(context: ConsultContext, corpus: CorpusStore) -> dict[str, dict[str, list[str]]]:
@@ -358,6 +358,17 @@ def gather_source_bundles(context: ConsultContext, corpus: CorpusStore) -> dict[
     return bundles
 
 
+def reference_window(question: str, text: str, *, size: int = 1400) -> tuple[int, int, str]:
+    """Locate a literal window by token overlap. Ties keep the earliest offset."""
+    query = _tokens(question)
+    score, start = max(
+        ((_overlap(query, text[i : i + size]), i) for i in range(0, len(text), 800)),
+        key=lambda item: item[0],
+        default=(0, 0),
+    )
+    return score, start, text[start : start + size]
+
+
 def gather_reference_passages(question: str, corpus: CorpusStore) -> list[tuple[str, str, str]]:
     """Route into a bounded reference library by overlap, never assert entailment."""
     query = _tokens(question)
@@ -365,16 +376,16 @@ def gather_reference_passages(question: str, corpus: CorpusStore) -> list[tuple[
         return []
     candidates = []
     for entry, text in corpus.load_study_material(max_chars=240_000):
-        windows = [(_overlap(query, text[start : start + 1400]), start) for start in range(0, len(text), 800)]
-        if windows:
-            score, start = max(windows, key=lambda item: (item[0], -item[1]))
-            if score:
-                candidates.append((score, entry.sha256, entry.origin_key, text[start : start + 1400]))
+        score, _, passage = reference_window(question, text)
+        if score:
+            candidates.append((score, entry.sha256, entry.origin_key, passage))
     candidates.sort(key=lambda item: (-item[0], item[1]))
     return [(sha, origin, passage) for _, sha, origin, passage in candidates[:4]]
 
 
-def gather_source_observations(context: ConsultContext, corpus: CorpusStore) -> dict[str, dict[str, str]]:
+def gather_source_observations(
+    context: ConsultContext, corpus: CorpusStore, *, extra_shas: tuple[str, ...] = ()
+) -> dict[str, dict[str, str]]:
     """Recorded fetch time, publisher and declared kind for each assembled passage.
 
     This copies index metadata. It does not infer a date from source text or
@@ -382,7 +393,7 @@ def gather_source_observations(context: ConsultContext, corpus: CorpusStore) -> 
     """
     shas = [sha for sha, _, _ in (*context.sources, *context.reference_passages, *context.finding_sources.values())]
     observed: dict[str, dict[str, str]] = {}
-    for sha in shas:
+    for sha in (*shas, *extra_shas):
         entry = corpus.entries.get(sha)
         observed[sha] = {
             "fetched_at": str(getattr(entry, "fetched_at", "") or "").strip(),

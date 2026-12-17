@@ -8,6 +8,7 @@ import click
 
 from deepr.cli.colors import console, print_error, print_info, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 
 
 def _load_reconciliation_state(name: str):
@@ -17,7 +18,7 @@ def _load_reconciliation_state(name: str):
     store = ExpertStore(create=False)
     expert_dir = store.find_existing_dir(name)
     if expert_dir is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     profile = store.load(name, persist_migration=False)
     if profile is None or store.find_existing_dir(profile.name) != expert_dir:
         raise click.ClickException(f"Expert profile identity does not match its directory: {name}")

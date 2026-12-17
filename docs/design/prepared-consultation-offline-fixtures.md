@@ -66,7 +66,8 @@ and raw source bodies must match the packet's observation hashes exactly.
 Markdown and graph must equal the owning renderer's projections of that packet.
 Final delivered-message and answer identities belong to later append-only
 receipts and cannot enter the preparation content hash. Native Windows ACL
-support currently requires the existing full/docs environment's pywin32;
-a clean core installation remains unqualified and missing APIs fail closed.
+support requires pywin32, declared for Windows in the `preparation` extra
+and included in `full`. The base wheel alone does not install it. Missing
+APIs fail closed.
 File and parent-directory fsync use the existing atomic writer where supported;
 this does not claim portable Windows power-loss directory durability.

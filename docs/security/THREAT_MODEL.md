@@ -1,6 +1,23 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.23. Last reviewed: 2026-12-15.
+Status: current with Deepr v2.51.24. Last reviewed: 2026-12-17.
+Attended OpenRouter research rechecks the exact public route before a hold.
+The metadata request receives only the model slug. No prompt or credential
+is sent. The catalog can change after the check, so the hard stop, budget
+reservation and request price filters remain necessary.
+
+Dashboard source requests select an indexed digest. Corpus reads reject
+redirected paths and multiply linked files, and the dashboard verifies the
+normalized digest before returning text. This protects against stale files
+and static redirection. Concurrent replacement by a hostile process with
+the same filesystem rights is outside this check.
+
+The dashboard preserves saved accents. Optional DOCX imports happen on demand.
+Stale-brief fallback and isolated research rereads check normalized content
+hashes before presenting verified passages. This detects changed bytes, but
+cannot establish source truth, speaker identity or completeness. Reading
+Gemini model steps grants no authorization to continue or retry a request.
+
 Compatible patch surface checked: 2026-10-22.
 Transitive `pyasn1` decoder advisories patched in the lock on 2026-11-03
 (0.6.5; CVE-2026-119194, CVE-2026-119195, CVE-2026-119196, CVE-2026-119197).

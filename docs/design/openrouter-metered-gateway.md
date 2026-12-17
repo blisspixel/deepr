@@ -1,5 +1,22 @@
 # OpenRouter Metered Gateway
 
+## Attended admission, 2026-12-17
+
+The [public route check](../validation/openrouter-2026-12-17.json) refused
+four proposals. The attended path set maximum prompt, completion and request
+prices but did not require the catalog result. Those
+[provider routing filters](https://openrouter.ai/docs/guides/routing/provider-selection)
+alone do not establish cache pricing or a unique upstream variant.
+
+After interactive confirmation and before opening a budget transaction,
+recheck only the resolved slug with the existing pinned public client. Send
+no key or prompt. Require one matching eligible result and reject missing
+metadata, ambiguity or price drift without a fallback. Keep the registered
+caps fixed. Preview stays offline. Preserve the wallet, hard stop, reservation,
+request price filters and actual usage settlement even on a successful proof.
+The observation is a point-in-time check. It cannot lock future prices or
+prove which endpoint handled a completion.
+
 Status: attended one-shot ships in v2.50.18; unattended, MCP, and automatic
 fallback remain blocked. Updated 2026-09-16.
 

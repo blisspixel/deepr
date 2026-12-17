@@ -52,6 +52,7 @@ class TestCheckDeprecation:
         assert entry.sunset_date == "2026-12-15"
         assert entry.auto_migrate is False
         assert "gemini-4-carbon" in entry.warning
+        assert "New projects cannot use Argon" in entry.warning
         model, confidence, warning = migrate_model("gemini-4-argon")
         assert model == "gemini-4-argon"
         assert confidence == 1.0

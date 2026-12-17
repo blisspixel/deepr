@@ -4,6 +4,39 @@
 
 ## Next round
 
+**OpenRouter route drift, 2026-12-17.** The [public check](docs/validation/openrouter-2026-12-17.json)
+refused four of seven routes, including the default. Recheck one exact route
+before opening a budget transaction on the attended path. Keep all existing
+caps. Any change in default, upstream or price tolerance needs a separate
+review. Generation reconciliation and the billing export join remain open.
+
+
+**2026-12-17.** The [matched local comparison](docs/validation/evidence-comparison-2026-12-17.md)
+found a real correction lost from the final prompt (#408). The bounded fix
+delivers it without an index. Three research strategies each satisfied three
+of five decision checks (#404). Keep the focused default. The test also
+exposed lost speaker testimony and an overconfident opening on missing
+refund evidence. Use the following order for the next work.
+
+1. Keep S1 opt-in until independent human calibration of the frozen
+   [Collection 011](docs/validation/collection-011-2026-12-15.md) review.
+   Keep the exposed questions out of future held-out sets. Review whether
+   missing facts are stated as unknown throughout an answer.
+2. Exercise S2 on changed sources, unresolved disagreements and absences
+   at the same rendered limit. Verify that a later revision cannot leak
+   across the cutoff. Require exact source and quotation checks for both
+   sides. Gate S3 revision proposals and S4 writes on the preceding evidence
+   and accountable review. See the [active release plan](#active-release-plan).
+3. Keep #315 at the Distillr handoff. Compare speaker, timestamp and media
+   identity against an independently verified upstream sample before trusting
+   transcript attribution. Retain contested testimony without settling it by
+   vote. Revisit research lanes only with replicated benefit under matched
+   budgets and no missing qualifications.
+4. Track the remaining [SDK and tooling constraints](docs/design/model-currency-2026-12-17.md)
+   in #335. Preserve the offline compatibility checks, existing runner types,
+   no new dependencies and all local and paid dispatch boundaries.
+
+
 **2026-12-14 research, strict S2 evidence, model currency, and bug-hunt wave.**
 The [TKG, harness, and knowledge-system review](docs/research/tkg-harnesses-knowledge-2026-12-14.md)
 synthesizes late-2026 developments in bitemporal/epistemic graphs (Graphiti/Zep,
@@ -212,8 +245,10 @@ reader. The live model trial supplied no positive evidence for that path.
     optional speaker/timestamp/locator attribution metadata in extraction without
     inflating independent source counts, and passes attribution through grounding
     checks and persisted `evidence_refs`. Offline Oriel fixture parity tests pass;
-    live local-model held-out comparison and upstream Distillr media identity
-    recovery stay open.
+    the [held-out local comparison](docs/validation/held-out-attribution-2026-12-14.md)
+    and [matched offline replay](docs/validation/evidence-comparison-2026-12-17.md)
+    cover the text handoff. Blind semantic review and upstream Distillr media
+    identity recovery stay open.
 
 - [x] **Delivered source provenance (2026-12-02, v2.51.16).** The fetch-date
   summary follows the passage hashes that fit. The report also respects its
@@ -1343,7 +1378,13 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.23)
+## Current Status (v2.51.24)
+
+v2.51.24 repairs clean installs and missing-name handling (#405, #406),
+updates the dashboard default and reasoning labels (#409, #410), checks
+the identity of retained quotations and improves stale-brief retrieval
+(#404, #408). It also refreshes provider locks and handles current Gemini
+Interactions reports. See the [changelog](docs/CHANGELOG.md).
 
 v2.51.23 adds `$0` portable evidence brief export in Markdown and optional JSON
 Canvas 1.0 (`deepr expert export-brief`, #399), deterministic `$0` synthesized
@@ -4917,7 +4958,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.23. The active release plan governs work and future criteria; older
+v2.51.24. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

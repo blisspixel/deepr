@@ -133,8 +133,8 @@ export default function Overview() {
           <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
           <p className="text-sm text-foreground">
             <span className="font-semibold text-warning">Paid API frozen:</span>{' '}
-            {costSummary.freeze_reason || 'the effective monthly paid API ceiling is $0.'} Local and proven
-            plan-quota capacity remain available.
+            {costSummary.freeze_reason || 'the effective monthly paid API ceiling is $0.'}
+            <span className="block">Check local readiness with <code>deepr capacity</code>. Plan quota is read-only.</span>
           </p>
         </div>
       )}
@@ -146,7 +146,7 @@ export default function Overview() {
             {formatCurrency(costSummary.spend_wallet_available)} of{' '}
             {formatCurrency(costSummary.spend_wallet_authorized)} is available after settled spend and active holds.
             This is a local Deepr ceiling, not provider prepaid credit. A verified provider hard boundary is also required.
-            Local and verified plan-quota work is $0 at the margin and does not draw it down.
+            Local work leaves the wallet unchanged.
           </p>
         </div>
       )}
@@ -252,7 +252,7 @@ export default function Overview() {
         <span className="ml-auto text-2xs uppercase text-muted-foreground">
           {costSummary?.authority_mode === 'spend_wallet'
             ? 'authorized wallet and local capacity'
-            : 'local and prepaid quota only'}
+            : 'plan execution blocked'}
         </span>
       </div>
 

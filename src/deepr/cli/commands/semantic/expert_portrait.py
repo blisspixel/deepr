@@ -15,6 +15,7 @@ import click
 
 from deepr.cli.colors import console, print_error, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 
 
 def _resolve_targets(
@@ -33,8 +34,7 @@ def _resolve_targets(
     if all_experts:
         targets = [e.name for e in store.list_all()]
     elif not store.load(name):
-        print_error(f"Expert not found: {name}")
-        return None
+        raise ExpertNotFound(name)
     else:
         targets = [name]
 

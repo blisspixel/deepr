@@ -13,6 +13,7 @@ import click
 from deepr.cli.colors import console, print_error, print_key_value, print_section_header
 from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.grounding_support import PLAN_BACKEND_CHOICES
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.profile import ExpertStore
 
 
@@ -312,8 +313,7 @@ def expert_review_consult_quality(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     try:
         payload = review_consult_quality_candidate(
@@ -432,8 +432,7 @@ def expert_judge_consult_quality(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     options = _JudgeRunOptions(
         calibration_ref=calibration_ref,
@@ -529,8 +528,7 @@ def expert_consult_quality_trends(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     trusted_reviewers = None
     if gate_untrusted_judges:

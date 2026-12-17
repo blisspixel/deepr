@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from deepr.cli.colors import print_info, print_next, print_success
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.consult_traces import load_consult_traces_by_id
 from deepr.experts.experience import build_experience_view, trace_ids_for_experience
 from deepr.experts.expert_layout import hold_history_path
@@ -32,7 +33,7 @@ def _json_dump(payload: object) -> str:
 def _require_expert(name: str) -> str:
     profile = ExpertStore(create=False).load(name, persist_migration=False)
     if profile is None:
-        raise click.ClickException(f"Expert '{name}' not found")
+        raise ExpertNotFound(name)
     return profile.name
 
 

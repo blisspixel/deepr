@@ -14,6 +14,7 @@ from deepr.backends.embedding_profiles import PROFILE_CHOICES, resolve_embedding
 from deepr.backends.local import make_local_embedder
 from deepr.cli.colors import console, print_error, print_header, print_key_value, print_section_header
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.expert_semantic_recall import (
     build_expert_semantic_recall,
@@ -221,8 +222,7 @@ def expert_semantic_recall(
 
     profile = ExpertStore().load(name)
     if profile is None:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     embedding_generation = "not_performed"
     parsed_embedding = None
@@ -352,8 +352,7 @@ def expert_refresh_semantic_recall(
 
     profile = ExpertStore().load(name)
     if profile is None:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     try:
         spec = resolve_embedding_profile(

@@ -14,7 +14,7 @@ import click
 
 from deepr.cli.colors import console, print_error, print_header, print_list_item, print_warning
 from deepr.cli.commands.semantic.experts import expert
-from deepr.cli.validation import confirm_interactively
+from deepr.cli.validation import ExpertNotFound, confirm_interactively
 
 
 def _emit_retrieval_failures(research: dict[str, Any], *, json_output: bool, source_pack_artifact: str) -> None:
@@ -120,9 +120,7 @@ def _load_expert_state_or_exit(name: str) -> tuple[Any, Any, Path]:
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
     expert_root = store.find_existing_dir(name)
     if expert_root is None:
         print_error(f"Expert storage directory not found: {name}")

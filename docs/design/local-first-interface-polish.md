@@ -1,6 +1,6 @@
 # Local-first interface polish
 
-Status: implementation candidate, September 5, 2026. This corrects existing
+Reviewed December 17, 2026. This corrects existing
 interface behavior and presentation without adding execution authority.
 
 ## Problem
@@ -16,7 +16,7 @@ mark, which does not match the intended original geometric identity.
 ## Intended experience
 
 Keep the existing IBM Plex Sans and JetBrains Mono, warm light canvas, dark
-raised surfaces, petrol teal, restrained spacing, and compact interface.
+raised surfaces, a blue default accent, restrained spacing, and compact interface.
 Polish the path from a local workspace to an inspectable expert and retained
 evidence. Clear next actions lead to supported local creation or explicit CLI
 handoffs; they do not imply browser-local chat or paid research is executable.

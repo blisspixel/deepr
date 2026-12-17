@@ -8,8 +8,9 @@ from typing import Any
 
 import click
 
-from deepr.cli.colors import console, print_error, print_key_value, print_section_header, print_success
+from deepr.cli.colors import console, print_key_value, print_section_header, print_success
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.memory_card import build_expert_memory_card, render_expert_memory_card, write_expert_memory_card
 from deepr.experts.profile import ExpertStore
 
@@ -61,8 +62,7 @@ def expert_memory_card(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     manifest = profile.get_manifest()
     if write_markdown:

@@ -1,10 +1,18 @@
 # Web interface design language
 
-Updated September 20, 2026. The initial typography and surface refresh shipped
+Updated December 17, 2026. The initial typography and surface refresh shipped
 in June. The current local workflow and identity changes are specified in
 [Local-first interface polish](local-first-interface-polish.md).
 
 ## Current implementation
+
+The [light](../validation/dashboard-2026-12-17/light.png) and
+[dark](../validation/dashboard-2026-12-17/dark.png) production views show
+the new default. Compare the labelled reasoning on a narrow screen in
+[light](../validation/dashboard-2026-12-17/perspective-light.png) and
+[dark](../validation/dashboard-2026-12-17/perspective-dark.png) modes.
+These are synthetic fixtures. Saved teal remains selectable.
+
 
 Deepr uses a compact research workspace with clear evidence, capacity, and
 accounting states. Presentation should help people inspect an expert and find
@@ -15,8 +23,10 @@ blocked operation is executable.
   for data. Body text uses normal font features; `.data-figure`,
   `[data-figure]`, and numeric cells opt into tabular numerals. The interface
   scale runs from 11px labels through 13px controls and 18px page titles.
-- **Color:** warm neutral light surfaces, dark raised surfaces, and petrol
-  teal by default. Eight selectable accents retain the same semantic roles.
+- **Color:** warm neutral light surfaces, dark raised surfaces, and blue by
+  default. Keep saved accents, including teal. Use the chosen accent for
+  actions and focus. Label the reasoning behind a stance with a definition
+  list so repeated positions do not compete with the links below them.
   Filled buttons have explicit hover tokens; noninteractive badges do not
   change color on hover. Unknown financial state is labeled unknown.
 - **Shape:** the base radius is `0.3125rem` (5px at the default root size).

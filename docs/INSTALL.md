@@ -100,6 +100,19 @@ pipx installation still requires one. If neither the owned environment nor PATH
 has a supported interpreter, the guidance explains how to supply one explicitly.
 Uninstall remains available even when the environment's interpreter is unusable.
 
+### Document output
+
+The base installation can look up experts and load the report and learning
+modules without document packages. DOCX export needs the optional
+`deepr-research[docs]` dependencies. For a source checkout, run
+`uv sync --frozen --extra docs` in the project environment. For a separate
+Python environment, download the matching release wheel, check its digest
+against the release assets, then run
+`python -m pip install "./deepr_research-VERSION-py3-none-any.whl[docs]"`
+with the downloaded filename. For a pipx installation, use
+`pipx inject deepr-research python-docx docx2pdf`. PDF conversion also
+requires a supported local Word installation.
+
 ### Development or source install
 
 **Linux / macOS:**
@@ -151,6 +164,14 @@ pip install -e .
 **Windows note:** A bare install with a global Python often puts the CLI in
 `%APPDATA%\Python\Python312\Scripts`, which may not be on `PATH`. The virtual
 environment or pipx paths above are preferred.
+
+On Windows, private storage for opt-in expert preparation requires native
+token and ACL checks. From source, use `uv sync --frozen --extra preparation`
+or `--extra full`. In a separate environment use the matching verified wheel
+with `[preparation]` in place of `[docs]` above. This installs the Windows
+bindings without requiring document conversion. Ordinary expert lookups
+work with the base wheel. If identity or permissions cannot be verified,
+private preparation stops.
 
 **Note on optional recon-tool:** `deepr doctor` may suggest `pip install -U recon-tool` for enhanced native domain intelligence in experts. This is **optional** - not a hard dependency. It adds passive DNS recon when available.
 

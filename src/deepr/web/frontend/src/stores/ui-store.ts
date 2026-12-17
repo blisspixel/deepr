@@ -14,8 +14,8 @@ export type Accent =
 
 /**
  * Filled controls use opaque rest and hover colors with the theme's shared
- * foreground. 'teal' clears all overrides so the CSS defaults win. Keep these
- * values in sync with the synchronous appearance bootstrap in index.html.
+ * foreground. Blue clears all overrides so the CSS defaults win. Keep these
+ * values in sync with the appearance bootstrap in public/theme-init.js.
  */
 export const ACCENTS: Record<Accent, {
   label: string
@@ -68,7 +68,7 @@ function applyAppearance(theme: Theme, accent: Accent) {
   root.classList.toggle('dark', dark)
   root.classList.toggle('light', !dark)
 
-  if (accent === 'teal' || !Object.prototype.hasOwnProperty.call(ACCENTS, accent)) {
+  if (accent === 'blue' || !Object.prototype.hasOwnProperty.call(ACCENTS, accent)) {
     ACCENT_VARS.forEach((v) => root.style.removeProperty(v))
     root.style.removeProperty(ACCENT_HOVER_VAR)
   } else {
@@ -84,7 +84,7 @@ export const useUIStore = create<UIState>()(
       sidebarCollapsed: false,
       mobileMenuOpen: false,
       theme: 'system',
-      accent: 'teal',
+      accent: 'blue',
 
       setSidebarCollapsed: (collapsed: boolean) => set({ sidebarCollapsed: collapsed }),
 

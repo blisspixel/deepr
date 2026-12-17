@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import json as _json
-import sys
 from typing import Any
 
 import click
 from rich.markup import escape
 
-from deepr.cli.colors import console, print_capacity_outlook, print_error, print_header, print_success
+from deepr.cli.colors import console, print_capacity_outlook, print_header, print_success
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 
 
 def _print_due_subscriptions(due: dict[str, Any]) -> None:
@@ -43,9 +43,7 @@ def loop_status(name: str, limit: int, json_output: bool):
 
     profile = ExpertStore().load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     payload = build_loop_status_rollup(profile.name, limit=limit)
     runs = payload["runs"]

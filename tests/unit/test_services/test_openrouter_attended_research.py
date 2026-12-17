@@ -13,6 +13,7 @@ from deepr.experts.cost_safety import CostSafetyManager
 from deepr.experts.research_cost_gate import ResearchCostBlocked, reserve_research_cost
 from deepr.experts.research_reservation_store import ResearchReservationStore
 from deepr.observability.cost_ledger import CostLedger
+from deepr.providers import openrouter_catalog_check as catalog
 from deepr.services import openrouter_attended_research as attended
 
 
@@ -41,6 +42,8 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
             manager=manager,
         )
 
+    route_check = Mock(return_value=(SimpleNamespace(model="qwen/qwen3.8-flash", catalog_eligible=True),))
+    monkeypatch.setattr(catalog, "check_openrouter_catalog", route_check)
     parent = SimpleNamespace(close=Mock())
     publish = Mock()
     monkeypatch.setattr(attended.sys, "stdin", SimpleNamespace(isatty=lambda: True))
@@ -86,6 +89,7 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
         publish.assert_called_once()
         parent.close.assert_called_once()
 
+    route_check.assert_called_once_with(("qwen/qwen3.8-flash",))
     events = CostLedger().get_events()
     assert len(events) == 1
     assert events[0].cost_usd == pytest.approx(charge)
@@ -93,3 +97,75 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
     assert events[0].metadata["actual_cost_reported"] is True
     assert events[0].metadata.get("cost_ceiling_diverged", False) is (charge > 0.01)
     assert ResearchReservationStore().state(events[0].metadata["cost_reservation_id"]) == "settled"
+
+
+@pytest.mark.parametrize("scenario", ["price", "absent", "ambiguous", "unavailable", "wrong_model", "declined"])
+def test_route_check_precedes_any_hold_or_inference(monkeypatch, scenario):
+    slug = "openai/gpt-5.6-sol"
+    # Reproduce the December 17 public prices without sending any traffic.
+    endpoint = {
+        "tag": "openai",
+        "provider_name": "OpenAI",
+        "status": 0,
+        "context_length": 1050000,
+        "max_prompt_tokens": 922000,
+        "max_completion_tokens": 128000,
+        "supported_parameters": ["max_tokens", "response_format"],
+        "pricing": {
+            "prompt": "0.000005",
+            "completion": "0.00003",
+            "input_cache_read": "0.0000005",
+            "input_cache_write": "0.00000625",
+            "internal_reasoning": "0.00003",
+        },
+    }
+    proof = catalog.evaluate_openrouter_endpoint_document(
+        slug,
+        catalog.FetchedOpenRouterDocument(
+            payload={"data": {"id": slug, "endpoints": [endpoint]}}, source_sha256="a" * 64
+        ),
+    )
+    assert not proof.catalog_eligible and len(proof.failures) == 5
+    assert any("cache-write price" in failure for failure in proof.failures)
+    check = Mock(return_value=(proof,))
+    if scenario == "absent":
+        check.return_value = ()
+    if scenario == "ambiguous":
+        valid = SimpleNamespace(model=slug, catalog_eligible=True)
+        check.return_value = (valid, valid)
+    if scenario == "wrong_model":
+        check.return_value = (SimpleNamespace(model="x-ai/grok-4.6", catalog_eligible=True),)
+    if scenario == "unavailable":
+        check.side_effect = catalog.OpenRouterCatalogCheckError("untrusted diagnostic")
+    monkeypatch.setattr(catalog, "check_openrouter_catalog", check)
+    monkeypatch.setattr(attended.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(attended, "load_openrouter_api_key", lambda: "offline-fixture")
+    monkeypatch.setattr(attended, "paid_api_provider_scope", lambda _: nullcontext())
+    monkeypatch.setattr(attended, "bounded_research_cost_estimate", lambda **_: SimpleNamespace(max_cost=0.01))
+    monkeypatch.setattr(attended, "require_unproxied_paid_transport", lambda: None)
+    confirm = Mock(side_effect=click.ClickException("Cancelled") if scenario == "declined" else None)
+    monkeypatch.setattr(attended, "_confirm_openrouter_spend", confirm)
+    forbidden = Mock(side_effect=AssertionError("must stop before reservation"))
+    for operation in ("open_parent_budget_transaction", "reserve_research_cost", "_dispatch_openrouter_completion"):
+        monkeypatch.setattr(attended, operation, forbidden)
+    with pytest.raises(
+        click.ClickException, match="Cancelled" if scenario == "declined" else "openrouter-check"
+    ) as err:
+        attended.run_attended_openrouter_research(
+            query="private question",
+            model=slug,
+            limit=0.01,
+            yes=False,
+            no_web=True,
+            no_code=True,
+            upload=(),
+            scrape=None,
+        )
+    assert "untrusted diagnostic" not in str(err.value)
+    confirm.assert_called_once()
+    if scenario == "declined":
+        check.assert_not_called()
+    else:
+        check.assert_called_once_with((slug,))
+    forbidden.assert_not_called()
+    assert not CostLedger().get_events()

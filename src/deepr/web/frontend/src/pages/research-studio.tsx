@@ -555,7 +555,7 @@ export default function ResearchStudio() {
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  Dashboard research uses the OpenAI background-research API. Use the CLI for Gemini, xAI, local, or plan-quota capacity.
+                  Preview OpenAI background research here. Dashboard dispatch is blocked. Check local options with <code>deepr capacity</code>.
                 </p>
 
                 {/* File Upload */}

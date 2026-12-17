@@ -258,10 +258,9 @@
     --card-foreground: 200 12% 10%;
     --popover: 0 0% 100%;
     --popover-foreground: 240 10% 3.9%;
-    /* One decisive accent: petrol teal (research-instrument identity,
-       not the shadcn template blue) - docs/design/web-ui-refinement.md */
-    --primary: 172 65% 27%;
-    --primary-hover: 172 65% 23%;
+    /* Blue is the default accent in both themes. See docs/design/web-ui-refinement.md. */
+    --primary: 217 80% 40%;
+    --primary-hover: 217 80% 34%;
     --primary-foreground: 0 0% 98%;
     --secondary: 240 4.8% 95.9%;
     --secondary-hover: 240 5% 90%;
@@ -276,7 +275,7 @@
     --border: 180 6% 89%;
     --border-strong: 180 6% 80%;
     --input: 180 6% 89%;
-    --ring: 172 65% 27%;
+    --ring: 217 80% 40%;
     /* 5px. Developer instruments live at 3-8px; 0.375rem/6px was already
        restrained, this pulls it one notch further from the toy end. */
     --radius: 0.3125rem;
@@ -291,12 +290,12 @@
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 172 65% 27%;
+    --sidebar-primary: 217 80% 40%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 240 4.8% 95.9%;
     --sidebar-accent-foreground: 240 5.9% 10%;
     --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 172 65% 27%;
+    --sidebar-ring: 217 80% 40%;
 
     --chart-1: 172 55% 36%;
     --chart-2: 142 45% 42%;
@@ -319,8 +318,8 @@
     --card-foreground: 200 10% 96%;
     --popover: 220 7% 11%;
     --popover-foreground: 200 10% 96%;
-    --primary: 172 50% 48%;
-    --primary-hover: 172 50% 55%;
+    --primary: 213 85% 66%;
+    --primary-hover: 213 85% 73%;
     --primary-foreground: 200 25% 8%;
     --secondary: 240 3.7% 15.9%;
     --secondary-hover: 240 4% 22%;
@@ -335,7 +334,7 @@
     --border: 220 6% 17%;
     --border-strong: 220 6% 26%;
     --input: 220 6% 17%;
-    --ring: 172 50% 48%;
+    --ring: 213 85% 66%;
     /* Sunken, for wells that should read as below the page: code blocks,
        log output, retained source text. */
     --surface-sunken: 220 9% 4.5%;
@@ -349,12 +348,12 @@
 
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 172 50% 48%;
+    --sidebar-primary: 213 85% 66%;
     --sidebar-primary-foreground: 200 25% 8%;
     --sidebar-accent: 240 3.7% 15.9%;
     --sidebar-accent-foreground: 240 4.8% 95.9%;
     --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 172 50% 48%;
+    --sidebar-ring: 213 85% 66%;
 
     --chart-1: 172 45% 52%;
     --chart-2: 142 45% 48%;

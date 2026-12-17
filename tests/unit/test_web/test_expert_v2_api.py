@@ -11,9 +11,9 @@ Two properties carry most of the weight here.
 *file*; returning an empty list instead would assert that the expert holds no
 views, which is a claim about the expert rather than about the pipeline.
 
-**A source is addressed by sha256 and nothing else.** `CorpusStore.read` builds
-`sources/<sha[:2]>/<sha>.md` by interpolation, so an unvalidated sha walks out
-of the corpus directory. The format check is the confinement.
+**A source is addressed by sha256 and nothing else.** `CorpusStore` builds
+`sources/<sha[:2]>/<sha>.md` from a validated index entry and verifies the
+resolved file and digest before serving its contents.
 """
 
 from __future__ import annotations
@@ -172,6 +172,22 @@ class TestASourceIsAddressedByItsHash:
 
     def test_a_well_formed_hash_that_is_not_retained_is_404(self, client, fleet) -> None:
         assert client.get(f"/api/experts/flooding/source/{'a' * 64}").status_code == 404
+
+    def test_only_indexed_unchanged_bytes_can_be_served(self, client, fleet):
+        from deepr.experts.corpus_store import CorpusStore, content_hash
+
+        store = CorpusStore("flooding", storage_dir=fleet / "flooding" / "corpus")
+        entry, _ = store.add("Original testimony", origin_key="manual")
+        uri = f"/api/experts/flooding/source/{entry.sha256}"
+        assert client.get(uri).status_code == 200
+        store._source_path(entry.sha256).write_text("Changed testimony", encoding="utf-8")
+        response = client.get(uri)
+        assert response.status_code == 404 and b"Changed testimony" not in response.data
+        unindexed = content_hash("Orphan")
+        path = store._source_path(unindexed)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("Orphan", encoding="utf-8")
+        assert client.get(f"/api/experts/flooding/source/{unindexed}").status_code == 404
 
     def test_traversal_never_reads_a_file(self, client, fleet, tmp_path: Path) -> None:
         """The bug this guards: sha is interpolated straight into a path."""

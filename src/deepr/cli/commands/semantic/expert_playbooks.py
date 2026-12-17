@@ -7,6 +7,7 @@ import json
 import click
 
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.playbooks import (
     ALLOWED_PLAYBOOK_STATUSES,
     PlaybookError,
@@ -19,7 +20,7 @@ from deepr.experts.profile import ExpertStore
 def _require_expert_name(name: str) -> str:
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     return profile.name
 
 

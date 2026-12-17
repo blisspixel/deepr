@@ -101,6 +101,12 @@ print(json.dumps({'version': importlib.metadata.version('deepr-research'), 'pyth
     doctor = json.loads(run("doctor", [str(cli), "doctor", "--skip-connectivity", "--json"]))
     assert doctor["capacity"]["generation_tested"] is False
     assert json.loads(run("inventory", [str(cli), "expert", "list", "--json"]))["count"] == 0
+    missing = subprocess.run(
+        [str(cli), "expert", "resume", "Nobody"], cwd=work, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert missing.returncode == 2 and not missing.stdout, missing
+    assert "Expert not found: Nobody" in missing.stderr and "Next: deepr expert list" in missing.stderr, missing
+    assert "Traceback" not in missing.stderr, missing
     preview = json.loads(run("preview", [str(cli), "research", "Platform installation fixture", "--preview", "--json"]))
     assert preview["executed"] is False
     run("protocol", [str(cli), "mcp", "conformance", "--json"])

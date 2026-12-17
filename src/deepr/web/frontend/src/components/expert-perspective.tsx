@@ -30,10 +30,10 @@ function Position({
     <article className="min-w-0 rounded-xl border bg-card p-5 space-y-3">
       <h3 className="text-base font-semibold leading-snug">{position.question || 'Recorded position'}</h3>
       <p className="text-sm leading-relaxed">{position.stance || 'No stance recorded.'}</p>
-      <div className="border-l-2 border-primary/30 pl-3 text-sm leading-relaxed">
-        <p className="font-medium mb-1">Why</p>
-        <p className="text-muted-foreground">{position.reasoning || 'The reasoning behind this position has not been recorded.'}</p>
-      </div>
+      <dl className="space-y-1 text-sm leading-relaxed">
+        <dt className="font-medium">Why</dt>
+        <dd className="text-muted-foreground">{position.reasoning || 'The reasoning behind this position has not been recorded.'}</dd>
+      </dl>
       {position.unresolved_dissent && <p className="text-sm leading-relaxed"><span className="font-medium">Unresolved: </span>{position.unresolved_dissent}</p>}
       <details className="text-sm">
         <summary className="cursor-pointer rounded py-2 font-medium text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">Evidence and conditions for revision</summary>

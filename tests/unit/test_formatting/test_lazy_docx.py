@@ -59,6 +59,7 @@ def test_docx_conversion_without_extra_names_the_docs_extra() -> None:
         except ModuleNotFoundError as exc:
             message = str(exc)
             assert "deepr-research[docs]" in message, message
+            assert "release wheel" in message, message
         else:
             raise AssertionError("convert_to_docx should fail without python-docx")
         """
