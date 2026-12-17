@@ -5,7 +5,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Security: non-root user
-RUN groupadd -r deepr && useradd -r -g deepr -u 1000 deepr
+RUN groupadd -r deepr && useradd -r -g deepr -u 1000 -d /app/data deepr
 
 WORKDIR /app
 
@@ -21,8 +21,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Supporting assets
 COPY skills/ skills/
 
-# Create data directory owned by deepr user
-RUN mkdir -p /app/data/reports && chown -R deepr:deepr /app/data
+# Keep canonical home cost state and runtime data on the same private mount.
+RUN install -d -m 0700 -o deepr -g deepr /app/data /app/data/reports
+ENV HOME=/app/data DEEPR_DATA_DIR=/app/data PYTHON_DOTENV_DISABLED=1
 
 # Switch to non-root user
 USER deepr

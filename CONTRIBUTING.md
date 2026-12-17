@@ -169,6 +169,29 @@ not add day, sprint, week, quarter, or release-date estimates to active plans.
 6. Record a failed live validation in the roadmap and fix it in the next patch.
    Never move or reuse a published tag to hide the finding.
 
+### Optional stdio container
+
+After a successful Release, the separate Stdio image workflow verifies the
+immutable tag and main ancestry, builds only tracked inputs, tests the image
+offline and publishes that same image ID to GHCR. A fresh host pulls the
+recorded registry digest and tests the prior version on the same disposable
+volume when there is one. The binary assets remain independent. Inspect both
+jobs before documenting availability. For an unpublished tag, dispatch the
+workflow on main with the stable tag. If a push already succeeded, rerun only
+a failed pull job. Never replace an existing tag. Use a patch for repairs.
+
+Use only standard hosted runners in this public repository. Check
+[GitHub's registry billing terms](https://docs.github.com/en/billing/concepts/product-billing/github-packages)
+before initial publication and pause if storage or bandwidth would incur fees.
+New personal packages start private. Verify repository linkage, the intended
+audience and explicit owner approval before changing visibility. A public
+package cannot be made private again. After publication, verify the intended
+pull access, enable Packages in the repository's About settings without
+changing Releases, and update the [install guide](docs/INSTALL.md#docker-installation-optional)
+with the verified version and digest.
+
+### Type checking at the Python floor
+
 The mypy language floor stays 3.11. NumPy's 3.12+ branch uses newer stub
 syntax, so floor checking needs the dependencies actually resolved for 3.11:
 
