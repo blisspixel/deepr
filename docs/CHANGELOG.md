@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Core imports no longer require the optional `docs` extra: `deepr.core.reports`
+  and `deepr.experts.learner` load python-docx only when DOCX output is
+  requested, and a missing extra names `deepr-research[docs]` (#405).
+
 ## [2.51.23] - 2026-12-15
 
 - Add `$0` portable evidence brief export in Markdown and optional JSON Canvas
