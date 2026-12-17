@@ -13,12 +13,21 @@ from scripts import check_stdio_image as check
 from scripts import publish_stdio_image as publish
 
 ROOT = Path(__file__).resolve().parents[3]
-VERSION = "2.51.24"
+VERSION = "2.51.25"
 REVISION = "a" * 40
 IMAGE = "sha256:" + "a" * 64
 DIGEST = "sha256:" + "b" * 64
 OLD = "sha256:" + "c" * 64
 VOLUME = "d" * 64
+
+
+def test_stdio_server_has_a_writable_private_home_for_canonical_cost_state() -> None:
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert "-d /app/data deepr" in dockerfile
+    assert "install -d -m 0700 -o deepr -g deepr /app/data /app/data/reports" in dockerfile
+    assert "ENV HOME=/app/data DEEPR_DATA_DIR=/app/data PYTHON_DOTENV_DISABLED=1" in dockerfile
+    assert "DEEPR_COST_DATA_DIR" not in dockerfile
+    assert "USER deepr" in dockerfile
 
 
 def test_image_publication_is_separate_and_scoped() -> None:
@@ -111,14 +120,14 @@ def test_rollback_uses_two_digests_and_one_disposable_mount(monkeypatch: pytest.
     smoke = Mock()
     monkeypatch.setattr(check, "docker", docker)
     monkeypatch.setattr(check, "smoke", smoke)
-    check.pull_and_check([(DIGEST, "2.51.25", "new"), (OLD, VERSION, REVISION)])
+    check.pull_and_check([(DIGEST, "2.51.26", "new"), (OLD, VERSION, REVISION)])
     assert [call.args[-1] for call in docker.call_args_list[1:3]] == [f"{check.PACKAGE}@{d}" for d in (DIGEST, OLD)]
     assert [call.args[-1] for call in smoke.call_args_list] == [VOLUME, VOLUME]
     assert [call.kwargs["rollback"] for call in smoke.call_args_list] == [False, True]
     docker.assert_called_with("volume", "rm", VOLUME)
 
 
-@pytest.mark.parametrize("tag", ["latest", "v2.51.24-rc1", "v02.51.24", "v2.51.23", "v2.51.24\n", "--help"])
+@pytest.mark.parametrize("tag", ["latest", "v2.51.25-rc1", "v02.51.25", "v2.51.23", "v2.51.25\n", "--help"])
 def test_unsupported_tags_are_rejected(tag: str) -> None:
     with pytest.raises(ValueError):
         publish.previous_tag(tag, [])
@@ -169,9 +178,9 @@ def test_changed_candidate_cannot_be_pushed(registry: Mock) -> None:
 
 def test_publish_records_registry_digest_and_prior_release(registry: Mock, tmp_path: Path) -> None:
     registry.side_effect = [AUTH, (200, OLD, {}), ABSENT, (200, DIGEST, {})]
-    publish.subprocess.check_output.side_effect = [IMAGE, f"v2.51.25: digest: {DIGEST} size: 123"]
-    publish.publish("v2.51.25", IMAGE)
-    assert publish.subprocess.check_output.call_args.args[0][-2:] == ["push", f"{check.PACKAGE}:v2.51.25"]
+    publish.subprocess.check_output.side_effect = [IMAGE, f"v2.51.26: digest: {DIGEST} size: 123"]
+    publish.publish("v2.51.26", IMAGE)
+    assert publish.subprocess.check_output.call_args.args[0][-2:] == ["push", f"{check.PACKAGE}:v2.51.26"]
     assert "--password-stdin" in publish.subprocess.run.call_args.args[0]
     assert "test-only" not in str(publish.subprocess.run.call_args.args[0])
     output = (tmp_path / "output").read_text()

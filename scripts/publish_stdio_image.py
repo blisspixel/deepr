@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPOSITORY = "blisspixel/deepr"
 PACKAGE = f"ghcr.io/{REPOSITORY}"
-FIRST = "v2.51.24"
+FIRST = "v2.51.25"
 DIGEST = r"sha256:[a-f0-9]{64}"
 ACCEPT = ", ".join(
     [

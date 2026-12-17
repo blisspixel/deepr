@@ -329,7 +329,7 @@ It reads JSON-RPC from stdin. Have an MCP host launch it with `-i` and
 without a TTY. It needs no API key for initialization or tool discovery.
 It does not launch a web server or accept trailing CLI research commands.
 
-**Registry access.** The first target is `ghcr.io/blisspixel/deepr:v2.51.24`.
+**Registry access.** The first target is `ghcr.io/blisspixel/deepr:v2.51.25`.
 Public access is unconfirmed. Check the [package](https://github.com/blisspixel/deepr/pkgs/container/deepr)
 and both jobs of the corresponding [Stdio image run](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
 before relying on a tag. Only use the following commands if that version is
@@ -338,8 +338,8 @@ No `latest`, ARM64, worker or HTTP image is published by this workflow.
 
 ```bash
 image=ghcr.io/blisspixel/deepr
-docker pull --platform linux/amd64 "$image:v2.51.24"
-docker image inspect --format '{{json .RepoDigests}}' "$image:v2.51.24"
+docker pull --platform linux/amd64 "$image:v2.51.25"
+docker image inspect --format '{{json .RepoDigests}}' "$image:v2.51.25"
 # Compare with the registry digest in the successful run summary.
 digest=sha256:REPLACE_WITH_VERIFIED_DIGEST
 docker pull --platform linux/amd64 "$image@$digest"

@@ -4,7 +4,9 @@
 
 ## Next round
 
-**Optional stdio image (#412).** Check the [separate publication and pull jobs](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
+**Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
+failed before initialization because the runtime user had no writable home.
+Do not publish that image. Check the [separate publication and pull jobs](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
 for the first Linux amd64 digest. Confirm intended package visibility and
 repository linkage. Verify a second release and a rollback on the same
 disposable data volume before closing the [issue](https://github.com/blisspixel/deepr/issues/412).
@@ -1384,7 +1386,10 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.24)
+## Current Status (v2.51.25)
+
+v2.51.25 gives the root stdio image a private home on the data mount
+and tests its actual entry point offline. See [installation](docs/INSTALL.md#docker-installation-optional).
 
 v2.51.24 repairs clean installs and missing-name handling (#405, #406),
 updates the dashboard default and reasoning labels (#409, #410), checks
@@ -4964,7 +4969,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.24. The active release plan governs work and future criteria; older
+v2.51.25. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

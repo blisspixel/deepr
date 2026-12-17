@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.24 current main, 2026-12-17. This document defines what users and host
+Status: v2.51.25 current main, 2026-12-17. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,10 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.25 highlights.** The non-root Linux amd64 stdio image keeps its
+home and canonical cost state on the data mount. The [container guide](INSTALL.md#docker-installation-optional)
+describes registry access and how to pin or roll back a verified digest.
 
 **v2.51.24 highlights.** A base install reaches expert lookup without DOCX
 dependencies. Missing names return exit code 2 and recovery steps on stderr.

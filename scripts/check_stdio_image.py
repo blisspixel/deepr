@@ -70,7 +70,10 @@ def smoke(ref: str, version: str, revision: str, volume: str | None = None, *, r
         run.extend(["--volume", f"{volume}:/app/data"])
     probe = (
         "import os, pathlib, deepr; "
-        "assert os.getuid() != 0; "
+        "home = pathlib.Path.home(); "
+        "assert os.getuid() != 0 and home == pathlib.Path('/app/data'); "
+        "assert home.stat().st_uid == os.getuid() and home.stat().st_mode & 0o077 == 0; "
+        "assert os.environ['DEEPR_DATA_DIR'] == str(home); "
         "assert (pathlib.Path(deepr.__file__).parent / 'web/frontend/dist/index.html').is_file(); "
         "assert not pathlib.Path('/app/src/deepr/web/frontend/node_modules').exists()"
     )
