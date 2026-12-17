@@ -4,6 +4,13 @@
 
 ## Next round
 
+**OpenRouter route drift, 2026-12-17.** The [public check](docs/validation/openrouter-2026-12-17.json)
+refused four of seven routes, including the default. Recheck one exact route
+before opening a budget transaction on the attended path. Keep all existing
+caps. Any change in default, upstream or price tolerance needs a separate
+review. Generation reconciliation and the billing export join remain open.
+
+
 **2026-12-17.** The [matched local comparison](docs/validation/evidence-comparison-2026-12-17.md)
 found a real correction lost from the final prompt (#408). The bounded fix
 delivers it without an index. Three research strategies each satisfied three

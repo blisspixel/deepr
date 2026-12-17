@@ -114,15 +114,25 @@ metered fallback, and a total non-renewing ceiling rather than an open check.
 | Lowering the ceiling | Honored immediately, never clamped back up |
 | Auditability | Every spend source writes the append-only cost ledger; previews report the active ceiling |
 
-Preview metered requests at `$0` or authorize attended OpenRouter research:
+Preview requests at `$0` without a key. The second command reads public
+route metadata. The [December 17 check](docs/validation/openrouter-2026-12-17.json)
+refused four routes including the Qwen default. Prices and availability change.
+
+```bash
+deepr research "Compare model families" --provider openrouter --model google/gemini-3.6-flash --preview
+deepr providers openrouter-check --model google/gemini-3.6-flash
+```
+
+Only proceed if you intend to authorize paid work. Each confirmed request
+rechecks the exact route before reserving funds. No automatic substitution
+is allowed.
 
 ```bash
 deepr keys set openrouter
 deepr budget set 5
 deepr budget credits add --amount 5
 deepr budget authorize openrouter
-deepr research "Compare model families" --provider openrouter --model qwen/qwen3.8-flash --preview
-deepr research "A bounded question" --provider openrouter --model qwen/qwen3.8-flash --limit 0.50
+deepr research "A bounded question" --provider openrouter --model google/gemini-3.6-flash --limit 0.50
 ```
 
 See [Capacity and Cost](docs/CAPACITY.md), [Models](docs/MODELS.md), and the

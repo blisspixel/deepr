@@ -108,7 +108,7 @@ compatibility still need proof.
 | Google | `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash` (`gemini-4-argon` deprecated 2026-12-15 -> `gemini-4-carbon`) | Carbon is the Pro alias target. Neon and Hydrogen join the selectable Gemini 4 lineup. Flash is the selectable Gemini default. |
 | xAI | `grok-4.7` | Encrypted reasoning and long-context accounting. Product-only Grok 4.7 Fast is absent. |
 | Azure | Deployment-specific inventory | Published GPT-6 entries do not create verified deployments or globally selectable routes. |
-| OpenRouter | Four pinned routes passed the 2026-11-03 no-key check | Sol's cap now matches the observed OpenAI route. Qwen matches two Alibaba endpoints, Kimi's `mxfp4` tag is absent, and DeepSeek's pinned tag is absent. Those three stay refused. No replacement upstream or new dispatch authority is introduced. |
+| OpenRouter | Three pinned routes passed the [2026-12-17 public check](validation/openrouter-2026-12-17.json) | Sol exceeded the caps. Qwen, Kimi and DeepSeek did not resolve to one matching standard endpoint. Each attended attempt must recheck the requested slug. |
 
 See [the dated decision and sources](design/provider-currency-2026-10.md) and
 [the 2026-12-14 currency review](design/model-currency-2026-12-14.md).
@@ -488,15 +488,18 @@ preferred future long-lived source.
 
 Registered provider-route proposals checked on 2026-09-01:
 
-Rechecked 2026-10-06: the DeepSeek proposal no longer resolves to its pinned
-endpoint and is refused. Rechecked 2026-11-03 without a key: Sol, Sonnet 5,
-Gemini 3.6 Flash, and Grok 4.6 pass. Sol's observed OpenAI route is
-`$4/$0.40/$20` with a `$5` cache write, and the cap now matches it. Qwen
-matches two Alibaba endpoints, and Kimi's pinned `mxfp4` tag is absent, so
-both stay refused with DeepSeek. Public metadata eligibility does not
-authorize inference.
+On 2026-12-17, `deepr providers openrouter-check --json` returned exit 1
+after seven public metadata reads, with no key and zero paid requests.
+[The receipt](validation/openrouter-2026-12-17.json) shows Sonnet 5,
+Gemini 3.6 Flash and Grok 4.6 within the catalog bounds. Qwen, Kimi and
+DeepSeek failed the unique route check. The OpenAI Sol endpoint reported
+`$5/$0.50/$30` per million input, cached input and output tokens, plus
+`$6.25` per million cache-write tokens. These exceed the retained caps below.
+The attended path checks the requested route again after confirmation and
+before any reservation. A failed check cannot trigger a replacement model.
+Public metadata eligibility does not authorize inference.
 
-| Model slug | Current endpoint metadata tag | Input / output cap per 1M | Cached input cap per 1M | Cache-write cap per 1M |
+| Model slug | Required endpoint metadata tag | Input / output cap per 1M | Cached input cap per 1M | Cache-write cap per 1M |
 |---|---|---:|---:|---:|
 | `openai/gpt-5.6-sol` | `openai` | `$4.00 / $20.00` | `$0.40` | `$5.00` |
 | `anthropic/claude-sonnet-5` | `anthropic` | `$2.00 / $10.00` | `$0.20` | `$4.00` |
@@ -512,9 +515,9 @@ Default posture:
   `qwen/qwen3.8-flash`. That slug is the default when
   `deepr research --provider openrouter` omits `--model`. Frontier OpenRouter
   slugs stay explicit.
-- Catalog rates define preview caps for the currently matched standard endpoint
+- Catalog rates define preview caps for the proposed standard endpoint
   tags above, not the lowest route across OpenRouter. Base tags can match
-  non-tier variants, so the check fails if another such record appears. The
+  non-tier variants, so the check fails if another such record appears.
   DeepSeek's retained caps covered the September time-dependent overrides
   reachable by the 128K input envelope; the October check refuses its absent
   endpoint before any inference.

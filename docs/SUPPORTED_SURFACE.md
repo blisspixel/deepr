@@ -614,7 +614,10 @@ must not be described as usable capacity.
 - Attended OpenRouter research: explicit
   `deepr research --provider openrouter` after a stored key, owner ceiling,
   wallet credits, and `deepr budget authorize openrouter`. Omitting `--model`
-  defaults to `qwen/qwen3.8-flash`. Other catalog slugs stay explicit. One
+  defaults to `qwen/qwen3.8-flash`. This default failed the
+  [December 17 public check](validation/openrouter-2026-12-17.json).
+  Each confirmed request now checks public metadata for the exact slug.
+  Failure stops before reservation. Other catalog slugs stay explicit. One
   pinned no-tool completion, cache off, no fallbacks, settlement from
   `usage.cost`. MCP, schedules, automatic routing, and automatic fallback
   stay blocked.

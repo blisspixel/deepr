@@ -1,0 +1,473 @@
+{
+  "all_catalog_eligible": false,
+  "api_key_loaded": false,
+  "checked_count": 7,
+  "dispatch_authorized": false,
+  "kind": "deepr.providers.openrouter_catalog_check",
+  "paid_requests": 0,
+  "proofs": [
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "endpoint_metadata",
+      "catalog_eligible": true,
+      "context_length": 1000000,
+      "dispatch_authorized": false,
+      "endpoint_status": 0,
+      "failures": [],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [
+        "anthropic"
+      ],
+      "max_completion_tokens": 128000,
+      "max_prompt_tokens": null,
+      "model": "anthropic/claude-sonnet-5",
+      "observed_cache_read_cost_per_1m": 0.2,
+      "observed_cache_write_cost_per_1m": 4.0,
+      "observed_input_cost_per_1m": 2.0,
+      "observed_output_cost_per_1m": 10.0,
+      "observed_reasoning_cost_per_1m": 10.0,
+      "observed_request_cost_usd": 0.0,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 10.0,
+          "prompt": 2.0,
+          "request": 0.0
+        },
+        "only": [
+          "anthropic"
+        ],
+        "order": [
+          "anthropic"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "Anthropic",
+      "registered_cache_read_cap_per_1m": 0.2,
+      "registered_cache_write_cap_per_1m": 4.0,
+      "registered_input_cap_per_1m": 2.0,
+      "registered_output_cap_per_1m": 10.0,
+      "routing_policy_sha256": "1b7186e3374c2df70a7cba3ba5479380fcdb2ca45ae84b134d3acea5ac1e6b80",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "673ad83a6d8808bda37fa208cc3f4a57a8115102d939269f15ae9d83c8cd65a5",
+      "upstream_tag": "anthropic"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "prompt_equivalent",
+      "catalog_eligible": false,
+      "context_length": null,
+      "dispatch_authorized": false,
+      "endpoint_status": null,
+      "failures": [
+        "OpenRouter provider route does not resolve to one standard endpoint metadata record"
+      ],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [],
+      "max_completion_tokens": null,
+      "max_prompt_tokens": null,
+      "model": "deepseek/deepseek-v4-flash-0731",
+      "observed_cache_read_cost_per_1m": null,
+      "observed_cache_write_cost_per_1m": null,
+      "observed_input_cost_per_1m": null,
+      "observed_output_cost_per_1m": null,
+      "observed_reasoning_cost_per_1m": null,
+      "observed_request_cost_usd": null,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 1.32,
+          "prompt": 0.44,
+          "request": 0.0
+        },
+        "only": [
+          "deepseek"
+        ],
+        "order": [
+          "deepseek"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "",
+      "registered_cache_read_cap_per_1m": 0.014,
+      "registered_cache_write_cap_per_1m": 0.44,
+      "registered_input_cap_per_1m": 0.44,
+      "registered_output_cap_per_1m": 1.32,
+      "routing_policy_sha256": "b1832552dcfb86d89f8992f3de429434832b5e41e9c02b583a2cd1e4e6ede1c9",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "7a8fe2a5d8ece4b0020d1e310d0faa426a26a4a854b6d46af1c9810578812dd2",
+      "upstream_tag": "deepseek"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "endpoint_metadata",
+      "catalog_eligible": true,
+      "context_length": 1048576,
+      "dispatch_authorized": false,
+      "endpoint_status": 0,
+      "failures": [],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [
+        "google-ai-studio"
+      ],
+      "max_completion_tokens": 65536,
+      "max_prompt_tokens": null,
+      "model": "google/gemini-3.6-flash",
+      "observed_cache_read_cost_per_1m": 0.075,
+      "observed_cache_write_cost_per_1m": 0.0416666666666667,
+      "observed_input_cost_per_1m": 0.75,
+      "observed_output_cost_per_1m": 3.75,
+      "observed_reasoning_cost_per_1m": 3.75,
+      "observed_request_cost_usd": 0.0,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 3.75,
+          "prompt": 0.75,
+          "request": 0.0
+        },
+        "only": [
+          "google-ai-studio"
+        ],
+        "order": [
+          "google-ai-studio"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "Google AI Studio",
+      "registered_cache_read_cap_per_1m": 0.075,
+      "registered_cache_write_cap_per_1m": 0.0416666666666667,
+      "registered_input_cap_per_1m": 0.75,
+      "registered_output_cap_per_1m": 3.75,
+      "routing_policy_sha256": "b75f16b33509e52dbf0ea63d48e87cfcdbc32a019ad0d5f100d91ac7028adfd1",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "82a06c4af77e8340997e218a97185b184063fb7d6e5de6acce11859844d512a3",
+      "upstream_tag": "google-ai-studio"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "official_free",
+      "catalog_eligible": false,
+      "context_length": null,
+      "dispatch_authorized": false,
+      "endpoint_status": null,
+      "failures": [
+        "OpenRouter provider route does not resolve to one standard endpoint metadata record"
+      ],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [],
+      "max_completion_tokens": null,
+      "max_prompt_tokens": null,
+      "model": "moonshotai/kimi-k3",
+      "observed_cache_read_cost_per_1m": null,
+      "observed_cache_write_cost_per_1m": null,
+      "observed_input_cost_per_1m": null,
+      "observed_output_cost_per_1m": null,
+      "observed_reasoning_cost_per_1m": null,
+      "observed_request_cost_usd": null,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 15.0,
+          "prompt": 3.0,
+          "request": 0.0
+        },
+        "only": [
+          "moonshotai/mxfp4"
+        ],
+        "order": [
+          "moonshotai/mxfp4"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "",
+      "registered_cache_read_cap_per_1m": 0.3,
+      "registered_cache_write_cap_per_1m": 0.0,
+      "registered_input_cap_per_1m": 3.0,
+      "registered_output_cap_per_1m": 15.0,
+      "routing_policy_sha256": "9c07d2e8d7c3658e3952fbff02b00e44fa546652ec6681e24b15e76df4f72400",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "3c9cbb4583f78a88bb34d528f14696c80fa0b3aeac6ae1b85855139e7f455f7e",
+      "upstream_tag": "moonshotai/mxfp4"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "endpoint_metadata",
+      "catalog_eligible": false,
+      "context_length": 1050000,
+      "dispatch_authorized": false,
+      "endpoint_status": 0,
+      "failures": [
+        "upstream prompt price $5.000000/M exceeds registered cap $4.000000/M",
+        "upstream completion price $30.000000/M exceeds registered cap $20.000000/M",
+        "upstream cache-read price $0.500000/M exceeds registered cap $0.400000/M",
+        "upstream cache-write price $6.250000/M exceeds registered cap $5.000000/M",
+        "upstream reasoning price $30.000000/M exceeds completion cap $20.000000/M"
+      ],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [
+        "openai"
+      ],
+      "max_completion_tokens": 128000,
+      "max_prompt_tokens": 922000,
+      "model": "openai/gpt-5.6-sol",
+      "observed_cache_read_cost_per_1m": 0.5,
+      "observed_cache_write_cost_per_1m": 6.25,
+      "observed_input_cost_per_1m": 5.0,
+      "observed_output_cost_per_1m": 30.0,
+      "observed_reasoning_cost_per_1m": 30.0,
+      "observed_request_cost_usd": 0.0,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 20.0,
+          "prompt": 4.0,
+          "request": 0.0
+        },
+        "only": [
+          "openai"
+        ],
+        "order": [
+          "openai"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "OpenAI",
+      "registered_cache_read_cap_per_1m": 0.4,
+      "registered_cache_write_cap_per_1m": 5.0,
+      "registered_input_cap_per_1m": 4.0,
+      "registered_output_cap_per_1m": 20.0,
+      "routing_policy_sha256": "e2d93ee861a32a11ec0b1e73f8ea5a4dbd16a1d0d9b48c85bca163aa70d25f1b",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "5c26e2eea81dbd9c83c5413391794719acd38c456bb449461f38fea7d0b8dad3",
+      "upstream_tag": "openai"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "endpoint_metadata",
+      "catalog_eligible": false,
+      "context_length": null,
+      "dispatch_authorized": false,
+      "endpoint_status": null,
+      "failures": [
+        "OpenRouter provider route does not resolve to one standard endpoint metadata record"
+      ],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [],
+      "max_completion_tokens": null,
+      "max_prompt_tokens": null,
+      "model": "qwen/qwen3.8-flash",
+      "observed_cache_read_cost_per_1m": null,
+      "observed_cache_write_cost_per_1m": null,
+      "observed_input_cost_per_1m": null,
+      "observed_output_cost_per_1m": null,
+      "observed_reasoning_cost_per_1m": null,
+      "observed_request_cost_usd": null,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 0.47,
+          "prompt": 0.15,
+          "request": 0.0
+        },
+        "only": [
+          "alibaba"
+        ],
+        "order": [
+          "alibaba"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "",
+      "registered_cache_read_cap_per_1m": 0.016,
+      "registered_cache_write_cap_per_1m": 0.2,
+      "registered_input_cap_per_1m": 0.15,
+      "registered_output_cap_per_1m": 0.47,
+      "routing_policy_sha256": "5fc69fc25e5cb22a395216b2dc9b63328d4ca3fa58a3434c80dd4c4abc44e667",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "0804067d121df0be690ce8834c78ad832f8f1cf26947b957a2d672760918e6ea",
+      "upstream_tag": "alibaba"
+    },
+    {
+      "api_key_loaded": false,
+      "cache_write_price_source": "official_free",
+      "catalog_eligible": true,
+      "context_length": 500000,
+      "dispatch_authorized": false,
+      "endpoint_status": 0,
+      "failures": [],
+      "forbidden_request_features": [
+        "account_default_plugins",
+        "background_execution",
+        "explicit_prompt_cache_control",
+        "fallback_models",
+        "media_input_or_output",
+        "plugins",
+        "presets",
+        "service_tier_or_speed",
+        "server_tools",
+        "tier_model_variants",
+        "usage_opt_in_parameters"
+      ],
+      "kind": "deepr.providers.openrouter_catalog_check",
+      "matched_endpoint_tags": [
+        "xai/zdr"
+      ],
+      "max_completion_tokens": 450000,
+      "max_prompt_tokens": null,
+      "model": "x-ai/grok-4.6",
+      "observed_cache_read_cost_per_1m": 0.5,
+      "observed_cache_write_cost_per_1m": 0.0,
+      "observed_input_cost_per_1m": 2.0,
+      "observed_output_cost_per_1m": 6.0,
+      "observed_reasoning_cost_per_1m": 6.0,
+      "observed_request_cost_usd": 0.0,
+      "paid_requests": 0,
+      "proposed_provider_routing": {
+        "allow_fallbacks": false,
+        "data_collection": "deny",
+        "max_price": {
+          "completion": 6.0,
+          "prompt": 2.0,
+          "request": 0.0
+        },
+        "only": [
+          "xai/zdr"
+        ],
+        "order": [
+          "xai/zdr"
+        ],
+        "require_parameters": true
+      },
+      "proposed_request_headers": {
+        "X-OpenRouter-Cache": "false",
+        "X-OpenRouter-Metadata": "enabled"
+      },
+      "provider_name": "xAI",
+      "registered_cache_read_cap_per_1m": 0.5,
+      "registered_cache_write_cap_per_1m": 0.0,
+      "registered_input_cap_per_1m": 2.0,
+      "registered_output_cap_per_1m": 6.0,
+      "routing_policy_sha256": "89ffecd1959a91d5d0dea8c5b1cfde2e6609ee325eea4c3dd1680f833949f975",
+      "schema_version": "deepr-openrouter-catalog-check-v2",
+      "source_sha256": "eb65139af3cb99d3a661f5216c162f78022403932c66d95a64e2e8331a2c49d4",
+      "upstream_tag": "xai/zdr"
+    }
+  ],
+  "public_metadata_requests": 7,
+  "schema_version": "deepr-openrouter-catalog-check-v2"
+}

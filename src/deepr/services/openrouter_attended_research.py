@@ -21,6 +21,7 @@ from deepr.experts.research_cost_gate import (
     settle_research_cost,
 )
 from deepr.experts.research_reservation_store import ResearchReservationStore
+from deepr.providers import openrouter_catalog_check
 from deepr.providers.base import ResearchRequest
 from deepr.providers.dispatch_authority import require_unproxied_paid_transport
 from deepr.providers.openrouter_account_controls import load_openrouter_api_key
@@ -137,6 +138,20 @@ def _require_ready_openrouter_transport() -> None:
         raise click.ClickException("OPENROUTER_API_KEY is not available")
 
 
+def _require_current_route(slug: str) -> None:
+    """Verify one public route after consent, before opening a spend transaction."""
+    refused = (
+        f"OpenRouter could not verify the current route and prices for {slug}. "
+        f"No completion was sent. Run deepr providers openrouter-check --model {slug} for details."
+    )
+    try:
+        proofs = openrouter_catalog_check.check_openrouter_catalog((slug,))
+    except openrouter_catalog_check.OpenRouterCatalogCheckError as exc:
+        raise click.ClickException(refused) from exc
+    if len(proofs) != 1 or proofs[0].model != slug or not proofs[0].catalog_eligible:
+        raise click.ClickException(refused)
+
+
 def run_attended_openrouter_research(
     *,
     query: str,
@@ -171,6 +186,7 @@ def run_attended_openrouter_research(
             raise click.ClickException(f"OpenRouter envelope ${estimate.max_cost:.4f} exceeds --limit ${limit:.2f}")
         _confirm_openrouter_spend(max_cost=estimate.max_cost, yes=yes)
         _require_ready_openrouter_transport()
+        _require_current_route(capability.model)
         job_id = f"or-research-{uuid.uuid4().hex}"
         parent = open_parent_budget_transaction(
             surface="openrouter_attended_research",

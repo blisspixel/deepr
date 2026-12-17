@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Missing expert names now exit with code 2 and list recovery commands on
   stderr, including on the base Windows wheel (#406). Direct API resume
   remains blocked.
+- Declare the existing Windows ACL dependency directly in the optional
+  `preparation` extra. Private preparation no longer relies on a transitive
+  document dependency. Core installs keep their existing footprint.
 - Stale briefs prioritize recorded replacements, locate literal passages
   inside long sources and report missing or changed bytes. Research lane
   quotation checks reject content that no longer matches its hash (#404,
@@ -25,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read final Gemini Interactions reports and URL citations from model steps.
   Count reported search queries separately and stop on terminal states.
   Keep deprecated Argon unavailable for new requests.
+- Require a fresh public route and price check for each confirmed OpenRouter
+  completion before opening a budget transaction. Reject unavailable metadata,
+  ambiguous routes and price increases above the existing caps. The default
+  Qwen route failed this check on December 17. Preview remains offline.
 
 ### Changed
 
