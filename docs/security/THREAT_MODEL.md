@@ -6,6 +6,12 @@ The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
 reservation and request price filters remain necessary.
 
+Dashboard source requests select an indexed digest. Corpus reads reject
+redirected paths and multiply linked files, and the dashboard verifies the
+normalized digest before returning text. This protects against stale files
+and static redirection. Concurrent replacement by a hostile process with
+the same filesystem rights is outside this check.
+
 The dashboard preserves saved accents. Optional DOCX imports happen on demand.
 Stale-brief fallback and isolated research rereads check normalized content
 hashes before presenting verified passages. This detects changed bytes, but

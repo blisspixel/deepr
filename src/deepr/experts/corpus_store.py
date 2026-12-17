@@ -304,14 +304,24 @@ class CorpusStore:
         if not re.fullmatch("[0-9a-f]{64}", sha):
             return None
         try:
-            return self._source_path(sha).read_text(encoding="utf-8")
-        except (FileNotFoundError, UnicodeDecodeError):
+            path = self._source_path(sha)
+            resolved = path.resolve(strict=True)
+            # Allow a configured parent alias, but no redirection inside a corpus.
+            root = self.root.absolute()
+            expected = root.parent.resolve() / root.name / path.relative_to(self.root)
+            if resolved != expected or not resolved.is_file() or resolved.stat().st_nlink != 1:
+                return None
+            return resolved.read_text(encoding="utf-8")
+        except (OSError, RuntimeError, UnicodeDecodeError):
             return None
 
     def read_verified(self, sha: str) -> str | None:
         """Check the indexed identity before excerpting a retained document."""
-        text = self.read(sha) if sha in self.entries else None
-        return text if text is not None and content_hash(text) == sha else None
+        entry = self.entries.get(sha)
+        if entry is None or entry.sha256 != sha:
+            return None
+        text = self.read(entry.sha256)
+        return text if text is not None and content_hash(text) == entry.sha256 else None
 
     def active_entries(self) -> list[CorpusEntry]:
         return [e for e in self.entries.values() if e.is_active]

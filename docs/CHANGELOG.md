@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stale briefs prioritize recorded replacements, locate literal passages
   inside long sources and report missing or changed bytes. Research lane
   quotation checks reject content that no longer matches its hash (#404,
-  #408). The focused researcher stays the default.
+  #408). Dashboard source views require an indexed, matching digest.
+  Redirected paths and multiply linked files are refused. The focused
+  researcher stays the default.
 - Read final Gemini Interactions reports and URL citations from model steps.
   Count reported search queries separately and stop on terminal states.
   Keep deprecated Argon unavailable for new requests.

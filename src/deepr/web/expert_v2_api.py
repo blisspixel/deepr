@@ -319,7 +319,7 @@ def _register_source_route(app: Flask, resolve: Resolver, logger: logging.Logger
 
     def view(name: str, sha: str):
         try:
-            if not _SHA256_RE.match(sha or ""):
+            if not _SHA256_RE.fullmatch(sha or ""):
                 return jsonify({"error": "A source is addressed by its sha256."}), 400
             decoded, directory, err = resolve(name)
             if err:
@@ -336,7 +336,7 @@ def _register_source_route(app: Flask, resolve: Resolver, logger: logging.Logger
             except Exception:
                 return jsonify({"error": "This expert has retained no sources.", "expert": decoded}), 404
 
-            text = store.read(sha)
+            text = store.read_verified(sha)
             if text is None:
                 return jsonify({"error": "No retained source with that hash.", "expert": decoded}), 404
             return jsonify(_source_payload(store, sha, decoded, text))
