@@ -404,7 +404,15 @@ jobs:
           mkdir -p src/deepr/web/frontend/node_modules/deepr-context-test
           touch src/deepr/web/frontend/node_modules/deepr-context-test/marker
       - name: Build the locked image without deployment
-        run: docker build --pull --no-cache --file "${{ matrix.dockerfile }}" --tag "deepr-platform:${{ matrix.surface }}" .
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          docker build --pull --no-cache --file "${{ matrix.dockerfile }}" --tag "deepr-platform:${{ matrix.surface }}" \
+            --label "org.opencontainers.image.source=https://github.com/blisspixel/deepr" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$version" .
+          if [[ "${{ matrix.surface }}" == stdio ]]; then
+            python3 scripts/check_stdio_image.py deepr-platform:stdio "$version" "$GITHUB_SHA"
+          fi
       - name: Verify the packaged dashboard and excluded development tools
         run: |
           docker run --rm --network none --entrypoint python "deepr-platform:${{ matrix.surface }}" -c '

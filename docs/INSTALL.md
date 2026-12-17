@@ -21,8 +21,8 @@ use an affected installer to fetch arbitrary unpinned replacements or disable
 TLS verification. Upgrading uv does not switch a venv pinned to Python 3.15.0.
 Recreate that venv with a repaired interpreter, then use the frozen project lock.
 
-For maintained containers, use `docker build --pull --no-cache` with the updated
-Dockerfile. Replace any deployed image deliberately; repository changes cannot
+For source builds, use `docker build --pull --no-cache` with the updated
+Dockerfile. Replace any deployed image deliberately. Repository changes cannot
 update an existing deployment. The CI matrix builds all three images and checks
 base pip, ensurepip and vendored certifi without network access. The application
 venv remains unseeded and pip is not an application runtime dependency.
@@ -323,12 +323,42 @@ python -m pytest tests/unit/ --ignore=tests/data -q --timeout=120
 
 ### Docker Installation (Optional)
 
-```bash
-# Build image
-docker build -t deepr .
+Use the verified GitHub Release installer above for the CLI and plugin.
+The root image runs an MCP **stdio** server as user `deepr` on Linux amd64.
+It reads JSON-RPC from stdin. Have an MCP host launch it with `-i` and
+without a TTY. It needs no API key for initialization or tool discovery.
+It does not launch a web server or accept trailing CLI research commands.
 
-# Run with environment variables
-docker run -e OPENAI_API_KEY=sk-... deepr research "Your query" --provider openai --model gpt-6.1-sol --preview
+**Registry access.** The first target is `ghcr.io/blisspixel/deepr:v2.51.24`.
+Public access is unconfirmed. Check the [package](https://github.com/blisspixel/deepr/pkgs/container/deepr)
+and both jobs of the corresponding [Stdio image run](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
+before relying on a tag. Only use the following commands if that version is
+available to you. Use a registry login with read access for private packages.
+No `latest`, ARM64, worker or HTTP image is published by this workflow.
+
+```bash
+image=ghcr.io/blisspixel/deepr
+docker pull --platform linux/amd64 "$image:v2.51.24"
+docker image inspect --format '{{json .RepoDigests}}' "$image:v2.51.24"
+# Compare with the registry digest in the successful run summary.
+digest=sha256:REPLACE_WITH_VERIFIED_DIGEST
+docker pull --platform linux/amd64 "$image@$digest"
+docker run --rm --network none -i "$image@$digest"
+```
+
+Record the old digest and back up any mounted data before an update.
+Pull the new digest and change the host's image argument explicitly.
+For rollback, stop the new process, restore a compatible snapshot if needed,
+then use the old digest with the same mount. To persist data, add
+`--mount type=volume,src=deepr-data,dst=/app/data` before the image argument.
+The rollback check preserves a marker across two images. It cannot prove
+older versions understand newer data. No running host updates itself.
+
+For development, build from a clean checkout without local secrets or data.
+
+```bash
+docker build --pull --no-cache --platform linux/amd64 -t deepr:dev .
+docker run --rm --network none -i deepr:dev
 ```
 
 ## Configuration Details

@@ -4,6 +4,12 @@
 
 ## Next round
 
+**Optional stdio image (#412).** Check the [separate publication and pull jobs](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
+for the first Linux amd64 digest. Confirm intended package visibility and
+repository linkage. Verify a second release and a rollback on the same
+disposable data volume before closing the [issue](https://github.com/blisspixel/deepr/issues/412).
+Keep GitHub Releases as the default install path.
+
 **OpenRouter route drift, 2026-12-17.** The [public check](docs/validation/openrouter-2026-12-17.json)
 refused four of seven routes, including the default. Recheck one exact route
 before opening a budget transaction on the attended path. Keep all existing
