@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, patch
 
+import httpx2
 import openai
 import pytest
 
@@ -27,7 +28,7 @@ async def test_rate_limit_never_falls_back_outside_reserved_model():
     # First call raises RateLimitError on every attempt.
     rate_limit_err = openai.RateLimitError(
         message="rate limited",
-        response=type("R", (), {"status_code": 429, "headers": {}, "request": None})(),
+        response=httpx2.Response(429, request=httpx2.Request("POST", "https://api.openai.com/v1/responses")),
         body=None,
     )
 

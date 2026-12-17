@@ -43,6 +43,7 @@ from .base import (
     coerce_usage_int,
 )
 from .dispatch_authority import default_paid_endpoint
+from .gemini_interactions import report_citations, report_text, search_query_count
 from .registry import MODEL_CAPABILITIES, ModelCapability, get_token_pricing
 
 # Suppress experimental API warning for Interactions API.
@@ -597,8 +598,7 @@ class GeminiProvider(DeepResearchProvider):
             interaction = await asyncio.to_thread(self.client.interactions.get, interaction_id)
 
             if interaction.status == "completed":
-                # Extract content from outputs
-                content = self._extract_interaction_content(interaction)
+                content = report_text(interaction)
                 citations = self._extract_interaction_citations(interaction)
                 search_count = self._extract_search_query_count(interaction)
 
@@ -617,8 +617,9 @@ class GeminiProvider(DeepResearchProvider):
                 if file_store:
                     await self._cleanup_file_search_store(file_store)
 
-            elif interaction.status == "failed":
-                error_msg = getattr(interaction, "error", "Deep research failed")
+            elif interaction.status not in {"queued", "pending", "in_progress"}:
+                # No automatic continuation, tool approval or budget extension.
+                error_msg = getattr(interaction, "error", None) or f"Gemini interaction stopped ({interaction.status})"
                 job_data.update(
                     {
                         "status": "failed",
@@ -734,39 +735,8 @@ class GeminiProvider(DeepResearchProvider):
     # Deep Research - content extraction helpers
     # =========================================================================
 
-    def _extract_interaction_content(self, interaction: Any) -> str:
-        """Extract text content from a completed deep research interaction."""
-        if hasattr(interaction, "outputs") and interaction.outputs:
-            text_parts = []
-            for output in interaction.outputs:
-                if hasattr(output, "text") and output.text:
-                    text_parts.append(str(output.text))
-            return "\n".join(text_parts) if text_parts else ""
-        return ""
-
-    def _extract_interaction_citations(self, interaction: Any) -> list[dict[str, str]]:
-        """Extract citation URLs from grounding metadata."""
-        citations: list[dict[str, str]] = []
-        if not hasattr(interaction, "outputs") or not interaction.outputs:
-            return citations
-
-        for output in interaction.outputs:
-            metadata = getattr(output, "grounding_metadata", None)
-            for chunk in getattr(metadata, "grounding_chunks", None) or ():
-                web = getattr(chunk, "web", None)
-                if web and (url := getattr(web, "uri", "")):
-                    citations.append({"url": url, "title": getattr(web, "title", "")})
-        return citations
-
-    def _extract_search_query_count(self, interaction: Any) -> int:
-        """Extract the number of web search queries executed."""
-        count = 0
-        if not hasattr(interaction, "outputs") or not interaction.outputs:
-            return count
-        for output in interaction.outputs:
-            metadata = getattr(output, "grounding_metadata", None)
-            count += len(getattr(metadata, "web_search_queries", None) or ())
-        return count
+    _extract_interaction_citations = staticmethod(report_citations)
+    _extract_search_query_count = staticmethod(search_query_count)
 
     # =========================================================================
     # Deep Research - File Search Store support
