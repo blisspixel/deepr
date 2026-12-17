@@ -100,6 +100,19 @@ pipx installation still requires one. If neither the owned environment nor PATH
 has a supported interpreter, the guidance explains how to supply one explicitly.
 Uninstall remains available even when the environment's interpreter is unusable.
 
+### Document output
+
+The base installation can look up experts and load the report and learning
+modules without document packages. DOCX export needs the optional
+`deepr-research[docs]` dependencies. For a source checkout, run
+`uv sync --frozen --extra docs` in the project environment. For a separate
+Python environment, download the matching release wheel, check its digest
+against the release assets, then run
+`python -m pip install "./deepr_research-VERSION-py3-none-any.whl[docs]"`
+with the downloaded filename. For a pipx installation, use
+`pipx inject deepr-research python-docx docx2pdf`. PDF conversion also
+requires a supported local Word installation.
+
 ### Development or source install
 
 **Linux / macOS:**

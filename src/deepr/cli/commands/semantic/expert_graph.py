@@ -29,6 +29,7 @@ import click
 
 from deepr.cli.colors import console, print_header, print_key_value, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.evidence_graph import build_graph, render_graph
 from deepr.experts.expert_layout import became_path, evidence_graph_path, part_in
 from deepr.experts.paths import canonical_expert_dir
@@ -89,8 +90,7 @@ def _load_profile(name: str) -> Any:
 
     profile = ExpertStore().load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
     return profile
 
 

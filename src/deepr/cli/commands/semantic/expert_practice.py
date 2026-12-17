@@ -35,6 +35,7 @@ import click
 from deepr.cli.colors import console, print_header, print_key_value, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.study_backend import StudyBackendError, build_study_backend
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.expert_layout import attend_path, evidence_graph_in, hold_current_path, part_in, self_path
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.research_practice import (
@@ -60,8 +61,7 @@ def _load_profile(name: str) -> Any:
 
     profile = ExpertStore().load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
     return profile
 
 

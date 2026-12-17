@@ -6,6 +6,7 @@ import click
 
 from deepr.cli.colors import print_header, print_success
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.profile_store import ExpertStore
 
 
@@ -20,7 +21,7 @@ def _set_roster_tier(names: tuple[str, ...], tier: str) -> None:
     for name in names:
         profile = store.load(name)
         if profile is None:
-            raise click.ClickException(f"Expert not found: {name}")
+            raise ExpertNotFound(name)
         profiles.append(profile)
     for profile in profiles:
         profile.roster_tier = tier

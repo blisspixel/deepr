@@ -10,7 +10,8 @@ from .normalize import normalize_markdown
 logger = logging.getLogger(__name__)
 
 _DOCX_EXTRA_MESSAGE = (
-    "DOCX report output requires python-docx. Install the optional docs extra: pip install deepr-research[docs]"
+    "DOCX output requires python-docx. Install deepr-research[docs] from the matching release wheel. "
+    "See https://github.com/blisspixel/deepr/blob/main/docs/INSTALL.md#document-output"
 )
 
 

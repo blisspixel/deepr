@@ -10,6 +10,7 @@ import click
 
 from deepr.cli.colors import console, print_header, print_key_value
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 
 
 @expert.command(name="council-plan")
@@ -131,8 +132,7 @@ def expert_deepen_plan(name: str, query: str | None, as_json: bool, output: str 
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     plan = build_deepen_plan(
         expert_name=profile.name,
@@ -172,8 +172,7 @@ def expert_quality(name: str, as_json: bool) -> None:
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     manifest = profile.get_manifest()
     beliefs = list(BeliefStore(name).beliefs.values())
@@ -308,8 +307,7 @@ def _improve_plan(name: str, *, local: bool, execute: bool) -> tuple[dict[str, A
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
     manifest = profile.get_manifest()
     beliefs = list(BeliefStore(name).beliefs.values())
     before = _scorecard(profile, beliefs, manifest)

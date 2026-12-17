@@ -14,6 +14,7 @@ import click
 
 from deepr.cli.colors import console, print_error, print_success
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.beliefs import BeliefStore, BeliefStoreError
 from deepr.experts.currency_inspection import inspect_currency
 from deepr.experts.profile import ExpertStore
@@ -29,7 +30,7 @@ def _resolve_expert(name: str) -> tuple[str, Path]:
     store = ExpertStore(create=False)
     expert_dir = store.find_existing_dir(name)
     if expert_dir is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     profile = store.load(name, persist_migration=False)
     if profile is None or store.find_existing_dir(profile.name) != expert_dir:
         raise click.ClickException(f"Expert profile identity does not match its directory: {name}")

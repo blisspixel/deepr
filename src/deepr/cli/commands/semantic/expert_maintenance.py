@@ -51,7 +51,7 @@ from deepr.cli.commands.semantic.grounding_support import (
 )
 from deepr.cli.model_choices import model_help
 from deepr.cli.run_progress import run_progress
-from deepr.cli.validation import confirm_interactively
+from deepr.cli.validation import ExpertNotFound, confirm_interactively
 from deepr.experts.metered_mutation_gate import (
     MeteredExpertMutationDisabledError,
     require_metered_expert_mutation,
@@ -258,9 +258,7 @@ def absorb_report(
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     # Resolve the source text. A local file (--file) is the $0 way to seed an
     # expert from repo docs or papers with no web research; otherwise resolve a
@@ -619,8 +617,7 @@ def sync_cmd(
 
     profile = ExpertStore().load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     subs = SubscriptionStore(name)
     targets = subs.subscriptions if sync_all else subs.due()

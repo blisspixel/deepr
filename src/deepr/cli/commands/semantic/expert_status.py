@@ -24,7 +24,6 @@ $0. Reads files, calls no model, touches no network.
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from subprocess import list2cmdline
 from typing import Any
@@ -33,6 +32,7 @@ import click
 
 from deepr.cli.colors import console, print_header, print_key_value, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.expert_layout import resolve_relative
 from deepr.experts.formation import read_formation_state
 from deepr.experts.next_actions import formation_next_action
@@ -54,8 +54,7 @@ def _load_profile(name: str) -> Any:
 
     profile = ExpertStore().load(name)
     if not profile:
-        click.echo(f"Error: Expert not found: {name}", err=True)
-        sys.exit(2)
+        raise ExpertNotFound(name)
     return profile
 
 

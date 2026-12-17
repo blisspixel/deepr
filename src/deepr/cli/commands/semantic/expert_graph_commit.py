@@ -13,6 +13,7 @@ import click
 
 from deepr.cli.colors import print_error, print_info, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.graph_commit_apply import (
     GRAPH_COMMIT_APPLY_KIND,
@@ -38,7 +39,7 @@ def _load_json_file(path: Path) -> dict[str, Any]:
 def _load_profile_or_exit(name: str):
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     return profile
 
 

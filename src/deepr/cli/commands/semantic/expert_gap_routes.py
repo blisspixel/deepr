@@ -19,6 +19,7 @@ from deepr.backends.local_capacity import LocalCapacityObservation
 from deepr.cli.colors import console, print_error, print_header, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.grounding_support import PLAN_BACKEND_CHOICES
+from deepr.cli.validation import ExpertNotFound
 
 SCHEDULED_GAP_FILL_WAIT_KIND = "deepr.expert.scheduled_gap_fill_wait"
 SCHEDULED_GAP_FILL_WAIT_SCHEMA_VERSION = "deepr-scheduled-gap-fill-wait-v1"
@@ -522,9 +523,7 @@ def route_gaps(
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     gaps = profile.get_manifest().top_gaps(top_n)
     routes = GapRouter().route(gaps)

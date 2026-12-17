@@ -11,6 +11,7 @@ from rich.markup import escape
 
 from deepr.cli.colors import console, print_error, print_key_value, print_section_header
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.next_actions import build_expert_next_actions
 from deepr.experts.profile import ExpertStore
 from deepr.experts.self_model import build_expert_self_model
@@ -45,8 +46,7 @@ def expert_self_model(name: str, focus_limit: int, json_output: bool) -> None:
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     payload = build_expert_self_model(profile, profile.get_manifest(), focus_limit=focus_limit)
     if json_output:
@@ -97,8 +97,7 @@ def expert_next(name: str, limit: int, json_output: bool) -> None:
         print_error("Expert storage failed safety validation")
         raise click.Abort() from None
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
     if expert_dir is None:
         print_error(f"Expert '{name}' storage directory not found")
         raise click.Abort()
@@ -233,8 +232,7 @@ def expert_monitor(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     scan_limit = max(0, limit)
     proposal_limit = max(0, max_proposals)
@@ -300,8 +298,7 @@ def expert_promote_monitor(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     try:
         payload = promote_monitor_proposal(
@@ -359,8 +356,7 @@ def expert_propose_self_model(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     try:
         payload = propose_self_model_update(
@@ -416,8 +412,7 @@ def expert_accept_self_model(
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert '{name}' not found")
-        raise click.Abort()
+        raise ExpertNotFound(name)
 
     try:
         payload = accept_self_model_update_record(

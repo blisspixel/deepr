@@ -10,6 +10,7 @@ import click
 
 from deepr.cli.colors import console, print_error, print_header, print_key_value, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 
 
 def _load_expert_or_exit(name: str):
@@ -18,9 +19,7 @@ def _load_expert_or_exit(name: str):
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
     return store, profile
 
 
@@ -158,9 +157,7 @@ def export_okf(name: str, output: str, force: bool, include_llms: bool, json_out
     store = ExpertStore()
     profile = store.load(name)
     if not profile:
-        print_error(f"Expert not found: {name}")
-        click.echo("List available experts: deepr expert list")
-        sys.exit(2)
+        raise ExpertNotFound(name)
 
     bundle = build_okf_bundle(
         profile,

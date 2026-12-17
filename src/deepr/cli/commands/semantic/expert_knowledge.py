@@ -8,6 +8,7 @@ from pathlib import Path
 import click
 
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.brief_freshness import evaluate_brief_freshness
 from deepr.experts.consult_context import load_brief, load_study
@@ -52,7 +53,7 @@ def expert_knowledge(name: str) -> None:
     """
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     try:
         path = render_expert_knowledge(profile.name)
     except (OSError, ValueError) as exc:
@@ -67,7 +68,7 @@ def expert_lint(name: str, json_output: bool) -> None:
     """Audit retained knowledge stores for structural and provenance defects ($0, read-only)."""
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     report = lint_expert_directory(profile.name)
     payload = report.to_dict()
     if json_output:
@@ -106,7 +107,7 @@ def expert_history_pack(
     """Pack a strict S2 point-in-time historical evidence view as of --as-of ($0, read-only)."""
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
     ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
@@ -151,7 +152,7 @@ def expert_history_diff(
     """Compare two strict S2 point-in-time cutoffs from retained history ($0, read-only)."""
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
     ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
@@ -198,7 +199,7 @@ def expert_export_brief(
     """Export an existing frozen expert brief as portable Markdown and optional JSON Canvas 1.0 ($0)."""
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     brief = load_brief(part_in(directory, "hold_current"))
     if brief is None:
@@ -236,7 +237,7 @@ def expert_brief_freshness(name: str, as_of: str | None, json_output: bool) -> N
     """Check whether NAME's synthesized brief is fresh against retained sources and beliefs ($0, read-only)."""
     profile = ExpertStore().load(name)
     if profile is None:
-        raise click.ClickException(f"Expert not found: {name}")
+        raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     brief = load_brief(part_in(directory, "hold_current"))
     if brief is None:
