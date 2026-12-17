@@ -5,12 +5,24 @@ import os
 import re
 from pathlib import Path
 
-from docx import Document
-
 from .normalize import normalize_markdown
-from .style import apply_styles_to_doc, format_paragraph
 
 logger = logging.getLogger(__name__)
+
+_DOCX_EXTRA_MESSAGE = (
+    "DOCX report output requires python-docx. Install the optional docs extra: pip install deepr-research[docs]"
+)
+
+
+def _load_document_class():
+    """Import python-docx on first DOCX use so core installs do not need the docs extra."""
+    try:
+        from docx import Document
+    except ModuleNotFoundError as exc:
+        if exc.name is not None and exc.name != "docx" and not exc.name.startswith("docx."):
+            raise
+        raise ModuleNotFoundError(_DOCX_EXTRA_MESSAGE, name="docx") from exc
+    return Document
 
 
 class ReportConverter:
@@ -41,7 +53,10 @@ class ReportConverter:
         normalized = normalize_markdown(markdown_text)
 
         # Create document
-        doc = Document()
+        document_class = _load_document_class()
+        from .style import apply_styles_to_doc, format_paragraph
+
+        doc = document_class()
 
         # Add title
         para = doc.add_paragraph(title, style="Heading 1")
