@@ -305,16 +305,20 @@ def _reread_verify_claims(
         if packet.status != "completed":
             continue
         for claim in packet.claims:
-            raw_text = corpus.read(claim.source_sha256)
+            sha = claim.source_sha256
+            raw_text = corpus.read(sha) if sha in corpus.entries else None
             reread_count += 1
             if raw_text is None:
                 rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "source_bytes_missing"})
+                continue
+            canon_hash = content_hash(raw_text)
+            if canon_hash != sha:
+                rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "source_digest_mismatch"})
                 continue
             passage = claim.supporting_passage.strip()
             if not passage or passage not in raw_text:
                 rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "passage_not_found_on_reread"})
                 continue
-            canon_hash = content_hash(raw_text)
             urls_by_content_hash.setdefault(canon_hash, set()).add(
                 claim.source_url or claim.source_origin or claim.source_sha256
             )

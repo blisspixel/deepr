@@ -225,3 +225,16 @@ def test_optional_private_tempfile_hook_covers_source_and_index_before_bytes(tmp
     assert len(seen) == 2
     assert any("index.jsonl" in path.name for path in seen)
     assert any(".md" in path.name for path in seen)
+
+
+def test_read_checks_identity_before_resolving_paths_or_excerpting(tmp_path, monkeypatch):
+    store = CorpusStore("Audit", storage_dir=tmp_path)
+    entry, _ = store.add("A\r\nB", origin_key="manual")
+    assert store.read_verified(entry.sha256) == "A\nB"
+    store._source_path(entry.sha256).write_bytes(b"A\nB\xff")
+    assert store.read_verified(entry.sha256) is None
+    assert store.load_study_material() == []
+    with monkeypatch.context() as mp:
+        mp.setattr(store, "_source_path", lambda sha: pytest.fail("Unexpected file lookup"))
+        assert store.read("invalid") is None
+        assert store.read_verified("0" * 64) is None

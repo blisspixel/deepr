@@ -21,6 +21,21 @@ from deepr.experts.research_team import (
 )
 
 
+def test_unchanged_quote_in_altered_document_does_not_verify(tmp_path: Path):
+    corpus = CorpusStore("Recheck", storage_dir=tmp_path / "corpus")
+    entry, _ = corpus.add("Keep the service online.", origin_key="fixture")
+    corpus._source_path(entry.sha256).write_text("Keep the service online. Correction: shut down.", encoding="utf-8")
+    claim = LaneEvidenceClaim("Keep online", "Keep the service online.", "p1", entry.sha256, "", "fixture", "")
+    packet = ResearchLanePacket(lane_id="one", role="focused", status="completed", claims=(claim,))
+    result = synthesize_research_handle(
+        handle_id="take_changed", mode="focused", question="Proceed?", packets=[packet], corpus=corpus
+    )
+    assert not result.verified_claims
+    assert not result.independent_origin_hashes
+    assert result.rejected_unverified_claims[0]["reason"] == "source_digest_mismatch"
+    assert result.metrics["synthesis_rereads"] == 1
+
+
 def test_offline_research_team_study_covers_all_four_fixtures_and_invariants(tmp_path: Path):
     report = run_offline_research_team_study(tmp_path)
     assert report["schema_version"] == RESEARCH_TEAM_EVAL_SCHEMA_VERSION

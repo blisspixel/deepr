@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field
@@ -300,10 +301,17 @@ class CorpusStore:
     # -- reads ----------------------------------------------------------- #
 
     def read(self, sha: str) -> str | None:
-        path = self._source_path(sha)
-        if not path.exists():
+        if not re.fullmatch("[0-9a-f]{64}", sha):
             return None
-        return path.read_text(encoding="utf-8")
+        try:
+            return self._source_path(sha).read_text(encoding="utf-8")
+        except (FileNotFoundError, UnicodeDecodeError):
+            return None
+
+    def read_verified(self, sha: str) -> str | None:
+        """Check the indexed identity before excerpting a retained document."""
+        text = self.read(sha) if sha in self.entries else None
+        return text if text is not None and content_hash(text) == sha else None
 
     def active_entries(self) -> list[CorpusEntry]:
         return [e for e in self.entries.values() if e.is_active]
@@ -348,7 +356,7 @@ class CorpusStore:
         out: list[tuple[CorpusEntry, str]] = []
         used = 0
         for entry in ordered:
-            text = self.read(entry.sha256)
+            text = self.read_verified(entry.sha256)
             if text is None:
                 continue
             if max_chars:

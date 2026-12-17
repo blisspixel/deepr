@@ -33,6 +33,12 @@ or imported skill may bypass the shared authority.
 
 ## The axis
 
+For stale briefs, recorded supersession and scoped additions order the
+fallback sources. Token overlap locates a bounded literal window, and its
+hash enters the delivery manifest only if the window fits. Neither signal
+resolves disagreement or establishes which advice applies. See
+[crowded evidence](../design/crowded-evidence.md).
+
 Experimental opt-in Python preparation now reaches the shared CLI/MCP
 transaction. Deterministic code guards request form, trusted caller identity,
 canonical expert permission, private storage, exact captured evidence and
