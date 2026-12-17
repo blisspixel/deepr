@@ -171,7 +171,15 @@ not add day, sprint, week, quarter, or release-date estimates to active plans.
 
 ### Optional stdio container
 
-After a successful Release, the separate Stdio image workflow verifies the
+Registry publishing is disabled by default. Leave the repository variable
+`DEEPR_STDIO_FIRST_TAG` unset for normal releases. Source builds and the
+offline entry point check remain available. Before enabling publication,
+confirm a need for pull-based MCP installs, package ownership and visibility.
+Set the variable to the first approved stable tag (v2.51.25 or newer) only
+after that decision. Both automatic and manual runs require the variable.
+Removing it stops future publication. Keep the original first tag for retries.
+
+When enabled after a successful Release, the Stdio image workflow verifies the
 immutable tag and main ancestry, builds only tracked inputs, tests the image
 offline and publishes that same image ID to GHCR. A fresh host pulls the
 recorded registry digest and tests the prior version on the same disposable

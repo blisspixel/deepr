@@ -14,7 +14,7 @@ from pathlib import Path
 
 REPOSITORY = "blisspixel/deepr"
 PACKAGE = f"ghcr.io/{REPOSITORY}"
-FIRST = "v2.51.25"
+MINIMUM = "v2.51.25"
 DIGEST = r"sha256:[a-f0-9]{64}"
 ACCEPT = ", ".join(
     [
@@ -32,14 +32,22 @@ def version(tag: str) -> tuple[int, ...]:
     return tuple(map(int, tag[1:].split(".")))
 
 
+def check_opt_in(tag: str) -> str:
+    """Require a deliberate first release even on a manual dispatch."""
+    first = os.environ.get("DEEPR_STDIO_FIRST_TAG", "")
+    if not first or not version(MINIMUM) <= version(first) <= version(tag):
+        raise ValueError("Release is outside the enabled stdio image range")
+    return first
+
+
 def previous_tag(tag: str, tags: list[str]) -> str | None:
-    current = version(tag)
-    if current < version(FIRST):
-        raise ValueError("Release predates the stdio package")
-    if tag == FIRST:
+    first = check_opt_in(tag)
+    if tag == first:
         return None
+    if first not in tags:
+        raise ValueError("First stdio release is missing from the tag history")
     stable = (item for item in tags if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", item))
-    return max((item for item in stable if version(FIRST) <= version(item) < current), key=version)
+    return max((item for item in stable if version(first) <= version(item) < version(tag)), key=version)
 
 
 def registry_get(path: str, authorization: str) -> tuple[int, str, dict]:
@@ -70,14 +78,14 @@ def git(*args: str) -> str:
 
 
 def publish(tag: str, image_id: str) -> None:
-    version(tag)
+    check_opt_in(tag)
+    previous = previous_tag(tag, git("tag", "--merged", f"refs/tags/{tag}").splitlines())
     token = os.environ.pop("GH_TOKEN")
     actor = os.environ["GITHUB_ACTOR"]
     basic = base64.b64encode(f"{actor}:{token}".encode()).decode("ascii")
     _, _, body = registry_get(f"/token?service=ghcr.io&scope=repository:{REPOSITORY}:pull,push", f"Basic {basic}")
     authorization = "Bearer " + body["token"]
     outputs = {}
-    previous = previous_tag(tag, git("tag", "--merged", f"refs/tags/{tag}").splitlines())
     if previous:
         prior = manifest(previous, authorization)
         if not prior:

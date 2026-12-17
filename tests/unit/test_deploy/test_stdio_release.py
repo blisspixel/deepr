@@ -38,6 +38,8 @@ def test_image_publication_is_separate_and_scoped() -> None:
     assert workflow["permissions"] == {}
     assert workflow["concurrency"] == {"group": "ghcr-deepr-stdio", "cancel-in-progress": False, "queue": "max"}
     build, pull = workflow["jobs"]["publish"], workflow["jobs"]["pull"]
+    assert build["if"].startswith("vars.DEEPR_STDIO_FIRST_TAG != '' && github.event.repository.private == false &&")
+    assert build["env"]["DEEPR_STDIO_FIRST_TAG"] == "${{ vars.DEEPR_STDIO_FIRST_TAG }}"
     assert "refs/heads/main" in build["if"] and "conclusion == 'success'" in build["if"]
     assert build["permissions"] == {"contents": "read", "packages": "write"}
     assert pull["permissions"] == {"contents": "read", "packages": "read"}
@@ -128,12 +130,14 @@ def test_rollback_uses_two_digests_and_one_disposable_mount(monkeypatch: pytest.
 
 
 @pytest.mark.parametrize("tag", ["latest", "v2.51.25-rc1", "v02.51.25", "v2.51.23", "v2.51.25\n", "--help"])
-def test_unsupported_tags_are_rejected(tag: str) -> None:
+def test_unsupported_tags_are_rejected(tag: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPR_STDIO_FIRST_TAG", publish.MINIMUM)
     with pytest.raises(ValueError):
         publish.previous_tag(tag, [])
 
 
-def test_previous_release_is_ordered_numerically() -> None:
+def test_previous_release_is_ordered_numerically(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPR_STDIO_FIRST_TAG", "v2.51.100")
     assert publish.previous_tag("v2.52.10", ["v2.52.9", "v2.52.11", "v2.52.10-rc", "v2.51.100"]) == "v2.52.9"
 
 
@@ -141,16 +145,17 @@ def test_previous_release_is_ordered_numerically() -> None:
 def test_ambiguous_tag_state_never_allows_a_push(monkeypatch: pytest.MonkeyPatch, response: tuple) -> None:
     monkeypatch.setattr(publish, "registry_get", Mock(return_value=response))
     with pytest.raises(RuntimeError):
-        publish.manifest(publish.FIRST, "unused")
+        publish.manifest(publish.MINIMUM, "unused")
 
 
 @pytest.fixture
 def registry(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mock:
+    monkeypatch.setenv("DEEPR_STDIO_FIRST_TAG", publish.MINIMUM)
     monkeypatch.setenv("GH_TOKEN", "test-only")
     monkeypatch.setenv("GITHUB_ACTOR", "publisher")
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
-    monkeypatch.setattr(publish, "git", lambda *args: publish.FIRST if args[0] == "tag" else REVISION)
+    monkeypatch.setattr(publish, "git", lambda *args: publish.MINIMUM if args[0] == "tag" else REVISION)
     monkeypatch.setattr(publish, "subprocess", Mock())
     get = Mock()
     monkeypatch.setattr(publish, "registry_get", get)
@@ -161,10 +166,31 @@ AUTH = (200, "", {"token": "opaque"})
 ABSENT = (404, "", {"errors": [{"code": "MANIFEST_UNKNOWN"}]})
 
 
+@pytest.mark.parametrize("first", [None, "", "true", "v2.51.24", "v2.52.0"])
+def test_no_registry_access_without_an_approved_range(
+    registry: Mock, monkeypatch: pytest.MonkeyPatch, first: str | None
+) -> None:
+    if first is None:
+        monkeypatch.delenv("DEEPR_STDIO_FIRST_TAG")
+    else:
+        monkeypatch.setenv("DEEPR_STDIO_FIRST_TAG", first)
+    with pytest.raises(ValueError):
+        publish.publish(publish.MINIMUM, IMAGE)
+    registry.assert_not_called()
+    assert not publish.subprocess.mock_calls
+
+
+def test_first_publication_can_wait_for_a_later_patch(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEEPR_STDIO_FIRST_TAG", "v2.52.3")
+    assert publish.previous_tag("v2.52.3", [publish.MINIMUM]) is None
+    with pytest.raises(ValueError, match="missing"):
+        publish.previous_tag("v2.52.4", [publish.MINIMUM])
+
+
 def test_existing_version_never_logs_in_or_pushes(registry: Mock) -> None:
     registry.side_effect = [AUTH, (200, DIGEST, {})]
     with pytest.raises(RuntimeError, match="overwrite"):
-        publish.publish(publish.FIRST, IMAGE)
+        publish.publish(publish.MINIMUM, IMAGE)
     assert not publish.subprocess.mock_calls
 
 
@@ -172,7 +198,7 @@ def test_changed_candidate_cannot_be_pushed(registry: Mock) -> None:
     registry.side_effect = [AUTH, ABSENT]
     publish.subprocess.check_output.return_value = OLD
     with pytest.raises(ValueError, match="candidate changed"):
-        publish.publish(publish.FIRST, IMAGE)
+        publish.publish(publish.MINIMUM, IMAGE)
     assert publish.subprocess.check_output.call_count == 1
 
 
