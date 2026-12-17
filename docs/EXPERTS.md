@@ -6,8 +6,8 @@
 
 Deepr's expert system creates domain experts from documents that can answer
 questions, recognize knowledge gaps, and propose the next bounded research or
-maintenance step. Explicit local and non-metered plan workflows can execute
-documented updates; metered autonomous expert work is gated.
+maintenance step. Explicit local workflows can execute documented updates.
+Plan quota is visible only. Autonomous metered expert work is blocked.
 Expert learning is not passive document accumulation. New material is processed
 into canonical beliefs, concepts, hypotheses, stance, original ideas,
 provenance refs, temporal graph edges, contradiction signals, gap backlogs, freshness watchlists, and
@@ -577,9 +577,12 @@ API `fill-gaps`, including consensus and deep modes, fails closed.
 Use `route-gaps --execute` with local or explicit plan-quota capacity.
 
 ### Resume Paused Learning
-Saved progress remains intact, but direct API `deepr expert resume` fails closed
-pending the shared durable transaction. Continue maintenance through
-local or explicit plan-quota sync while the resume path is migrated.
+`deepr expert resume NAME` works without the optional document packages at
+lookup. A missing name returns exit code 2 with list and local creation
+commands on stderr. Only DOCX conversion needs the [docs extra](INSTALL.md).
+For an existing expert, direct API resume stays blocked pending the shared
+durable transaction. Saved progress remains intact. Use
+`deepr expert sync NAME --local` for separate local maintenance.
 
 ### Absorb a Report into Knowledge
 Promote a completed research report into the expert's permanent beliefs instead
@@ -1115,8 +1118,8 @@ monthly ceiling. Inspect the actual limits with `deepr costs limits` and
 production-frozen metered path.
 
 ### Pause/Resume
-When learning hits limits, progress is saved. Direct API resume fails closed in
-while its durable transaction is migrated; saved progress is not deleted.
+When learning hits limits, progress is saved. Direct API resume remains blocked.
+See [Resume Paused Learning](#resume-paused-learning).
 
 See [ARCHITECTURE.md](ARCHITECTURE.md#security) for full budget protection details.
 

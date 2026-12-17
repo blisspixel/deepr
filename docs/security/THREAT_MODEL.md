@@ -1,6 +1,12 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.23. Last reviewed: 2026-12-15.
+Status: current with Deepr v2.51.24. Last reviewed: 2026-12-17.
+The dashboard preserves saved accents. Optional DOCX imports happen on demand.
+Stale-brief fallback and isolated research rereads check normalized content
+hashes before presenting verified passages. This detects changed bytes, but
+cannot establish source truth, speaker identity or completeness. Reading
+Gemini model steps grants no authorization to continue or retry a request.
+
 Compatible patch surface checked: 2026-10-22.
 Transitive `pyasn1` decoder advisories patched in the lock on 2026-11-03
 (0.6.5; CVE-2026-119194, CVE-2026-119195, CVE-2026-119196, CVE-2026-119197).

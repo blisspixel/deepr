@@ -7,11 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.24] - 2026-12-17
+
 ### Fixed
 
 - Core imports no longer require the optional `docs` extra: `deepr.core.reports`
   and `deepr.experts.learner` load python-docx only when DOCX output is
-  requested, and a missing extra names `deepr-research[docs]` (#405).
+  requested. Missing conversion support points to the release wheel's
+  `docs` extra (#405, #407).
+- Missing expert names now exit with code 2 and list recovery commands on
+  stderr, including on the base Windows wheel (#406). Direct API resume
+  remains blocked.
+- Stale briefs prioritize recorded replacements, locate literal passages
+  inside long sources and report missing or changed bytes. Research lane
+  quotation checks reject content that no longer matches its hash (#404,
+  #408). The focused researcher stays the default.
+- Read final Gemini Interactions reports and URL citations from model steps.
+  Count reported search queries separately and stop on terminal states.
+  Keep deprecated Argon unavailable for new requests.
+
+### Changed
+
+- New dashboard sessions use blue. Saved accents, including teal, still
+  work. Perspective separates reasoning with a neutral Why label (#409,
+  #410). The dashboard now describes plan quota as read-only.
+- Refresh provider SDK locks and the frontend dependency audit. Remove two
+  unused frontend dependencies (#335). No new provider, spend permission
+  or automatic fallback.
 
 ## [2.51.23] - 2026-12-15
 

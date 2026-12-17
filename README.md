@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.23-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.23)
+[![Version](https://img.shields.io/badge/version-2.51.24-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.24)
 
 **Persistent domain experts built from bounded, auditable research.**
 
@@ -14,8 +14,9 @@ changing: instead of rebuilding context on every run, you consult durable
 expert state through the CLI, web dashboard, or MCP and inspect what changed,
 what supports a position, and what remains unknown.
 
-Deepr prefers owned local models first, then proven subscription quota, with no
-automatic fallback to paid APIs. External orchestrators are optional and may
+Deepr runs on owned local models after verifying that cloud forwarding is off.
+You can inspect plan quota, but production plan adapters cannot run yet.
+There is no automatic fallback to paid APIs. External orchestrators are optional and may
 consult Deepr through the CLI or the local-only fleet-seat profile
 (`deepr mcp seat-profile`) without gaining spend, mutation, or workflow
 authority. See [Supported Surface](docs/SUPPORTED_SURFACE.md) for what runs
@@ -78,6 +79,8 @@ deepr expert knowledge "My Domain Expert"
 deepr expert consult "What should we decide next?" --expert "My Domain Expert" --local
 ```
 
+- If a name is missing, run `deepr expert list` to see the exact names.
+  A missing expert exits with code 2 and prints recovery steps on stderr.
 - Use `--profile-only` for an empty expert profile or `--no-discovery` to study
   only retained UTF-8 files (`deepr expert retain --kind ...`).
 - Use `deepr expert build NAME` to retry an incomplete foundation (completed

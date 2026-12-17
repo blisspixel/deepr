@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.23+. Lifecycle notices and new-request defaults reviewed 2026-12-14 (see [design/model-currency-2026-12-14.md](design/model-currency-2026-12-14.md)). Earlier reviews: 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.24+. Lifecycle notices and new-request defaults reviewed 2026-12-17 (see [provider review](design/model-currency-2026-12-17.md)). Earlier reviews: 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),
@@ -48,7 +48,7 @@ explicit flagship in CLI choices, deploy allowlists, and dashboard selectors
 (`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-6.3-astra`), while
 `gpt-6.2-astra`, `gpt-6.1-sol`, and `gpt-6-astra` remain priced and selectable.
 `gemini-4-argon` is marked deprecated effective
-2026-12-15 (API requests route to `gemini-4-carbon`, no auto-migration), and
+2026-12-15 (the provider routes existing projects to `gemini-4-carbon` at Carbon rates and refuses new projects). Deepr blocks Argon selection. Both
 `gemini-4-neon` ($3/$0.15/$15) and `gemini-4-hydrogen` ($1.50/$0.075/$7.50) are
 registered as selectable Gemini 4 models. `gemini-3.8-flash` stays the
 Gemini environment default, and Pro aliases resolve to `gemini-4-carbon`.
@@ -112,8 +112,8 @@ compatibility still need proof.
 
 See [the dated decision and sources](design/provider-currency-2026-10.md) and
 [the 2026-12-14 currency review](design/model-currency-2026-12-14.md).
-The lock now uses OpenAI 3.26.0, Anthropic 1.11.0, Google GenAI 3.6.1,
-Azure AI Projects 2.8.0, and HTTPX2 2.13.1. OpenAI-compatible and Anthropic
+The lock now uses OpenAI 3.72.0, Anthropic 1.13.0, Google GenAI 3.11.1,
+Azure AI Projects 2.12.1, HTTPX 0.29.0, and HTTPX2 2.18.1. OpenAI-compatible and Anthropic
 custom clients use HTTPX2 with the existing proxy, redirect, retry, endpoint,
 and local sanitation guards. Google and raw HTTP adapters retain HTTPX, without
 global aliasing. Azure AI Agents 1.2.0b6 is the newest published preview;
