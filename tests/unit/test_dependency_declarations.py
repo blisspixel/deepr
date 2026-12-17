@@ -66,3 +66,14 @@ def test_the_scan_sees_the_preparation_imports_it_guards():
     assert "src/deepr/experts/preparation_service.py" in modules["packaging"]
     assert "src/deepr/utils/pinned_http.py" in modules["urllib3"]
     assert canonicalize_name("packaging") in {canonicalize_name(name) for name in packages_distributions()["packaging"]}
+
+
+def test_windows_preparation_has_an_independent_acl_extra():
+    extras = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "optional-dependencies"
+    ]
+    requirements = [Requirement(item) for item in extras["preparation"]]
+    windows = {req.name for req in requirements if req.marker is None or req.marker.evaluate({"sys_platform": "win32"})}
+    assert windows == {"pywin32"}
+    assert all(req.marker and not req.marker.evaluate({"sys_platform": "linux"}) for req in requirements)
+    assert any("preparation" in Requirement(item).extras for item in extras["full"])

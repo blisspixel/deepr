@@ -1099,7 +1099,11 @@ full = [
     { name = "playwright" },
     { name = "python-docx" },
     { name = "python-socketio" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "werkzeug" },
+]
+preparation = [
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
 ]
 scrape = [
     { name = "playwright" },
@@ -1135,7 +1139,7 @@ requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "click", specifier = ">=8.1.0,<9.0.0" },
     { name = "ddgs", marker = "extra == 'search'", specifier = "==9.14.4" },
-    { name = "deepr-research", extras = ["web", "azure", "azure-foundry", "docs", "search", "scrape"], marker = "extra == 'full'" },
+    { name = "deepr-research", extras = ["web", "azure", "azure-foundry", "docs", "preparation", "search", "scrape"], marker = "extra == 'full'" },
     { name = "docx2pdf", marker = "extra == 'docs'", specifier = ">=0.1.8,<1.0.0" },
     { name = "filelock", specifier = ">=4.2.4,<5.0.0" },
     { name = "flasgger", marker = "extra == 'web'", specifier = ">=0.9.7,<1.0.0" },
@@ -1169,6 +1173,7 @@ requires-dist = [
     { name = "python-docx", marker = "extra == 'docs'", specifier = ">=0.8.11,<2.0.0" },
     { name = "python-dotenv", specifier = ">=1.0.0,<2.0.0" },
     { name = "python-socketio", marker = "extra == 'web'", specifier = ">=5.10.0,<6.0.0" },
+    { name = "pywin32", marker = "sys_platform == 'win32' and extra == 'preparation'", specifier = ">=312" },
     { name = "pyyaml", specifier = ">=6.0.3,<7.0.0" },
     { name = "requests", specifier = ">=2.28.0,<3.0.0" },
     { name = "rich", specifier = ">=13.0.0,<16.0.0" },
@@ -1178,7 +1183,7 @@ requires-dist = [
     { name = "urllib3", specifier = ">=2.0.0,<3.0.0" },
     { name = "werkzeug", marker = "extra == 'web'", specifier = ">=3.0.0,<4.0.0" },
 ]
-provides-extras = ["web", "azure", "azure-foundry", "docs", "search", "scrape", "aws", "full", "dev"]
+provides-extras = ["web", "azure", "azure-foundry", "preparation", "docs", "search", "scrape", "aws", "full", "dev"]
 
 [[package]]
 name = "defusedxml"

@@ -3,8 +3,7 @@
 Callers supply an explicit root and a trusted service-derived CallerScope. No
 public interface, inference, acquisition or canonical expert state is touched.
 Windows uses the existing optional pywin32 dependency lazily and fails closed
-without it. Clean core-install Windows support is unqualified; docs/full brings
-pywin32 transitively through docx2pdf. This module adds no dependency.
+without it. Install the preparation or full extra for Windows ACL support.
 """
 
 from __future__ import annotations

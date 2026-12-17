@@ -2,7 +2,7 @@
 
 No private writer may use a parent until its restrictive ACL/mode is verified.
 This is not authentication or a hostile same-user filesystem sandbox. Windows
-pywin32 availability in a clean core install remains unqualified; fail closed.
+requires pywin32 from the preparation or full extra and fails closed without it.
 """
 
 from __future__ import annotations

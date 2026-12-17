@@ -165,6 +165,14 @@ pip install -e .
 `%APPDATA%\Python\Python312\Scripts`, which may not be on `PATH`. The virtual
 environment or pipx paths above are preferred.
 
+On Windows, private storage for opt-in expert preparation requires native
+token and ACL checks. From source, use `uv sync --frozen --extra preparation`
+or `--extra full`. In a separate environment use the matching verified wheel
+with `[preparation]` in place of `[docs]` above. This installs the Windows
+bindings without requiring document conversion. Ordinary expert lookups
+work with the base wheel. If identity or permissions cannot be verified,
+private preparation stops.
+
 **Note on optional recon-tool:** `deepr doctor` may suggest `pip install -U recon-tool` for enhanced native domain intelligence in experts. This is **optional** - not a hard dependency. It adds passive DNS recon when available.
 
 ### Step 2: Configure Capacity

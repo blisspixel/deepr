@@ -98,6 +98,12 @@ azure-foundry = [
     "azure-identity>=1.12.0,<2.0.0",
 ]
 
+# Private preparation storage verifies Windows token ownership and ACLs.
+# Declare the existing Windows dependency directly, independent of DOCX.
+preparation = [
+    "pywin32>=312; sys_platform == 'win32'",
+]
+
 # Document processing for experts
 docs = [
     "python-docx>=0.8.11,<2.0.0",
@@ -125,7 +131,7 @@ aws = [
 
 # Full install with all features
 full = [
-    "deepr-research[web,azure,azure-foundry,docs,search,scrape]",
+    "deepr-research[web,azure,azure-foundry,docs,preparation,search,scrape]",
 ]
 
 # Development dependencies
