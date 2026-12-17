@@ -1,6 +1,6 @@
 # Local-first interface polish
 
-Status: implementation candidate, September 5, 2026. This corrects existing
+Reviewed December 17, 2026. This corrects existing
 interface behavior and presentation without adding execution authority.
 
 ## Problem

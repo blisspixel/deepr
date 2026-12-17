@@ -190,8 +190,9 @@ export default function Help() {
       <Accordion title="Capacity Setup" icon={<Key className="h-4 w-4" />} defaultOpen>
         <div className="space-y-4">
           <p className="text-xs text-muted-foreground">
-            Deepr can run through local Ollama, explicit plan-quota CLIs, metered API keys, or a mix.
-            Add API keys to your <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">.env</code> file only when you want metered cloud capacity.
+            Local generation requires an owned Ollama server with cloud forwarding disabled.
+            Plan quota is read-only. A provider key alone cannot authorize spending.
+            Only attended OpenRouter research in the CLI can use a verified paid allowance.
             Start with <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity</code>, then use <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity next</code> for local maintenance or <code className="px-1.5 py-0.5 bg-muted rounded text-[11px]">deepr capacity fleet</code> for plan-adapter evidence.
           </p>
           <div className="space-y-3">

@@ -345,11 +345,13 @@ async function fixture(width, theme) {
   await page.getByText('No saved reports yet', { exact: true }).waitFor()
   await page.goto(base)
   await page.getByText('Start with a local expert', { exact: true }).waitFor()
+  await page.getByText(/Plan quota is read-only/).waitFor()
   await checkLayout('empty-overview')
   await page.screenshot({ path: resolve(output, `synthetic-overview-${theme}-${width}.png`), animations: 'disabled' })
   await page.getByRole('link', { name: /^Open cost accounting/ }).click()
   await page.getByRole('heading', { name: 'Cost Intelligence', exact: true }).waitFor()
   assert.equal(new URL(page.url()).pathname, '/costs')
+  await page.getByText(/Plan quota is read-only/).waitFor()
   state.mode = 'error'
   for (const [path, text] of [['/experts', 'Unable to load experts'], ['/results', 'Unable to load results'], ['/', 'Activity is unavailable']]) {
     await page.goto(`${base}${path}`)

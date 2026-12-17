@@ -1,10 +1,18 @@
 # Web interface design language
 
-Updated September 20, 2026. The initial typography and surface refresh shipped
+Updated December 17, 2026. The initial typography and surface refresh shipped
 in June. The current local workflow and identity changes are specified in
 [Local-first interface polish](local-first-interface-polish.md).
 
 ## Current implementation
+
+The [light](../validation/dashboard-2026-12-17/light.png) and
+[dark](../validation/dashboard-2026-12-17/dark.png) production views show
+the new default. Compare the labelled reasoning on a narrow screen in
+[light](../validation/dashboard-2026-12-17/perspective-light.png) and
+[dark](../validation/dashboard-2026-12-17/perspective-dark.png) modes.
+These are synthetic fixtures. Saved teal remains selectable.
+
 
 Deepr uses a compact research workspace with clear evidence, capacity, and
 accounting states. Presentation should help people inspect an expert and find
