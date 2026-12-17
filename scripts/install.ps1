@@ -251,8 +251,8 @@ Write-Host ""
 Write-Host "Next steps:" -ForegroundColor Cyan
 if (-not $shownVersion) { Write-Host "  0. Open a NEW terminal (so PATH picks up $Cli)" }
 Write-Host "  1. $Cli init"
-Write-Host "  2. $Cli doctor"
-Write-Host "  3. Configure owned-local Ollama or a safety-eligible plan CLI"
+Write-Host "  2. $Cli doctor --skip-connectivity"
+Write-Host "  3. Configure owned-local Ollama with cloud forwarding disabled. Plan quota is read-only."
 Write-Host "  4. Keep the repository-wide ceiling at or below: $Cli budget set 5"
 Write-Host ""
 Write-Host "Quick start:"
