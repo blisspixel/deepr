@@ -11,7 +11,7 @@ is the exception: one pinned no-tool completion after wallet credits and
 
 **v2.51.25 highlights.** The non-root Linux amd64 stdio image keeps its
 home and canonical cost state on the data mount. The [container guide](INSTALL.md#docker-installation-optional)
-describes registry access and how to pin or roll back a verified digest.
+describes a local build and rollback. Registry publishing is off by default.
 
 **v2.51.24 highlights.** A base install reaches expert lookup without DOCX
 dependencies. Missing names return exit code 2 and recovery steps on stderr.

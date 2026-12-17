@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix startup of the non-root MCP server in the root Docker image. Its
   private home and cost state now live on the writable data mount.
-- Add a separate tagged Linux amd64 stdio image workflow with offline
-  initialization, tool discovery, digest verification and a rollback check.
-  Correct the Docker install example to start the MCP server (#412).
+- Test offline initialization and tool discovery on Linux amd64. Correct
+  the Docker install example to start the MCP server. The optional registry
+  workflow stays disabled until a maintainer opts in (#412).
 
 ## [2.51.24] - 2026-12-17
 

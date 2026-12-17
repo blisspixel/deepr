@@ -6,11 +6,12 @@
 
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.
-Do not publish that image. Check the [separate publication and pull jobs](https://github.com/blisspixel/deepr/actions/workflows/stdio-image.yml)
-for the first Linux amd64 digest. Confirm intended package visibility and
-repository linkage. Verify a second release and a rollback on the same
-disposable data volume before closing the [issue](https://github.com/blisspixel/deepr/issues/412).
-Keep GitHub Releases as the default install path.
+The [repaired image](https://github.com/blisspixel/deepr/actions/runs/50116520318/job/154527082640)
+passed offline as the non-root user. Keep publishing disabled until a Docker
+MCP host needs a pull-based install. Before closing [#412](https://github.com/blisspixel/deepr/issues/412)
+as delivered, verify package visibility and linkage, two released digests
+and rollback on the same disposable volume. GitHub Releases remains the
+default install path.
 
 **OpenRouter route drift, 2026-12-17.** The [public check](docs/validation/openrouter-2026-12-17.json)
 refused four of seven routes, including the default. Recheck one exact route
