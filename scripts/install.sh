@@ -218,20 +218,50 @@ wheel = next(
 )
 if not version or wheel is None:
     raise SystemExit(1)
-print(tag, wheel.get("browser_download_url", ""), sep="\t")
+sums = next(
+    (
+        asset["browser_download_url"]
+        for asset in assets
+        if isinstance(asset, dict)
+        and asset.get("name") == "SHA256SUMS"
+        and isinstance(asset.get("browser_download_url"), str)
+        and asset["browser_download_url"].startswith(url_prefix)
+    ),
+    "-",
+)
+print(tag, wheel.get("browser_download_url", ""), sums, sep="\t")
 '); then
     echo "Error: the latest GitHub release has no supported Deepr wheel asset." >&2
     echo "No Deepr installation changes were made. Try a source install from the release tag." >&2
     exit 1
 fi
 
-RELEASE_TAG=${RELEASE_INFO%%$'\t'*}
-WHEEL_URL=${RELEASE_INFO#*$'\t'}
+IFS=$'\t' read -r RELEASE_TAG WHEEL_URL CHECKSUMS_URL <<< "$RELEASE_INFO"
 if [ -z "$RELEASE_TAG" ] || [ -z "$WHEEL_URL" ] || [[ "$WHEEL_URL" != "$RELEASE_ASSET_PREFIX"* ]]; then
     echo "Error: GitHub returned invalid release metadata. No Deepr installation changes were made." >&2
     exit 1
 fi
 step "Resolved $RELEASE_TAG from GitHub Releases."
+
+# --- Bind the install to the digest the release publishes for its wheel ----
+# The tool manager checks the bytes it installs against the URL's sha256 and
+# refuses a mismatch. This catches a damaged or substituted download. It does
+# not prove who published the release: both files come from the same release.
+WHEEL_SHA256=""
+if [[ "$CHECKSUMS_URL" == "$RELEASE_ASSET_PREFIX"* ]] &&
+   CHECKSUMS=$(curl -fsSL --connect-timeout 10 --max-time 30 -H "User-Agent: deepr-installer" "$CHECKSUMS_URL"); then
+    WHEEL_SHA256=$(printf '%s\n' "$CHECKSUMS" | awk -v name="${WHEEL_URL##*/}" '
+        { sub(/\r$/, "") }
+        NF == 2 && ($2 == name || $2 == "*" name) { print $1 }
+    ')
+fi
+if [[ ! "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Error: release $RELEASE_TAG publishes no readable SHA-256 checksum for its wheel." >&2
+    echo "No Deepr installation changes were made. Retry later, or report the release." >&2
+    exit 1
+fi
+WHEEL_URL="$WHEEL_URL#sha256=$WHEEL_SHA256"
+step "Wheel is pinned to its published SHA-256 ${WHEEL_SHA256:0:12}..."
 
 # Keep manager and interpreter choice identical through install and repair.
 if [ "$MANAGER" = uv ]; then

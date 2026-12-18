@@ -12,6 +12,15 @@ from deepr.cli.commands import upgrade as upgrade_mod
 from deepr.cli.commands.upgrade import upgrade
 
 WHEEL_URL = "https://github.com/blisspixel/deepr/releases/download/v9.9.9/deepr_research-9.9.9-py3-none-any.whl"
+CHECKSUMS_URL = "https://github.com/blisspixel/deepr/releases/download/v9.9.9/SHA256SUMS"
+WHEEL_DIGEST = "ab" * 32
+CHECKED_WHEEL_URL = f"{WHEEL_URL}#sha256={WHEEL_DIGEST}"
+
+
+@pytest.fixture(autouse=True)
+def _published_digest(monkeypatch):
+    """Runs never reach the network: the release publishes one known digest."""
+    monkeypatch.setattr(upgrade_mod, "_published_wheel_digest", lambda _release: WHEEL_DIGEST)
 
 
 def _release(version: str = "9.9.9", wheel_url: str | None = WHEEL_URL) -> upgrade_mod.ReleaseInfo:
@@ -167,7 +176,7 @@ class TestUpgradeRun:
                 "--force",
                 "--python",
                 getattr(upgrade_mod.sys, "_base_executable", upgrade_mod.sys.executable),
-                WHEEL_URL,
+                CHECKED_WHEEL_URL,
             ]
         ]
         assert "complete" in result.output.lower()
@@ -209,6 +218,22 @@ class TestUpgradeRun:
         assert result.exit_code == 1
         assert "no supported deepr wheel asset" in result.output.lower()
 
+    @pytest.mark.parametrize("origin", ["uv", "pipx", "pip"])
+    def test_unreadable_checksum_exits_without_subprocess(self, monkeypatch, origin):
+        monkeypatch.setattr(upgrade_mod, "_fetch_latest_release", lambda: _release())
+        monkeypatch.setattr(upgrade_mod, "_published_wheel_digest", lambda _release: None)
+        monkeypatch.setattr(upgrade_mod, "_detect_origin", lambda: origin)
+
+        def _boom(*a, **k):  # pragma: no cover
+            raise AssertionError("an unchecked wheel must not reach a tool manager")
+
+        monkeypatch.setattr(subprocess, "run", _boom)
+        result = CliRunner().invoke(upgrade, [])
+
+        assert result.exit_code == 1
+        assert "no readable sha-256 checksum" in result.output.lower()
+        assert "no changes were made" in result.output.lower()
+
 
 def test_detect_origin_uses_uv_receipt_even_with_custom_tool_directory(monkeypatch, tmp_path):
     prefix = tmp_path / "custom-tools" / "deepr-research"
@@ -235,7 +260,7 @@ def test_uv_upgrade_keeps_manager_and_requires_managed_stable_python(monkeypatch
     assert result.exit_code == 0
     assert calls == [
         ["uv", "--version"],
-        ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python", WHEEL_URL],
+        ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python", CHECKED_WHEEL_URL],
     ]
 
 
@@ -329,3 +354,115 @@ def test_newer_stable_uv_is_eligible_without_changing_install_owner(monkeypatch,
     assert result.exit_code == 0
     assert calls[0] == ["uv", "--version"]
     assert calls[1][0:3] == ["uv", "tool", "install"]
+
+
+class TestPublishedChecksum:
+    WHEEL = "deepr_research-9.9.9-py3-none-any.whl"
+
+    def test_payload_keeps_the_repository_checksum_asset(self):
+        payload = {
+            "tag_name": "v9.9.9",
+            "assets": [
+                {"name": self.WHEEL, "browser_download_url": WHEEL_URL},
+                {"name": "SHA256SUMS", "browser_download_url": CHECKSUMS_URL},
+            ],
+        }
+
+        release = upgrade_mod._release_from_payload(payload)
+
+        assert release is not None
+        assert release.wheel_url == WHEEL_URL
+        assert release.checksums_url == CHECKSUMS_URL
+
+    def test_payload_ignores_a_checksum_asset_hosted_elsewhere(self):
+        payload = {
+            "tag_name": "v9.9.9",
+            "assets": [{"name": "SHA256SUMS", "browser_download_url": "https://example.com/SHA256SUMS"}],
+        }
+
+        release = upgrade_mod._release_from_payload(payload)
+
+        assert release is not None
+        assert release.checksums_url is None
+
+    def test_reads_the_digest_for_the_named_file_only(self):
+        text = f"{'cd' * 32}  deepr-agent-plugin-9.9.9.tar.gz\n{WHEEL_DIGEST}  {self.WHEEL}\n"
+
+        assert upgrade_mod.digest_from_checksums(text, self.WHEEL) == WHEEL_DIGEST
+
+    def test_accepts_the_binary_mode_marker(self):
+        assert upgrade_mod.digest_from_checksums(f"{WHEEL_DIGEST}  *{self.WHEEL}\n", self.WHEEL) == WHEEL_DIGEST
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "",
+            f"{WHEEL_DIGEST}  some-other-file.whl\n",
+            f"{WHEEL_DIGEST} deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'AB' * 32}  deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'ab' * 31}  deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'ab' * 32}  deepr_research-9.9.9-py3-none-any.whl\n{'cd' * 32}  deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'ab' * 32}&x=1  deepr_research-9.9.9-py3-none-any.whl\n",
+        ],
+    )
+    def test_refuses_missing_malformed_or_conflicting_entries(self, text):
+        assert upgrade_mod.digest_from_checksums(text, self.WHEEL) is None
+
+
+class TestPublishedWheelDigestFetch:
+    @pytest.fixture(autouse=True)
+    def _real_lookup(self, monkeypatch):
+        monkeypatch.undo()
+
+    def _checked(self) -> upgrade_mod.ReleaseInfo:
+        return upgrade_mod.ReleaseInfo(version="9.9.9", tag="v9.9.9", wheel_url=WHEEL_URL, checksums_url=CHECKSUMS_URL)
+
+    def test_reads_the_release_checksum_file(self, monkeypatch):
+        seen: list[str] = []
+
+        def _read(url, *, accept, limit):
+            seen.append(url)
+            return f"{WHEEL_DIGEST}  deepr_research-9.9.9-py3-none-any.whl\n".encode("ascii")
+
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", _read)
+
+        assert upgrade_mod._published_wheel_digest(self._checked()) == WHEEL_DIGEST
+        assert seen == [CHECKSUMS_URL]
+
+    def test_release_without_a_checksum_asset_reads_nothing(self, monkeypatch):
+        def _boom(*a, **k):  # pragma: no cover
+            raise AssertionError("no checksum asset means no request")
+
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", _boom)
+
+        assert upgrade_mod._published_wheel_digest(_release()) is None
+
+    @pytest.mark.parametrize("failure", [OSError("offline"), TimeoutError(), ValueError("too large")])
+    def test_a_failed_read_yields_no_digest(self, monkeypatch, failure):
+        def _fail(url, *, accept, limit):
+            raise failure
+
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", _fail)
+
+        assert upgrade_mod._published_wheel_digest(self._checked()) is None
+
+    def test_non_ascii_checksum_bytes_yield_no_digest(self, monkeypatch):
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", lambda url, *, accept, limit: b"\xff\xfe")
+
+        assert upgrade_mod._published_wheel_digest(self._checked()) is None
+
+    def test_an_oversized_response_is_refused(self, monkeypatch):
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, size):
+                return b"x" * size
+
+        monkeypatch.setattr(upgrade_mod.urllib.request, "urlopen", lambda request, timeout: _Response())
+
+        with pytest.raises(ValueError, match="expected size"):
+            upgrade_mod._read_release_bytes(CHECKSUMS_URL, accept="application/octet-stream", limit=16)

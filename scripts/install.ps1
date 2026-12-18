@@ -200,6 +200,34 @@ if (-not $releaseVersion -or -not $asset) {
 $wheelUrl = [string]$asset.browser_download_url
 Write-Step "Resolved $releaseTag from GitHub Releases."
 
+# --- Bind the install to the digest the release publishes for its wheel ----
+# The tool manager checks the bytes it installs against the URL's sha256 and
+# refuses a mismatch. This catches a damaged or substituted download. It does
+# not prove who published the release: both files come from the same release.
+$sumsAsset = @($release.assets | Where-Object {
+    $_.name -ceq "SHA256SUMS" -and
+    $_.browser_download_url -is [string] -and
+    $_.browser_download_url.StartsWith($ReleaseAssetPrefix, [System.StringComparison]::Ordinal)
+}) | Select-Object -First 1
+$wheelDigests = @()
+if ($sumsAsset) {
+    try {
+        $sumsResponse = Invoke-WebRequest -Uri ([string]$sumsAsset.browser_download_url) -Headers @{ "User-Agent" = "deepr-installer" } -UseBasicParsing -TimeoutSec 30
+        $sumsText = $sumsResponse.Content
+        if ($sumsText -is [byte[]]) { $sumsText = [System.Text.Encoding]::ASCII.GetString($sumsText) }
+        $wheelDigests = @(([string]$sumsText) -split "\r?\n" | ForEach-Object {
+            if ($_ -cmatch '^([0-9a-f]{64})  \*?(.+)$' -and $Matches[2] -ceq $expectedAsset) { $Matches[1] }
+        })
+    } catch { $wheelDigests = @() }
+}
+if ($wheelDigests.Count -ne 1) {
+    Write-Err "Error: release $releaseTag publishes no readable SHA-256 checksum for its wheel."
+    Write-Err "No installation changes were made. Retry later, or report the release."
+    exit 1
+}
+$wheelUrl = "$wheelUrl#sha256=$($wheelDigests[0])"
+Write-Step "Wheel is pinned to its published SHA-256 $($wheelDigests[0].Substring(0, 12))..."
+
 function Invoke-ManagedInstall([switch]$Force) {
     $forceArgs = @()
     if ($Force) { $forceArgs = @("--force") }

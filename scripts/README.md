@@ -18,7 +18,9 @@ verified stable CPython 3.11, 3.12, 3.13, 3.14 or 3.15 interpreter. A manager mu
 installed; the scripts never bootstrap `pip --user`. Re-running updates or
 repairs through the same owner. Ambiguous/unmanaged copies require explicit
 cleanup. A network failure or release without a wheel stops before the existing
-Deepr installation is changed. Uninstall uses that same owner and preserves
+Deepr installation is changed. The wheel is pinned to the SHA-256 in the
+release's `SHA256SUMS`; the manager refuses different bytes, and a release
+with no readable digest for its wheel is refused. Uninstall uses that same owner and preserves
 reports, experts and configuration.
 
 Installation and repair default `PYYAML_FORCE_LIBYAML=0` only for the manager

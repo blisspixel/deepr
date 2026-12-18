@@ -31,13 +31,20 @@ venv remains unseeded and pip is not an application runtime dependency.
 
 **Deepr works on Windows, macOS, and Linux** (Python 3.11+). The distribution
 package is named `deepr-research`; the CLI command is `deepr`. Public packages
-currently ship as verified GitHub release assets. PyPI publication is not yet
+currently ship as GitHub release assets with a published `SHA256SUMS`. PyPI publication is not yet
 enabled. Pushing a version tag builds the wheel, sdist, agent plugin archive,
 and `SHA256SUMS`, then creates that GitHub Release in one step with those
 assets attached. Notes come from that version's changelog section. A published
 release cannot take new assets, so a missing wheel needs a new patch tag. The
 installers refuse the release, without changing an existing install, when the
 wheel asset is missing.
+
+The installers and `deepr upgrade` read the wheel's SHA-256 from that
+release's `SHA256SUMS` and pass it to uv, pipx or pip, which refuses a wheel
+whose bytes differ. A release with no readable digest for its wheel is
+refused before any change. This catches a damaged or substituted download.
+It does not prove who published the release, because the wheel and the
+checksum file come from the same release.
 
 ### Recommended release install
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The install scripts and `deepr upgrade` pin the release wheel to the
+  SHA-256 published in that release's `SHA256SUMS`. uv, pipx or pip then
+  refuses a wheel whose bytes differ. A release with a missing, malformed
+  or conflicting digest for its wheel is refused before any change to an
+  existing installation. This detects a damaged or substituted download.
+  It does not prove who published the release.
+
 ## [2.51.27] - 2026-12-18
 
 ### Fixed

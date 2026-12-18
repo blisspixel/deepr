@@ -24,6 +24,10 @@ PACKAGE = "deepr-research"
 _RELEASE_API_URL = "https://api.github.com/repos/blisspixel/deepr/releases/latest"
 _RELEASE_ASSET_PREFIX = "https://github.com/blisspixel/deepr/releases/download/"
 _RELEASE_TIMEOUT = 8
+_CHECKSUM_ASSET = "SHA256SUMS"
+_CHECKSUM_READ_LIMIT = 65536
+_RELEASE_READ_LIMIT = 4 * 1024 * 1024
+_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,6 +37,11 @@ class ReleaseInfo:
     version: str
     tag: str
     wheel_url: str | None
+    checksums_url: str | None = None
+
+    @property
+    def wheel_name(self) -> str:
+        return f"deepr_research-{self.version}-py3-none-any.whl"
 
 
 def _detect_origin() -> str:
@@ -95,7 +104,7 @@ def _release_from_payload(payload: object) -> ReleaseInfo | None:
         return None
     expected_wheel_name = f"deepr_research-{version}-py3-none-any.whl"
 
-    wheel_url: str | None = None
+    found: dict[str, str] = {}
     assets = payload.get("assets")
     if isinstance(assets, list):
         for asset in assets:
@@ -105,30 +114,68 @@ def _release_from_payload(payload: object) -> ReleaseInfo | None:
             url = asset.get("browser_download_url")
             if (
                 isinstance(name, str)
-                and name == expected_wheel_name
+                and name in {expected_wheel_name, _CHECKSUM_ASSET}
                 and isinstance(url, str)
                 and url.startswith(_RELEASE_ASSET_PREFIX)
             ):
-                wheel_url = url
-                break
+                found.setdefault(name, url)
 
-    return ReleaseInfo(version=version, tag=tag, wheel_url=wheel_url)
+    return ReleaseInfo(
+        version=version,
+        tag=tag,
+        wheel_url=found.get(expected_wheel_name),
+        checksums_url=found.get(_CHECKSUM_ASSET),
+    )
+
+
+def _read_release_bytes(url: str, *, accept: str, limit: int) -> bytes:
+    """Read a bounded GitHub release response over HTTPS and nothing else."""
+    if not url.startswith("https://"):
+        raise ValueError("release URLs must use https")
+    request = urllib.request.Request(
+        f"https://{url.removeprefix('https://')}",
+        headers={
+            "Accept": accept,
+            "User-Agent": "deepr-upgrade",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=_RELEASE_TIMEOUT) as response:
+        body: bytes = response.read(limit + 1)
+    if len(body) > limit:
+        raise ValueError("release response exceeds the expected size")
+    return body
+
+
+def digest_from_checksums(text: str, file_name: str) -> str | None:
+    """Return the one SHA-256 digest that a GNU-format checksum file gives for a file."""
+    digests: set[str] = set()
+    for line in text.splitlines():
+        digest, separator, name = line.partition("  ")
+        if separator and name.removeprefix("*") == file_name:
+            digests.add(digest)
+    if len(digests) != 1:
+        return None
+    digest = digests.pop()
+    return digest if _SHA256_HEX.fullmatch(digest) else None
+
+
+def _published_wheel_digest(release: ReleaseInfo) -> str | None:
+    """Fetch the digest the release publishes for its wheel, or None when it cannot be read."""
+    if release.checksums_url is None:
+        return None
+    try:
+        body = _read_release_bytes(release.checksums_url, accept="application/octet-stream", limit=_CHECKSUM_READ_LIMIT)
+        return digest_from_checksums(body.decode("ascii"), release.wheel_name)
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+        return None
 
 
 def _fetch_latest_release() -> ReleaseInfo | None:
     """Return the latest GitHub release, or None when unavailable or invalid."""
     try:
-        request = urllib.request.Request(
-            _RELEASE_API_URL,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": "deepr-upgrade",
-                "X-GitHub-Api-Version": "2022-11-28",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=_RELEASE_TIMEOUT) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        return _release_from_payload(payload)
+        body = _read_release_bytes(_RELEASE_API_URL, accept="application/vnd.github+json", limit=_RELEASE_READ_LIMIT)
+        return _release_from_payload(json.loads(body.decode("utf-8")))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
 
@@ -193,6 +240,31 @@ def _release_for_command(ctx: click.Context, *, check: bool) -> ReleaseInfo | No
     ctx.exit(1)
 
 
+def _checked_install_command(ctx: click.Context, origin: str, release: ReleaseInfo) -> list[str]:
+    """Build the install argv for a wheel with a published digest, or exit without changes."""
+    if release.wheel_url is None:
+        print_error(
+            f"GitHub release {release.tag} has no supported Deepr wheel asset. No changes were made.",
+        )
+        ctx.exit(1)
+
+    digest = _published_wheel_digest(release)
+    if digest is None:
+        print_error(
+            f"GitHub release {release.tag} publishes no readable SHA-256 checksum for its wheel. No changes were made.",
+        )
+        ctx.exit(1)
+
+    # The tool manager checks the bytes it installs against this digest and refuses a mismatch.
+    cmd = _upgrade_command(origin, f"{release.wheel_url}#sha256={digest}")
+    if cmd is None:  # pragma: no cover - defensive; origin is pipx/pip here
+        print_error(
+            "Automatic upgrade is unavailable for this interpreter or managed system environment. Rerun the installer to select a supported isolated tool environment."
+        )
+        ctx.exit(1)
+    return cmd
+
+
 @click.command()
 @click.option("--check", is_flag=True, help="Only check whether a newer version is available; do not install.")
 @click.pass_context
@@ -231,18 +303,7 @@ def upgrade(ctx: click.Context, check: bool) -> None:
         click.echo("  pipx install -e .   # or: pip install -e .")
         return
 
-    if release.wheel_url is None:
-        print_error(
-            f"GitHub release {release.tag} has no supported Deepr wheel asset. No changes were made.",
-        )
-        ctx.exit(1)
-
-    cmd = _upgrade_command(origin, release.wheel_url)
-    if cmd is None:  # pragma: no cover - defensive; origin is pipx/pip here
-        print_error(
-            "Automatic upgrade is unavailable for this interpreter or managed system environment. Rerun the installer to select a supported isolated tool environment."
-        )
-        ctx.exit(1)
+    cmd = _checked_install_command(ctx, origin, release)
 
     click.echo(f"==> Upgrading via: {' '.join(cmd)}")
     try:
