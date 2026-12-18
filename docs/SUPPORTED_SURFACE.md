@@ -16,6 +16,19 @@ unfinished lanes in the same corpus. Playbooks remain non-executable.
 The store checks ownership, lifecycle and any recorded content hashes.
 Legacy reviews without hashes cannot establish byte integrity.
 
+When the host passes the original lane inputs, the helper checks each
+assignment digest, role, question, scope, cutoff and permitted source list
+on synthesis and retry. Check `metrics.assignments_checked`. Legacy calls
+without assignments still recheck citations but cannot prove source scope.
+These are in-memory controls. They cannot authenticate a worker, establish
+what it read elsewhere or filter all private content from free text.
+
+`history-diff` reads one set of events for both cutoffs. Relationship totals
+cover all matched identities. Details are bounded to 200 per direction.
+A belief filter excludes unrelated beliefs and omits the separate position
+ledger. The linked wiki shows dated ledger entries when available. A
+revision records a change of view. It cannot establish its correctness.
+
 **v2.51.25 highlights.** The non-root Linux amd64 stdio image keeps its
 home and canonical cost state on the data mount. The [container guide](INSTALL.md#docker-installation-optional)
 describes a local build and rollback. Registry publishing is off by default.

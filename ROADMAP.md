@@ -40,6 +40,14 @@ unattended operation. This plan does not qualify them.
 
 ### Other current work
 
+**Evidence controls.** The [delivery comparison](docs/validation/returning-specialists-2026-12-17.md#counterevidence-and-withdrawal)
+keeps the independent observation distinct from repeated reports (#315).
+For #417, dated wiki pages now preserve dissent and distinguish an omitted
+position from a revision. For #418, host-bound evidence lanes reject
+out-of-assignment sources on retry. Still needed are an independently
+checked upstream sample, permissioned referrals across two owners and a
+held-out decision after reviewed transfer (#419). No unattended expansion.
+
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.
 The [repaired image](https://github.com/blisspixel/deepr/actions/runs/50116520318/job/154527082640)
@@ -1230,11 +1238,11 @@ authoritative store.
 
 ## Performance and Polyglot Evolution
 
-[Track the Rust decision in #415](https://github.com/blisspixel/deepr/issues/415).
-Profile local workflows first, including cold start, evidence replay and
-wiki rebuild. Separate model wait from CPU work. Retaining Python is a valid
-outcome. Apply the existing end-to-end, memory, portability and rollback
-criteria before any adoption decision.
+[Windows and Linux replay measurements](docs/validation/expert-replay-2026-12-17.md)
+support keeping Python for these workloads ([#415](https://github.com/blisspixel/deepr/issues/415)).
+Reuse one event snapshot per comparison. Resolve only requested endpoints
+for exact lookups. Reconsider a native component only after profiling a
+larger production-shaped workload with the existing adoption criteria.
 
 The accepted design is [evidence-gated-polyglot-evolution.md](docs/design/evidence-gated-polyglot-evolution.md).
 Deepr stays Python-first until a production-shaped benchmark proves that one

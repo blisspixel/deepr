@@ -78,6 +78,28 @@ notes separately. Generated pages may be rebuilt. The evidence graph connects
 records, the perspective graph describes the expert's reading of them, and
 time filters limit which records are eligible for a particular question.
 
+When a position ledger contains versions, follow **Read each recorded
+position and revision** in the generated index. Read the earlier stance,
+its condition for reconsideration and any unresolved dissent. A position
+missing from a later brief may simply have gone unstated. A link to current
+reasoning appears only for a live version with the same thread and stance.
+Use the original ledger for exact records and the earlier wiki for the
+original citations. Regenerating the wiki does not generate a portrait.
+
+**Compare two visits.** Use the same saved expert name at both cutoffs.
+
+```bash
+deepr expert history-diff "Parcel policy" --from 2026-10-04 --to 2026-10-11 --json
+```
+
+Add `--belief ID` to restrict the comparison to that claim and its incident
+relationships. A text filter resolves the earlier wording first, then the
+later wording if necessary. Prefer the stable ID for ambiguous wording.
+Omit the filter to compare all positions as well. The summary counts all
+matching relationships. If `edges.details_truncated` is true, the response
+includes at most 200 additions and 200 removals. Narrow the question by
+claim or edge type to inspect individual relationships.
+
 **Ask for another perspective.** If a second expert exists, name both
 explicitly. Today's council reads stored perspectives and runs a synthesis.
 Members do not exchange turns. For example, ask which parts of a proposed

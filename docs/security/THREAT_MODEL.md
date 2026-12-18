@@ -9,6 +9,10 @@ reservation and request price filters remain necessary.
 Specialist profiles treat model output as proposed content. The application
 owns identity continuity and shift history. Research workers report evidence
 that the coordinator checks against retained bytes and source metadata.
+A lane digest binds an assignment to the host's retained input. It is
+neither worker authentication nor a full record of worker activity. Wiki
+generation checks study, brief and position ownership and uses indexed
+source verification. A scoped comparison omits unrelated position records.
 Local file locks serialize cooperating writers. Playbook hashes detect
 inconsistent content, but a local writer able to replace the entire record
 could also replace its history. These checks grant no execution authority.

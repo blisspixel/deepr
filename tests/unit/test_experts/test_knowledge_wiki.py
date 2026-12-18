@@ -209,3 +209,60 @@ def test_renderer_revision_creates_new_view_without_rewriting_prior(tmp_path, kn
     new = write_knowledge_view(tmp_path, **knowledge)
     assert old != new
     assert old.read_bytes() == old_bytes
+
+
+def test_recorded_revision_and_omission_have_distinct_history(tmp_path, knowledge):
+    from dataclasses import replace
+
+    from deepr.experts.position_ledger import PositionLedger, record_brief
+
+    ledger = PositionLedger(expert_name="Runtime")
+    position = knowledge["brief"].positions[0]
+    prior = replace(
+        position, stance="Previously safe", supported_by=["old-id"], unresolved_dissent="No concurrency test"
+    )
+    omitted = replace(position, question="Separate question?", stance="Keep the log.")
+    record_brief(ledger, [prior, omitted], at="2026-09-18T00:00:00Z")
+    record_brief(ledger, [position], at="2026-09-20T00:00:00Z")
+    knowledge["history"] = ledger.to_dict()
+    index = write_knowledge_view(tmp_path, **knowledge)
+    assert "(history.md)" in index.read_text(encoding="utf-8")
+    timeline = (index.parent / "history.md").read_text(encoding="utf-8")
+    assert "Previously safe" in timeline and "No concurrency test" in timeline
+    assert "old-id" in timeline and "2026-09-18" in timeline and "2026-09-20" in timeline
+    assert "(revised)" in timeline and "(not restated)" in timeline
+    assert timeline.count("[Current reasoning and support]") == 1
+    assert timeline.index("Previously safe") < timeline.index("Yes, coordinate them.")
+    for link in re.findall(r"\]\(([^)]+)\)", timeline):
+        assert (index.parent / link).is_file()
+    assert write_knowledge_view(tmp_path, **knowledge) == index
+
+
+@pytest.mark.parametrize("owner", ["brief", "history"])
+def test_mixed_expert_material_cannot_move_index(tmp_path, knowledge, owner):
+    original = write_knowledge_view(tmp_path, **knowledge)
+    pointer = tmp_path / "knowledge" / "INDEX.md"
+    before = pointer.read_bytes()
+    if owner == "brief":
+        knowledge["brief"].expert_name = "Peer"
+    else:
+        knowledge["history"] = {"expert": "Peer", "versions": [{"stance": "private marker"}]}
+    with pytest.raises(ValueError, match="same expert"):
+        write_knowledge_view(tmp_path, **knowledge)
+    assert pointer.read_bytes() == before
+    assert list(original.parent.parent.iterdir()) == [original.parent]
+
+
+def test_rebuild_refuses_hardlinked_or_unindexed_excerpts(tmp_path, knowledge):
+    corpus = CorpusStore("Runtime", storage_dir=tmp_path / "corpus")
+    entry = knowledge["entries"][0]
+    knowledge["study"].findings[0].anchors = ["A compound operation needs coordination."]
+    source = corpus._source_path(entry.sha256)
+    linked = tmp_path / "peer"
+    linked.hardlink_to(source)
+    index = write_knowledge_view(tmp_path, **knowledge)
+    text = next((index.parent / "findings").glob("*.md")).read_text(encoding="utf-8")
+    assert "Match unverified" in text
+    linked.unlink()
+    corpus.index_path.unlink()
+    assert write_knowledge_view(tmp_path, **knowledge) == index

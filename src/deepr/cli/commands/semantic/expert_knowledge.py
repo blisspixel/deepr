@@ -17,7 +17,7 @@ from deepr.experts.expert_layout import part_in
 from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
-from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.paths import canonical_expert_dir, expert_slug
 from deepr.experts.playbooks import load_playbooks
 from deepr.experts.portable_brief import export_portable_brief, plan_portable_brief_export
 from deepr.experts.position_ledger import load_ledger
@@ -31,7 +31,9 @@ def render_expert_knowledge(name: str):
     brief = load_brief(part_in(directory, "hold_current"))
     if study is None or brief is None:
         raise ValueError("A readable study and brief are required; a profile alone has no knowledge to project.")
-    history = load_ledger(part_in(directory, "hold_history"), expert_name=name)
+    if expert_slug(study.expert_name) != expert_slug(name):
+        raise ValueError("The saved study belongs to another expert.")
+    history = load_ledger(part_in(directory, "hold_history"), expert_name=study.expert_name)
     playbooks = [pb.to_dict() for pb in load_playbooks(name, directory=directory)]
     return write_knowledge_view(
         directory,
