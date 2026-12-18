@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.26 current main, 2026-12-17. This document defines what users and host
+Status: v2.51.27 current main, 2026-12-18. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,14 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.27 highlights.** A history view includes a relationship only if
+the expert had recorded it by the cutoff. A new expert name that maps to
+another expert's folder is refused. A second source counts only for the
+same wording. The MCP absorb tool refuses metered work outright. The
+dashboard confirms before lowering a limit, reports a missing record as
+missing and shows an expert's recorded claim history. Loading demo data
+no longer writes to the cost ledger. See the [changelog](CHANGELOG.md).
 
 **v2.51.26 highlights.** See [the expert guide](EXPERTS.md) for profile
 continuity. The experimental team helper checks source details against

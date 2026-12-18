@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.26-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.26)
+[![Version](https://img.shields.io/badge/version-2.51.27-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.27)
 
 **Build a team of specialists you can come back to.**
 
@@ -69,7 +69,7 @@ Linux and macOS:
 curl -fsSL https://raw.githubusercontent.com/blisspixel/deepr/main/scripts/install.sh | bash
 ```
 
-Installers pull the latest verified GitHub Release wheel and preserve an
+Installers pull the wheel from the latest GitHub Release and preserve an
 existing `uv` or `pipx` installation (fresh installs prefer `uv` with the
 managed CPython pin in [.python-version](.python-version); `pipx` supports
 CPython 3.11 through 3.15). See [Install](docs/INSTALL.md) for source builds,

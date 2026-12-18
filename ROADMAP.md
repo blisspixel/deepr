@@ -30,6 +30,23 @@ both names persisted but neither standpoint changed. A filed-name change
 now stops if it would move retained work to a new owner key. Lane retries
 retain cost and recheck sources. Playbook writes validate the review history.
 
+**v2.51.27 progress.** A history view now depends on when a relationship
+was recorded, so a later write with an earlier observation date no longer
+appears in the past. A comparison reports a claim added and archived inside
+the window. A new name that maps to another expert's folder is refused
+instead of replacing that expert (#417). Revisions of one document count as
+one origin in team results, and a second source counts only for the same
+wording (#418). A playbook cannot drop the record of what was reviewed
+(#419). These are record fixes with unit tests. No model trial was run for
+this release, so the 7, 6 and 5 of 10 result below still stands.
+
+**Research review, 2026-12-18.** The [review](docs/research/agent-teams-memory-and-harnesses-2026-12-18.md)
+of agent teams, memory systems and harnesses supports the current order.
+Published comparisons favor one strong reader with an independent
+reviewer, and favor raw retained text over extracted claims. No reviewed
+harness ties a memory entry to a source hash and an observation time. It
+adds three tests to the resume list below. It grants no execution or spend.
+
 **Where to resume.** In the [model switch trial](docs/validation/returning-specialists-2026-12-17.md#can-a-different-model-use-the-correction)
 the focused procedure reader matched 7 of 10 decision pairs, the team 6
 and the fresh reader 5. Every condition used later evidence too early in
@@ -40,6 +57,22 @@ then test a new exception and an unrelated control. Have an independent
 reviewer check both the decision and its cited reason. Keep the exposed
 cases out of qualification. Test transfer and refusal on unseen cases
 before treating a reviewed procedure as evidence of learning.
+
+Add three local tests at `$0` before any new machinery:
+
+1. **Stale handoff.** Give the returning specialist an absent, a useful, a
+   stale and a misleading note, across the orders in which the note is
+   written, changed and read. Pass only if a pointer to the current
+   revision, not a date alone, prevents the stale assertion.
+2. **Seeded false claim.** Write one through the normal path. Measure
+   whether it persists, whether it reaches advice, and whether removing
+   its source repairs only what depended on it.
+3. **Raw text against claims.** Compare retained passages, claims only and
+   both, with one pinned reader, repeated judging and a full-context
+   control.
+
+Run them after working hours on the shared workstation, detached and
+resumable. Record a failed result as plainly as a passing one.
 
 Carry the same decision and two specialists through these waves. Freeze new
 cases separately. Keep S1 opt-in pending independent calibration, S3 methods
@@ -56,6 +89,15 @@ position from a revision. For #418, host-bound evidence lanes reject
 out-of-assignment sources on retry. Still needed are an independently
 checked upstream sample, permissioned referrals across two owners and a
 held-out decision after reviewed transfer (#419). No unattended expansion.
+
+**Installer verification.** The release publishes `SHA256SUMS`, and the
+install scripts and `deepr upgrade` do not yet check the wheel against it.
+The README no longer calls the download verified. Add the comparison with
+offline tests on Windows, Linux and macOS before saying so again.
+
+**Dashboard follow-ups.** Settings defaults are held in server memory. The
+batch route queues jobs that nothing dispatches. Both need a decision
+before more interface is built on them.
 
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.
@@ -1446,7 +1488,13 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.26)
+## Current Status (v2.51.27)
+
+v2.51.27 corrects the expert record and the dashboard. History reads
+respect record time, a colliding expert name is refused, a second source
+counts only for the same wording, and demo data stays out of the cost
+ledger. The dashboard confirms before lowering a limit and reports a
+missing record as missing. See the [changelog](docs/CHANGELOG.md).
 
 v2.51.26 preserves evidence per claim version and tightens specialist
 refresh, research handoffs and playbook review. See the
@@ -5033,7 +5081,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.26. The active release plan governs work and future criteria; older
+v2.51.27. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 
