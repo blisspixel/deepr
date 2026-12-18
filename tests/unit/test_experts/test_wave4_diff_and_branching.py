@@ -55,6 +55,7 @@ from deepr.mcp.security.tool_allowlist import ToolAllowlist, ToolCategory
 from deepr.utils.atomic_io import atomic_write_json
 from deepr.web.expert_v2_api import register_expert_v2_api
 from tests.unit.conversation_fixtures import CompletingExecutor, expert_snapshot
+from tests.unit.test_experts.history_support import record_edges_when_observed
 
 
 class _FakeTurnExecutor:
@@ -173,6 +174,8 @@ def test_pre_cutoff_trust_ceiling_and_strict_historical_diff(tmp_path: Path) -> 
         provenance="doc:release-notes",
         temporal_context={"valid_from": "2026-04-10", "observed_at": t2.isoformat()},
     )
+    record_edges_when_observed(store)
+    store._save()
 
     ep_t1 = reconstruct_endpoint_as_of(store, "b1", as_of="2026-04-05T00:00:00+00:00")
     assert ep_t1["trust_class"] == "tertiary"
@@ -474,3 +477,44 @@ async def test_wave4_cli_web_v2_and_mcp_wiring(tmp_path: Path, monkeypatch) -> N
         assert forked["branch"]["parent_conversation_id"] == started.conversation["conversation_id"]
     finally:
         reset_mcp_request_identity(token)
+
+
+def test_a_belief_created_and_withdrawn_inside_the_window_is_reported(tmp_path: Path) -> None:
+    """It is absent at both ends, so comparing the two ends alone lost it."""
+    store = BeliefStore("Temporal Expert", storage_dir=tmp_path / "beliefs")
+    start = datetime(2026, 4, 1, tzinfo=UTC)
+    store.changes.extend(
+        [
+            BeliefChange(
+                belief_id="brief",
+                change_type="created",
+                new_claim="The beta flag is required",
+                new_confidence=0.7,
+                evidence="doc:beta",
+                timestamp=start + timedelta(days=2),
+                snapshot={"trust_class": "secondary", "evidence_refs": ["doc:beta"]},
+            ),
+            BeliefChange(
+                belief_id="brief",
+                change_type="archived",
+                old_claim="The beta flag is required",
+                new_claim="The beta flag is required",
+                old_confidence=0.7,
+                new_confidence=0.7,
+                timestamp=start + timedelta(days=5),
+                snapshot={"trust_class": "secondary", "evidence_refs": ["doc:beta"]},
+            ),
+        ]
+    )
+
+    diff = diff_historical_evidence(
+        store,
+        from_as_of=start.isoformat(),
+        to_as_of=(start + timedelta(days=9)).isoformat(),
+        expert_name="Temporal Expert",
+    )
+
+    assert [item["belief_id"] for item in diff["beliefs"]["added_then_archived"]] == ["brief"]
+    assert diff["summary"]["beliefs_added_then_archived"] == 1
+    assert diff["beliefs"]["added"] == []
+    assert diff["beliefs"]["archived"] == []

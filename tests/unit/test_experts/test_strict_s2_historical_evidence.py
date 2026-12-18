@@ -19,6 +19,7 @@ from deepr.experts.beliefs import Belief, BeliefChange, BeliefStore
 from deepr.experts.historical_evidence import pack_historical_evidence, reconstruct_endpoint_as_of
 from deepr.experts.perspective import temporal_edges
 from deepr.experts.position_ledger import PositionLedger, record_brief
+from tests.unit.test_experts.history_support import record_edges_when_observed
 
 T_INITIAL = datetime(2026, 4, 1, 0, 0, tzinfo=UTC)
 T_PRE_CUTOFF = datetime(2026, 4, 2, 12, 0, tzinfo=UTC)
@@ -161,6 +162,8 @@ def test_strict_s2_packet_invariant_across_post_cutoff_endpoint_mutations(tmp_pa
         corpus_fingerprint="snap-pre-cutoff",
     )
 
+    record_edges_when_observed(store)
+
     # Pack strict historical evidence at cutoff T BEFORE later mutations exist.
     before_packet = pack_historical_evidence(
         store,
@@ -227,6 +230,9 @@ def test_strict_s2_packet_invariant_across_post_cutoff_endpoint_mutations(tmp_pa
         at=T_POST_CORRECTION.isoformat(),
         corpus_fingerprint="snap-post-audit",
     )
+
+    record_edges_when_observed(store)
+    store._save()
 
     # 4. Reopen from disk and re-pack at the exact same cutoff T.
     reopened = BeliefStore("Hardware Fixture", storage_dir=tmp_path / "beliefs", read_only=True)
@@ -299,6 +305,7 @@ def test_legacy_endpoint_without_revision_history_is_marked_unknown_not_copied(t
         ],
     )
     store.edges[edge.key()] = edge
+    record_edges_when_observed(store)
     store._save()
 
     packet = pack_historical_evidence(store, observed_until=T_CUTOFF, valid_at=SUBJECT_DATE)
@@ -311,3 +318,78 @@ def test_legacy_endpoint_without_revision_history_is_marked_unknown_not_copied(t
     assert row["source"]["history_status"] == "unknown"
     assert "live state is omitted" in row["source"]["disclosure"].lower()
     assert "Live mutated claim after T" not in json.dumps(packet)
+
+
+def test_backdated_observation_written_after_cutoff_stays_out_of_the_earlier_packet(tmp_path: Path) -> None:
+    """A writer chooses the observation time it reports. It cannot choose when the store recorded it."""
+    store = BeliefStore("Backdated Fixture", storage_dir=tmp_path / "beliefs")
+    for belief_id in ("a", "b"):
+        store.add_belief(
+            Belief(id=belief_id, claim=f"Topic {belief_id} {belief_id * 9}", confidence=0.7, domain="d"), dedup=False
+        )
+    cutoff = datetime.now(UTC)
+    before = pack_historical_evidence(store, observed_until=cutoff)
+
+    store.add_belief(Belief(id="c", claim="Unrelated relay finding ccccc", confidence=0.7, domain="d"), dedup=False)
+    store.add_edge(
+        "a",
+        "c",
+        "derived_from",
+        provenance="later-source",
+        temporal_context={"observed_at": "2020-01-01T00:00:00Z"},
+    )
+    reopened = BeliefStore("Backdated Fixture", storage_dir=tmp_path / "beliefs", read_only=True)
+
+    after = pack_historical_evidence(reopened, observed_until=cutoff)
+    later = pack_historical_evidence(reopened, observed_until=datetime.now(UTC))
+
+    assert before["total_edges"] == after["total_edges"] == 0
+    assert after["edges"] == []
+    assert later["total_edges"] == 1
+    assert later["edges"][0]["provenance"] == ["later-source"]
+
+
+def test_later_source_for_an_earlier_observation_is_not_attributed_before_it_was_recorded(tmp_path: Path) -> None:
+    store = BeliefStore("Attribution Fixture", storage_dir=tmp_path / "beliefs")
+    for belief_id in ("a", "b"):
+        store.add_belief(
+            Belief(id=belief_id, claim=f"Topic {belief_id} {belief_id * 9}", confidence=0.7, domain="d"), dedup=False
+        )
+    context = {"observed_at": "2020-01-01T00:00:00Z"}
+    store.add_edge("a", "b", "supports", provenance="first-source", temporal_context=context)
+    cutoff = datetime.now(UTC)
+    store.add_edge("a", "b", "supports", provenance="second-source", temporal_context=context)
+    store.add_edge("a", "b", "supports", provenance="first-source", temporal_context=context)
+    reopened = BeliefStore("Attribution Fixture", storage_dir=tmp_path / "beliefs", read_only=True)
+
+    at_cutoff = pack_historical_evidence(reopened, observed_until=cutoff)
+    now = pack_historical_evidence(reopened, observed_until=datetime.now(UTC))
+
+    assert at_cutoff["edges"][0]["provenance"] == ["first-source"]
+    assert now["edges"][0]["provenance"] == ["first-source", "second-source"]
+    (edge,) = reopened.edges.values()
+    assert [record["provenance"] for record in edge.observation_records] == ["first-source", "second-source"]
+
+
+def test_edge_without_record_times_falls_back_to_its_creation_time(tmp_path: Path) -> None:
+    store = BeliefStore("Legacy Edge Fixture", storage_dir=tmp_path / "beliefs")
+    context = {"observed_at": T_INITIAL.isoformat()}
+    old = Edge("a", "b", "supports", temporal_contexts=[dict(context)], created_at=T_INITIAL)
+    new = Edge("a", "c", "supports", temporal_contexts=[dict(context)], created_at=T_POST_CORRECTION)
+    unreadable = Edge.from_dict(
+        {
+            **new.to_dict(),
+            "dst_id": "d",
+            "observation_records": [
+                {"temporal_context": context, "provenance": "", "recorded_at": "not a time"},
+                "junk",
+            ],
+        }
+    )
+    for edge in (old, new, unreadable):
+        store.edges[edge.key()] = edge
+
+    packet = pack_historical_evidence(store, observed_until=T_CUTOFF)
+
+    assert [row["target_belief_id"] for row in packet["edges"]] == ["b"]
+    assert unreadable.observation_records == []

@@ -298,6 +298,17 @@ _TEXT_FIELDS = (
 _LIST_FIELDS = ("open_questions", "where_it_is_weak", "glad_to_be_asked_about")
 
 
+def shown_prior_standpoint(prior: ExpertProfile) -> str:
+    """The prior standpoint as the prompt shows it and as model text is folded.
+
+    The prompt can only show a bounded excerpt, and a model can only return
+    bounded text. An older standpoint may be longer than that bound, so
+    "copied exactly" has to mean "equal to what was shown", or a long prior
+    could never be kept or revised again.
+    """
+    return " ".join(prior.standpoint[:_MAX_FIELD_CHARS].split())
+
+
 def _model_text(value: Any) -> str:
     if not isinstance(value, str) or len(value) > _MAX_FIELD_CHARS:
         raise ValueError("Expected bounded profile text")
@@ -362,7 +373,7 @@ def parse_profile(
     if (
         prior
         and prior.has_standpoint
-        and fields["shift_from_prior"] == " ".join(prior.standpoint.split())
+        and fields["shift_from_prior"] == shown_prior_standpoint(prior)
         and fields["shift_from_prior"] != profile.standpoint
         and because
     ):

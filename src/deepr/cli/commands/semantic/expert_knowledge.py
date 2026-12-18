@@ -179,6 +179,8 @@ def expert_history_diff(
         f"+{s['beliefs_added']} added, ~{s['beliefs_revised']} revised, "
         f"-{s['beliefs_archived']} archived, +{s['edges_added']}/-{s['edges_removed']} edges ($0, read-only)"
     )
+    if s.get("beliefs_added_then_archived"):
+        click.echo(f"{s['beliefs_added_then_archived']} added and archived inside the window.")
 
 
 @expert.command(name="export-brief")

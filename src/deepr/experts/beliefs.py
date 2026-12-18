@@ -1165,12 +1165,12 @@ class BeliefStore:
             return self.beliefs[existing.id], change
 
         if self.conflict_resolution == ConflictResolution.HIGHER_CONFIDENCE:
-            # Defer ambiguous versions and quantities. This guard makes no
-            # judgment on whether the alternative contradicts the retained text.
+            # A near match in wording routed the pair here. It does not show
+            # that a differently worded claim says the same thing, so its
+            # sources never count toward the retained claim.
             new_wins = new.get_current_confidence() > existing.get_current_confidence()
-            if not new_wins and new.claim != existing.claim:
-                if any(ch.isdecimal() for ch in new.claim + existing.claim) or new.trust_class != existing.trust_class:
-                    return existing, None
+            if not new_wins and " ".join(new.claim.split()).casefold() != " ".join(existing.claim.split()).casefold():
+                return existing, None
             change = self._corroborate_belief(
                 existing,
                 new,

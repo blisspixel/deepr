@@ -100,3 +100,28 @@ def test_draft_can_be_retired_without_approval(tmp_path):
     store.deprecate(draft.playbook_id, reason="Out of scope")
     assert store.get(draft.playbook_id).status == "deprecated"
     assert not store.list_all(status="reviewed")
+
+
+def test_a_later_revision_cannot_drop_the_reviewed_procedure(tmp_path):
+    """Removing only the approval's digest let the steps change after review."""
+    store = PlaybookStore("Kiosk", directory=tmp_path)
+    draft = _propose(store)
+    store.approve(draft.playbook_id, review_note="Checked")
+    data = json.loads(store.path.read_text(encoding="utf-8"))
+    data["playbooks"][0]["revision_history"][-1].pop("content_sha256")
+    store.path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(PlaybookUnreadableError):
+        store.list_all()
+
+
+def test_revisions_must_be_in_the_order_they_were_recorded(tmp_path):
+    store = PlaybookStore("Kiosk", directory=tmp_path)
+    draft = _propose(store)
+    store.approve(draft.playbook_id, review_note="Checked")
+    data = json.loads(store.path.read_text(encoding="utf-8"))
+    data["playbooks"][0]["revision_history"][-1]["at"] = "2000-01-01T00:00:00+00:00"
+    store.path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(PlaybookUnreadableError):
+        store.list_all()

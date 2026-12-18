@@ -493,7 +493,15 @@ def sanitize_log_message(message: str) -> str:
         (r'(password["\']?\s*[:=]\s*["\']?)([^\s"\']+)', r"\1[REDACTED]"),
         (r'(token["\']?\s*[:=]\s*["\']?)([A-Za-z0-9_.-]+)', r"\1[REDACTED]"),
         (r"(sk-[a-z]+-[A-Za-z0-9_-]+)", r"[REDACTED]"),  # OpenAI keys
+        (r"\bsk-[A-Za-z0-9_-]{16,}", r"[REDACTED]"),  # keys without a vendor segment
         (r"(xai-[A-Za-z0-9_-]+)", r"[REDACTED]"),  # xAI keys
+        (r"\bAIza[A-Za-z0-9_-]{20,}", r"[REDACTED]"),  # Google API keys
+        (r"\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}", r"[REDACTED]"),  # GitHub tokens
+        (r"(\b(?:Bearer|Basic)\s+)[A-Za-z0-9._~+/=-]{8,}", r"\1[REDACTED]"),  # Authorization values
+        # An exception message often carries an absolute path. The account name in it
+        # is personal and tells a remote caller nothing they need.
+        (r"\b([A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s\"':]+", r"\1[USER]"),
+        (r"(/(?:home|Users)/)[^/\s\"':]+", r"\1[USER]"),
     ]
 
     sanitized = message

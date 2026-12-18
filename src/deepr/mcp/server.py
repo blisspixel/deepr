@@ -732,17 +732,18 @@ class DeeprMCPServer:
         allow_metered_api: bool = False,
         confirm_metered_cost: bool = False,
     ) -> dict[str, Any]:
-        """Promote report claims; dry runs still require explicit paid authorization."""
+        """Validate a metered absorb request; production metered dispatch is blocked."""
         try:
-            ceiling = require_metered_api_contract(
+            require_metered_api_contract(
                 budget=budget,
                 allow_metered_api=allow_metered_api,
                 confirm_metered_cost=confirm_metered_cost,
             )
         except MeteredMCPContractError as exc:
             return _make_error(exc.code, str(exc))
-
-        return await self._expert_absorb_authorized(expert_name, report_id, min_confidence, dry_run, ceiling)
+        del expert_name, report_id, min_confidence, dry_run  # host consent is not a person at the terminal
+        frozen = refuse_metered_mcp_production_dispatch()
+        return _make_error(frozen.code, str(frozen), fallback="use local or plan-quota absorption from the CLI")
 
     def _owned_absorb_report_text(self, report_id: str) -> str | None:
         from deepr.services.context_index import ContextIndex

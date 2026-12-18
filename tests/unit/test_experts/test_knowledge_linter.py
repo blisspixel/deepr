@@ -19,6 +19,7 @@ from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.profile import ExpertProfile, ExpertStore
 from deepr.experts.self_model import build_expert_self_model
 from deepr.experts.study_contracts import LensOutcome, StudyFinding, StudyResult
+from tests.unit.test_experts.history_support import record_edges_when_observed
 
 
 def test_knowledge_linter_detects_all_structural_and_provenance_defects(tmp_path: Path) -> None:
@@ -173,6 +174,7 @@ def test_cli_expert_lint_and_history_pack_are_read_only_and_zero_cost(tmp_path: 
         provenance="doc-v1",
         temporal_context={"valid_from": "2026-05-01", "observed_at": t1.isoformat()},
     )
+    record_edges_when_observed(belief_store)
     belief_store._save()
 
     corpus = CorpusStore(profile.name)
