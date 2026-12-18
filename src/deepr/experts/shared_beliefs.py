@@ -76,7 +76,7 @@ class SharedBeliefStore:
 
         if existing:
             # Merge evidence and update confidence
-            for ref in belief.evidence_refs:
+            for ref in belief.supporting_refs:
                 existing.add_evidence(ref)
 
             # Weighted average based on number of contributors
@@ -152,7 +152,7 @@ class SharedBeliefStore:
             expert_belief = Belief(
                 claim=belief.claim,
                 confidence=belief.confidence * 0.9,  # Slight discount for shared
-                evidence_refs=belief.evidence_refs.copy(),
+                evidence_refs=belief.supporting_refs.copy(),
                 domain=belief.domain,
                 source_type="shared",
             )

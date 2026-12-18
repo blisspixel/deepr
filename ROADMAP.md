@@ -23,6 +23,15 @@ They grant no additional execution or spend.
 | 3. Consult the right team | [#418](https://github.com/blisspixel/deepr/issues/418) Test scoped referrals, independent readings, dissent and resumable handoffs against a focused investigator. | Recheck quoted bytes at the owner. No private crossover, duplicate corroboration or renewed allowance. Preserve missing work and measure extra effort. Keep focused as default. |
 | 4. Learn from work | [#419](https://github.com/blisspixel/deepr/issues/419) Follow an observation into a reviewed revision and a reusable method with limits. | After restart, apply the lesson to a new suitable case and decline a tempting misuse. Require independent S4 assessment against a fresh source-supplied baseline before expanding maintenance. |
 
+**v2.51.26 progress.** History readers agree across a correction at a fixed
+subject date. Earlier incomplete records can still lack support. In the
+[profile recheck](docs/validation/returning-specialists-2026-12-17.md#profile-refresh-recheck-on-b9621903),
+both names persisted but neither standpoint changed. Test the next decision
+under a different model. Lane retries now retain cost and recheck sources.
+Compare against focused work before expanding the team. Playbook writes
+now validate the review history. Test transfer and refusal on unseen cases
+before treating a reviewed procedure as evidence of learning.
+
 Carry the same decision and two specialists through these waves. Freeze new
 cases separately. Keep S1 opt-in pending independent calibration, S3 methods
 non-executable and S5 expansion gated. A Level 5 claim would require the
@@ -1420,7 +1429,11 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.25)
+## Current Status (v2.51.26)
+
+v2.51.26 preserves evidence per claim version and tightens specialist
+refresh, research handoffs and playbook review. See the
+[returning team work](#returning-expert-teams) for the remaining checks.
 
 v2.51.25 gives the root stdio image a private home on the data mount
 and tests its actual entry point offline. See [installation](docs/INSTALL.md#docker-installation-optional).
@@ -5003,7 +5016,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.25. The active release plan governs work and future criteria; older
+v2.51.26. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

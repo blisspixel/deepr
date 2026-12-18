@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from deepr.experts.beliefs import Belief, BeliefStore
 from deepr.experts.report_absorber_contracts import AbsorbedClaim, ReportAbsorberError
@@ -23,19 +23,21 @@ class StagedAbsorption:
         object.__setattr__(self, "candidate_identity", (self.belief.claim, self.belief.domain))
 
 
-def _merge_admitted(store: BeliefStore, item: StagedAbsorption, committed: dict[str, Belief]) -> bool:
+def _verified_target(store: BeliefStore, item: StagedAbsorption, committed: dict[str, Belief]) -> Belief | None:
     """Bind the semantic verdict to the actual target under the store lock."""
     if (
         item.merge_blocked
         or item.merge_target is None
         or item.candidate_identity != (item.belief.claim, item.belief.domain)
     ):
-        return False
+        return None
     target_id, target_claim = item.merge_target
     if target_id in committed:
         target_id = committed[target_id].id
     match = store.find_similar_with_score(item.belief)
-    return match is not None and (match[0].id, match[0].claim) == (target_id, target_claim)
+    if match is None or (match[0].id, match[0].claim) != (target_id, target_claim):
+        return None
+    return match[0]
 
 
 class ReportAbsorberCommitError(ReportAbsorberError):
@@ -71,13 +73,19 @@ def commit_staged_absorptions(
                 continue
             with store.mutation():
                 pre_ids = set(store.beliefs)
-                stored, _belief_change = store.add_belief(
-                    item.belief,
-                    check_conflicts=True,
-                    dedup=_merge_admitted(store, item, committed_by_staged_id),
-                    change_reason=f"absorbed_report:{report_id}",
-                    edge_provenance=f"report:{report_id}",
-                )
+                target = _verified_target(store, item, committed_by_staged_id)
+                if target is not None:
+                    # SAME applies only to this locked pair. Keep the target wording
+                    # and its support, without re-routing a paraphrase to another ID.
+                    stored, _ = store._resolve_conflict(target, replace(item.belief, claim=target.claim))
+                else:
+                    stored, _ = store.add_belief(
+                        item.belief,
+                        check_conflicts=True,
+                        dedup=False,
+                        change_reason=f"absorbed_report:{report_id}",
+                        edge_provenance=f"report:{report_id}",
+                    )
             committed_ids.append(stored.id)
             committed_by_staged_id[item.belief.id] = stored
             outcome = "merged" if stored.id in pre_ids else "added"

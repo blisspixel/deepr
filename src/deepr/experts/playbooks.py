@@ -18,12 +18,14 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from deepr.experts.paths import canonical_expert_dir
+from filelock import FileLock
+
+from deepr.experts.paths import canonical_expert_dir, expert_slug
 from deepr.utils.atomic_io import atomic_write_json
 
 PLAYBOOK_SCHEMA_VERSION = "deepr-expert-playbooks-v1"
@@ -51,16 +53,20 @@ def _utc_now_iso() -> str:
 
 
 def _clean_text(value: object, field_name: str) -> str:
-    text = str(value or "").strip()
+    text = value.strip() if isinstance(value, str) else ""
     if not text:
         raise PlaybookError(f"{field_name} must be non-empty text.")
     return text
 
 
 def _clean_list(values: Sequence[object] | None, *, field_name: str, dedup: bool = False) -> tuple[str, ...]:
+    if values is not None and (not isinstance(values, Sequence) or isinstance(values, (str, bytes))):
+        raise PlaybookError(f"{field_name} must be a list of text entries.")
     items: list[str] = []
     for raw in values or ():
-        text = str(raw or "").strip()
+        if not isinstance(raw, str):
+            raise PlaybookError(f"{field_name} must contain text entries.")
+        text = raw.strip()
         if not text:
             continue
         if dedup and text in items:
@@ -90,6 +96,7 @@ class PlaybookRevisionEvent:
     from_status: str | None
     to_status: str
     note: str = ""
+    content_sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,6 +105,7 @@ class PlaybookRevisionEvent:
             "from_status": self.from_status,
             "to_status": self.to_status,
             "note": self.note,
+            **({"content_sha256": self.content_sha256} if self.content_sha256 else {}),
         }
 
     @classmethod
@@ -110,6 +118,7 @@ class PlaybookRevisionEvent:
             from_status=str(data["from_status"]) if data.get("from_status") is not None else None,
             to_status=str(data.get("to_status") or ""),
             note=str(data.get("note") or ""),
+            content_sha256=_clean_text(data["content_sha256"], "content_sha256") if "content_sha256" in data else "",
         )
 
 
@@ -183,6 +192,36 @@ class ProceduralPlaybook:
         )
 
 
+def _procedure_digest(item: ProceduralPlaybook) -> str:
+    """Bind the material reviewed, independently of lifecycle timestamps and notes."""
+    data = [item.title, item.applicability, item.required_inputs, item.steps, item.counterexamples, item.source_refs]
+    return hashlib.sha256(json.dumps(data, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _validate_lifecycle(item: ProceduralPlaybook) -> None:
+    if item.playbook_id != _playbook_id(item.title, item.applicability):
+        raise PlaybookError("Playbook ID does not match title and applicability.")
+    transitions = {
+        (None, "proposed"): STATUS_DRAFT,
+        (STATUS_DRAFT, "approved"): STATUS_REVIEWED,
+        (STATUS_DRAFT, "deprecated"): STATUS_DEPRECATED,
+        (STATUS_REVIEWED, "deprecated"): STATUS_DEPRECATED,
+    }
+    status: str | None = None
+    for event in item.revision_history:
+        if event.from_status != status or transitions.get((status, event.event_type)) != event.to_status:
+            raise PlaybookError("Invalid playbook revision sequence.")
+        if event.content_sha256 and event.content_sha256 != _procedure_digest(item):
+            raise PlaybookError("Procedure differs from the recorded revision.")
+        if event.event_type == "approved" and event.note != item.review_note:
+            raise PlaybookError("Review note differs from the approval.")
+        if event.event_type == "deprecated" and (not event.note or event.note != item.deprecation_reason):
+            raise PlaybookError("Retirement requires the recorded reason.")
+        status = event.to_status
+    if status != item.status:
+        raise PlaybookError("Playbook status lacks a matching revision history.")
+
+
 def playbooks_path(expert_name: str, *, directory: Path | None = None) -> Path:
     """Return canonical path to an expert's ``playbooks.json`` store."""
     root = Path(directory) if directory is not None else canonical_expert_dir(expert_name)
@@ -192,17 +231,28 @@ def playbooks_path(expert_name: str, *, directory: Path | None = None) -> Path:
 def load_playbooks(expert_name: str, *, directory: Path | None = None) -> list[ProceduralPlaybook]:
     """Load canonical playbooks read-only; missing is empty, corrupt raises."""
     path = playbooks_path(expert_name, directory=directory)
+    if path.is_symlink():
+        raise PlaybookUnreadableError("Playbook store cannot be a symbolic link.")
     if not path.exists():
         return []
     try:
         parsed = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise PlaybookUnreadableError(f"Playbook store at {path} is unreadable: {exc}") from exc
     if not isinstance(parsed, dict) or not isinstance(parsed.get("playbooks"), list):
         raise PlaybookUnreadableError(f"Playbook store at {path} must be a JSON object with a 'playbooks' list.")
     try:
-        return [ProceduralPlaybook.from_dict(item) for item in parsed["playbooks"]]
-    except PlaybookError as exc:
+        if parsed.get("schema_version") != PLAYBOOK_SCHEMA_VERSION or parsed.get("kind") != PLAYBOOK_KIND:
+            raise PlaybookError("Unknown playbook format.")
+        if expert_slug(_clean_text(parsed.get("expert_name"), "expert_name")) != expert_slug(expert_name):
+            raise PlaybookError("Playbook store belongs to another specialist.")
+        items = [ProceduralPlaybook.from_dict(item) for item in parsed["playbooks"]]
+        if len({item.playbook_id for item in items}) != len(items):
+            raise PlaybookError("Duplicate playbook ID.")
+        for item in items:
+            _validate_lifecycle(item)
+        return items
+    except ValueError as exc:
         raise PlaybookUnreadableError(f"Playbook store at {path} has invalid records: {exc}") from exc
 
 
@@ -248,9 +298,12 @@ class PlaybookStore:
                 return item
         return None
 
-    def _write(self, items: Sequence[ProceduralPlaybook]) -> None:
+    def _lock(self) -> FileLock:
         self.directory.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(self.path, serialize_playbooks(self.expert_name, items))
+        return FileLock(str(self.path.with_suffix(".json.lock")), timeout=10)
+
+    def _write(self, items: Sequence[ProceduralPlaybook]) -> None:
+        atomic_write_json(self.path, serialize_playbooks(self.expert_name, items), fsync=True)
 
     def propose(
         self,
@@ -272,10 +325,6 @@ class PlaybookStore:
         clean_sources = _clean_list(source_refs, field_name="source_refs", dedup=True)
 
         pid = _playbook_id(clean_title, clean_app)
-        items = self.list_all()
-        if any(item.playbook_id == pid for item in items):
-            raise PlaybookError(f"Playbook '{pid}' already exists for this title and applicability.")
-
         now = _utc_now_iso()
         record = ProceduralPlaybook(
             playbook_id=pid,
@@ -298,99 +347,55 @@ class PlaybookStore:
                 ),
             ),
         )
-        items.append(record)
-        self._write(items)
+        proposal = replace(record.revision_history[0], content_sha256=_procedure_digest(record))
+        record = replace(record, revision_history=(proposal,))
+        with self._lock():
+            items = self.list_all()
+            if any(item.playbook_id == pid for item in items):
+                raise PlaybookError(f"Playbook '{pid}' already exists for this title and applicability.")
+            self._write([*items, record])
         return record
 
     def approve(self, playbook_id: str, *, review_note: str = "") -> ProceduralPlaybook:
-        """Explicit operator review gate promoting a ``draft`` playbook to ``reviewed``."""
-        items = self.list_all()
-        updated: list[ProceduralPlaybook] = []
-        promoted: ProceduralPlaybook | None = None
-        now = _utc_now_iso()
-        clean_note = str(review_note or "").strip()
-
-        for item in items:
-            if item.playbook_id != playbook_id:
-                updated.append(item)
-                continue
-            if item.status != STATUS_DRAFT:
-                raise PlaybookError(f"Only draft playbooks may be approved (current status: {item.status}).")
-            promoted = ProceduralPlaybook(
-                playbook_id=item.playbook_id,
-                title=item.title,
-                applicability=item.applicability,
-                required_inputs=item.required_inputs,
-                steps=item.steps,
-                counterexamples=item.counterexamples,
-                source_refs=item.source_refs,
-                status=STATUS_REVIEWED,
-                created_at=item.created_at,
-                updated_at=now,
-                review_note=clean_note,
-                deprecation_reason="",
-                revision_history=(
-                    *item.revision_history,
-                    PlaybookRevisionEvent(
-                        event_type="approved",
-                        at=now,
-                        from_status=item.status,
-                        to_status=STATUS_REVIEWED,
-                        note=clean_note,
-                    ),
-                ),
-            )
-            updated.append(promoted)
-
-        if promoted is None:
-            raise PlaybookError(f"Playbook '{playbook_id}' not found.")
-        self._write(updated)
-        return promoted
+        """Explicitly approve one draft under the same lock as the read."""
+        return self._transition(playbook_id, STATUS_REVIEWED, str(review_note or "").strip())
 
     def deprecate(self, playbook_id: str, *, reason: str) -> ProceduralPlaybook:
-        """Explicitly retire a playbook while retaining its immutable history."""
-        clean_reason = _clean_text(reason, "reason")
-        items = self.list_all()
-        updated: list[ProceduralPlaybook] = []
-        retired: ProceduralPlaybook | None = None
-        now = _utc_now_iso()
+        """Retire a procedure without rewriting its review history."""
+        return self._transition(playbook_id, STATUS_DEPRECATED, _clean_text(reason, "reason"))
 
-        for item in items:
-            if item.playbook_id != playbook_id:
-                updated.append(item)
-                continue
-            if item.status == STATUS_DEPRECATED:
-                raise PlaybookError(f"Playbook '{playbook_id}' is already deprecated.")
-            retired = ProceduralPlaybook(
-                playbook_id=item.playbook_id,
-                title=item.title,
-                applicability=item.applicability,
-                required_inputs=item.required_inputs,
-                steps=item.steps,
-                counterexamples=item.counterexamples,
-                source_refs=item.source_refs,
-                status=STATUS_DEPRECATED,
-                created_at=item.created_at,
-                updated_at=now,
-                review_note=item.review_note,
-                deprecation_reason=clean_reason,
-                revision_history=(
-                    *item.revision_history,
-                    PlaybookRevisionEvent(
-                        event_type="deprecated",
-                        at=now,
-                        from_status=item.status,
-                        to_status=STATUS_DEPRECATED,
-                        note=clean_reason,
-                    ),
-                ),
-            )
-            updated.append(retired)
-
-        if retired is None:
+    def _transition(self, playbook_id: str, target: str, note: str) -> ProceduralPlaybook:
+        with self._lock():
+            items = self.list_all()
+            for index, item in enumerate(items):
+                if item.playbook_id != playbook_id:
+                    continue
+                approve = target == STATUS_REVIEWED
+                if approve and item.status != STATUS_DRAFT:
+                    raise PlaybookError(f"Only draft playbooks may be approved (current status: {item.status}).")
+                if item.status == STATUS_DEPRECATED:
+                    raise PlaybookError(f"Playbook '{playbook_id}' is already deprecated.")
+                now = _utc_now_iso()
+                event = PlaybookRevisionEvent(
+                    event_type="approved" if approve else "deprecated",
+                    at=now,
+                    from_status=item.status,
+                    to_status=target,
+                    note=note,
+                    content_sha256=_procedure_digest(item),
+                )
+                updated = replace(
+                    item,
+                    status=target,
+                    updated_at=now,
+                    review_note=note if approve else item.review_note,
+                    deprecation_reason="" if approve else note,
+                    revision_history=(*item.revision_history, event),
+                )
+                items[index] = updated
+                self._write(items)
+                return updated
             raise PlaybookError(f"Playbook '{playbook_id}' not found.")
-        self._write(updated)
-        return retired
 
 
 __all__ = [

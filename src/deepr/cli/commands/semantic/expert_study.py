@@ -209,9 +209,9 @@ def _default_origin_key(url: str, path: Path) -> str:
     the accounting error that makes quality reporting lie.
     """
     if url:
-        from deepr.experts.beliefs import _canonical_url_source_key
+        from deepr.experts.belief_support import canonical_url_source_key
 
-        if key := _canonical_url_source_key(url):
+        if key := canonical_url_source_key(url):
             return key
     return f"path:{path.parent.name or path.stem}"
 

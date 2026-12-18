@@ -18,16 +18,15 @@ Invariants:
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit
 
 from deepr.experts.belief_edges import (
     EDGE_TYPES,
     Edge,
     filter_edge_provenance_for_contexts,
 )
+from deepr.experts.belief_support import independent_source_count, recorded_support, trust_ceiling
 from deepr.experts.beliefs import BeliefChange, BeliefStore
 from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.position_ledger import PositionLedger
@@ -39,8 +38,6 @@ HISTORICAL_DIFF_KIND = "deepr.expert.historical_diff"
 _DEFAULT_LIMIT = 50
 _MAX_LIMIT = 200
 _WORD_PUNCT = ".,;:!?'\"()[]{}"
-_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
-_TRUST_CLASSES = frozenset({"primary", "secondary", "tertiary"})
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -83,19 +80,6 @@ def _events_for_belief(changes: list[BeliefChange], belief_id: str) -> list[tupl
     return matched
 
 
-def _collect_change_evidence(change: BeliefChange, evidence_refs: list[str]) -> None:
-    snapshot = change.snapshot if isinstance(change.snapshot, dict) else None
-    if snapshot:
-        for ref in snapshot.get("evidence_refs") or ():
-            token = str(ref).strip()
-            if token and token not in evidence_refs:
-                evidence_refs.append(token)
-    if change.evidence:
-        token = str(change.evidence).strip()
-        if token and token not in evidence_refs:
-            evidence_refs.append(token)
-
-
 def _apply_change_event(change: BeliefChange, current_claim: str | None) -> tuple[str, str | None, float | None]:
     if change.change_type == "archived":
         return "archived", (change.old_claim or current_claim), None
@@ -110,7 +94,7 @@ def _missing_endpoint_state(
     has_future_events: bool,
     window_truncated: bool,
 ) -> dict[str, Any]:
-    if has_future_events:
+    if has_future_events and not window_truncated:
         return {
             "belief_id": belief_id,
             "claim": None,
@@ -139,42 +123,6 @@ def _missing_endpoint_state(
     }
 
 
-def _count_independent_sources(evidence_refs: list[str]) -> int:
-    """Count distinct pre-cutoff source origins (matching Belief._independent_source_count)."""
-    keys: set[str] = set()
-    for ref in evidence_refs:
-        token = str(ref).strip()
-        if not token or any(ch.isspace() for ch in token):
-            continue
-        lowered = token.lower()
-        if lowered.startswith(("conflicting:", "attribution:")):
-            continue
-        if _URL_SCHEME_RE.match(token):
-            host = (urlsplit(token).hostname or "").strip().lower()
-            if host:
-                keys.add(host)
-        else:
-            keys.add(lowered)
-    return len(keys)
-
-
-def _historical_trust_ceiling(trust_class: str | None, independent_sources: int) -> float | None:
-    if trust_class not in _TRUST_CLASSES:
-        return None
-    if trust_class in ("primary", "secondary"):
-        return 1.0
-    return 0.80 if independent_sources >= 2 else 0.60
-
-
-def _extract_snapshot_trust_class(change: BeliefChange, current: str | None) -> str | None:
-    snapshot = change.snapshot if isinstance(change.snapshot, dict) else None
-    if snapshot:
-        raw = str(snapshot.get("trust_class") or "").strip().lower()
-        if raw in _TRUST_CLASSES:
-            return raw
-    return current
-
-
 def _reconstruct_from_events(
     belief_id: str,
     belief_events: list[tuple[datetime, int, BeliefChange]],
@@ -200,15 +148,20 @@ def _reconstruct_from_events(
 
     for ts, change in prior:
         last_observed_at = ts
-        _collect_change_evidence(change, evidence_refs)
-        trust_class = _extract_snapshot_trust_class(change, trust_class)
+        if change.snapshot is not None:
+            evidence_refs, trust_class = recorded_support(change.snapshot)
+        else:
+            # Legacy deltas give a reference but cannot establish a replacement's tier.
+            if change.change_type in ("created", "restored") or (change.new_claim and change.new_claim != claim):
+                evidence_refs, trust_class = [], None
+            token = str(change.evidence or "").strip()
+            if token and token not in evidence_refs:
+                evidence_refs.append(token)
         status, claim, confidence = _apply_change_event(change, claim)
 
-    independent_sources = _count_independent_sources(evidence_refs)
-    ceiling = _historical_trust_ceiling(trust_class, independent_sources)
-    effective_conf = (
-        round(min(confidence, ceiling), 3) if (confidence is not None and ceiling is not None) else confidence
-    )
+    independent_sources = independent_source_count(evidence_refs)
+    ceiling = trust_ceiling(trust_class, independent_sources) if trust_class else None
+    effective_conf = round(min(confidence, ceiling), 3) if confidence is not None and ceiling is not None else None
 
     return {
         "belief_id": belief_id,
@@ -487,6 +440,7 @@ def _belief_changed(before: dict[str, Any], after: dict[str, Any]) -> bool:
     return (
         before.get("claim") != after.get("claim")
         or before.get("confidence") != after.get("confidence")
+        or before.get("trust_class") != after.get("trust_class")
         or before.get("effective_confidence") != after.get("effective_confidence")
         or before.get("evidence_refs") != after.get("evidence_refs")
     )

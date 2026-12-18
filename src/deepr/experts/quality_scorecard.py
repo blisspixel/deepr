@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from deepr.experts.belief_support import independent_source_count
+
 QUALITY_SCHEMA = "deepr-expert-quality-v1"
 QUALITY_KIND = "deepr.expert.quality"
 
@@ -179,14 +181,14 @@ def _belief_effective_confidence(belief: Any) -> float:
 
 
 def _belief_refs(belief: Any) -> list[str]:
-    return [str(r) for r in (getattr(belief, "evidence_refs", []) or [])]
+    return [str(r) for r in (getattr(belief, "supporting_refs", getattr(belief, "evidence_refs", [])) or [])]
 
 
 def _belief_independent_source_count(belief: Any, refs: list[str]) -> int:
     indep = getattr(belief, "_independent_source_count", None)
     if callable(indep):
         return int(indep())
-    return len({r.lower() for r in refs if r.strip() and " " not in r})
+    return independent_source_count(refs)
 
 
 def _compact_refs(refs: list[str]) -> list[str]:

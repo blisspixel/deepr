@@ -100,6 +100,28 @@ retrospective decisions changed to no. The six controls stayed correct.
 This intervention supplied the interpretation rule and date labels together.
 It isolates neither effect and provides no evidence of spontaneous learning.
 
+## Profile refresh recheck on b9621903
+
+We repeated the two later visits for both specialists after changing the
+profile prompt and parser. Each started with the first card from the original
+trial and received the other specialist's chosen name, the earlier card and
+all its own records available by that visit. We reused the same model digest,
+generation settings and fixture dates. This test bypassed CLI file handling
+and supplied the earlier card directly. It used exposed cases.
+
+In [four local replies](artifacts/returning-specialists-2026-12-17/profile-recheck.json)
+the model proposed Hazel and Silas again each time. The parser retained both
+appearances. All four standpoint texts also stayed unchanged, both after
+the amendment or duplicate print and after the unrelated visual changes.
+A general perspective can survive a correction even when specific advice
+should change. This test did not ask for advice. To distinguish appropriate
+stability from inertia, check the actual recommendation and its cited reason
+on a fresh case before crediting learning.
+
+The four calls used 5,523 input and 1,821 output tokens in addition to the
+original trial. All four had request, dispatch and return ledger entries.
+API cost was $0.00. Each `prompt_hash` covers the UTF-8 prompt in that row.
+
 ## Recheck and next experiment
 
 Run `python -m pytest tests/unit/test_experts/test_returning_specialists.py -q`

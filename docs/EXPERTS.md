@@ -62,9 +62,13 @@ deepr expert consult "Which rule applies at Oak, what changed and what would you
 **Meet the specialist.** The profile asks the model for its own chosen name,
 voice, appearance, standpoint, open questions and limits. Use the filed name
 for commands even if the expert introduces itself as Hazel. A later profile
-pass preserves an established chosen name. Voice and appearance can change.
-A description does not render a portrait. A recorded shift requires a prior
-view and a reason from the model. Compare the actual evidence before accepting
+pass keeps the chosen name and appearance. Voice can change. The CLI can
+render a missing portrait when a local image tool is configured. If two
+experts propose the same new name or someone edits this card during a
+refresh, retry after checking the saved cards. A damaged shift history
+stops the refresh before generation. Preserve the original file and recover
+a known good copy before retrying. A changed standpoint must
+identify the prior view and explain the change. Check the evidence before accepting
 a claim of growth or assuming that an empty history means nothing changed.
 
 **Open its notebook.** Follow the generated `knowledge/INDEX.md` pointer

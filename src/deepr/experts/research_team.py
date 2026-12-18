@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import sys
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import Any, Literal
+from dataclasses import dataclass, field, replace
+from typing import Any, Literal, get_args
 
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
+from deepr.experts.edge_temporal import parse_iso_temporal
 
 LANE_PACKET_SCHEMA_VERSION = "deepr-research-lane-packet-v1"
 TEAM_RESULT_SCHEMA_VERSION = "deepr-research-team-result-v1"
@@ -106,6 +109,9 @@ def build_isolated_lane_input(
     entries: Sequence[CorpusEntry],
 ) -> ResearchLaneInput:
     """Build an isolated worker brief excluding peer summaries and chat transcripts."""
+    cutoff = parse_iso_temporal(as_of)
+    if cutoff is None:
+        raise ValueError("A valid observation cutoff is required")
     manifest = tuple(
         {
             "sha256": entry.sha256,
@@ -116,7 +122,7 @@ def build_isolated_lane_input(
             "fetched_at": entry.fetched_at,
         }
         for entry in sorted(entries, key=lambda e: (e.fetched_at or "", e.sha256))
-        if entry.sha256
+        if entry.sha256 and (observed := parse_iso_temporal(entry.fetched_at)) is not None and observed <= cutoff
     )
     digest = _sha256_json(
         {
@@ -232,6 +238,7 @@ class ResearchTeamResult:
     collapsed_syndicated_urls: dict[str, tuple[str, ...]]
     metrics: dict[str, Any]
     lane_packets: tuple[ResearchLanePacket, ...] = ()
+    corpus_binding: str = ""
     resumed_from_partial: bool = False
     missing_lane_is_not_negative_evidence: bool = True
     expert_updated: bool = False
@@ -322,6 +329,15 @@ def _reread_verify_claims(
             urls_by_content_hash.setdefault(canon_hash, set()).add(
                 claim.source_url or claim.source_origin or claim.source_sha256
             )
+            entry = corpus.entries[sha]
+            if (entry.sha256, entry.url, entry.origin_key, entry.fetched_at) != (
+                sha,
+                claim.source_url,
+                claim.source_origin,
+                claim.observed_at,
+            ):
+                rejected.append({**claim.to_dict(), "lane_id": packet.lane_id, "reason": "source_metadata_mismatch"})
+                continue
             verified.append(
                 VerifiedEvidenceClaim(
                     lane_id=packet.lane_id,
@@ -338,7 +354,11 @@ def _reread_verify_claims(
                     verified_by_reread=True,
                 )
             )
-    return verified, rejected, urls_by_content_hash, reread_count
+    # Mirror URLs are reported aliases, never separate evidence. A rejected
+    # alias alone must not create an independent origin.
+    bound_hashes = {claim.canonical_content_hash for claim in verified}
+    aliases = {key: value for key, value in urls_by_content_hash.items() if key in bound_hashes}
+    return verified, rejected, aliases, reread_count
 
 
 def _collect_unresolved(packets: Sequence[ResearchLanePacket], question: str) -> tuple[list[str], list[str], list[str]]:
@@ -359,6 +379,26 @@ def _collect_unresolved(packets: Sequence[ResearchLanePacket], question: str) ->
     return completed_ids, incomplete_ids, unresolved_questions
 
 
+def _checked_packets(packets: Sequence[ResearchLanePacket], coordinator_calls: int) -> None:
+    if type(coordinator_calls) is not int or coordinator_calls < 0:
+        raise ValueError("Invalid coordinator call count")
+    seen: set[str] = set()
+    for packet in packets:
+        if packet.role not in get_args(LaneRole) or packet.status not in get_args(LaneStatus):
+            raise ValueError("Invalid lane role or status")
+        if not isinstance(packet.lane_id, str) or not packet.lane_id.strip() or packet.lane_id in seen:
+            raise ValueError("Each lane must have a distinct nonempty ID")
+        seen.add(packet.lane_id)
+        if any(type(n) is not int or n < 0 for n in (packet.model_calls, packet.elapsed_ms)):
+            raise ValueError("Invalid lane usage")
+        if type(packet.cost_usd) not in (int, float) or not 0 <= packet.cost_usd <= sys.float_info.max:
+            raise ValueError("Invalid lane cost")
+
+
+def _corpus_binding(corpus: CorpusStore) -> str:
+    return _sha256_json([corpus.expert_name, str(corpus.root.resolve())])
+
+
 def synthesize_research_handle(
     *,
     handle_id: str,
@@ -370,6 +410,7 @@ def synthesize_research_handle(
     resumed_from_partial: bool = False,
 ) -> ResearchTeamResult:
     """Synthesize compact lane packets on one durable handle with source re-read and origin dedup."""
+    _checked_packets(packets, coordinator_calls)
     ordered = tuple(sorted(packets, key=lambda p: p.lane_id))
     state, mcp_status, take_state = _classify_team_state(ordered)
     verified, rejected, urls_by_hash, reread_count = _reread_verify_claims(ordered, corpus)
@@ -384,7 +425,12 @@ def synthesize_research_handle(
         if mode == "isolated_team"
         else sum(p.elapsed_ms for p in ordered)
     )
-    total_cost = round(sum(p.cost_usd for p in ordered), 6)
+    try:
+        total_cost = round(sum(p.cost_usd for p in ordered), 6)
+        if not math.isfinite(total_cost):
+            raise ValueError("Invalid total lane cost")
+    except OverflowError as exc:
+        raise ValueError("Invalid total lane cost") from exc
 
     conflicts: list[str] = []
     unchecked: list[str] = []
@@ -433,6 +479,7 @@ def synthesize_research_handle(
         collapsed_syndicated_urls=collapsed,
         metrics=metrics,
         lane_packets=ordered,
+        corpus_binding=_corpus_binding(corpus),
         resumed_from_partial=resumed_from_partial,
     )
 
@@ -444,12 +491,26 @@ def resume_research_handle(
     corpus: CorpusStore,
     additional_coordinator_calls: int = 0,
 ) -> ResearchTeamResult:
-    """Resume a partial handle by merging newly finished lane packets onto the same handle_id."""
-    by_lane: dict[str, ResearchLanePacket] = {p.lane_id: p for p in prior.lane_packets}
+    """Apply incremental work to incomplete lanes only, preserving prior usage."""
+    if prior.state not in ("partial", "in_progress") or not resumed_packets:
+        raise ValueError("Resume requires new work on an unfinished handle")
+    if prior.corpus_binding != _corpus_binding(corpus):
+        raise ValueError("Cannot resume using a different expert corpus")
+    _checked_packets(resumed_packets, additional_coordinator_calls)
+    by_lane = {p.lane_id: p for p in prior.lane_packets}
     for packet in resumed_packets:
-        by_lane[packet.lane_id] = packet
+        old = by_lane.get(packet.lane_id)
+        if old is None or old.role != packet.role or old.status == "completed":
+            raise ValueError("Resume requires an existing unfinished lane with the same role")
+        by_lane[packet.lane_id] = replace(
+            packet,
+            model_calls=old.model_calls + packet.model_calls,
+            elapsed_ms=old.elapsed_ms + packet.elapsed_ms,
+            cost_usd=old.cost_usd + packet.cost_usd,
+            source_reads=old.source_reads + packet.source_reads,
+        )
     prior_coord = int(prior.metrics.get("coordinator_effort_calls", 0) or 0)
-    return synthesize_research_handle(
+    result = synthesize_research_handle(
         handle_id=prior.handle_id,
         mode=prior.mode,
         question=prior.question,
@@ -457,6 +518,17 @@ def resume_research_handle(
         corpus=corpus,
         coordinator_calls=prior_coord + additional_coordinator_calls,
         resumed_from_partial=True,
+    )
+    # Separate batches run in sequence, even when each batch has parallel lanes.
+    elapsed = [packet.elapsed_ms for packet in resumed_packets]
+    elapsed_ms = max(elapsed) if prior.mode == "isolated_team" else sum(elapsed)
+    return replace(
+        result,
+        metrics={
+            **result.metrics,
+            "elapsed_ms": prior.metrics["elapsed_ms"] + elapsed_ms,
+            "synthesis_rereads": prior.metrics["synthesis_rereads"] + result.metrics["synthesis_rereads"],
+        },
     )
 
 

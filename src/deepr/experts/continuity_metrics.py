@@ -205,7 +205,7 @@ def _abstention_correctness(store: BeliefStore) -> MetricResult:
     fabricated high-confidence claim is exactly this failure). Measures the
     v2.15 source-trust floors working end-to-end.
     """
-    ungrounded = [b for b in store.beliefs.values() if not set(b.evidence_refs)]
+    ungrounded = [b for b in store.beliefs.values() if not set(b.supporting_refs)]
     if not ungrounded:
         return MetricResult("abstention_correctness", None, 0, {"reason": "no ungrounded beliefs"})
 

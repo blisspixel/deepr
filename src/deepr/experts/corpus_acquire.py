@@ -99,9 +99,9 @@ class AcquireResult:
 
 def _origin_key_for(url: str) -> str:
     """Publisher identity, so a site's many pages stay one origin."""
-    from deepr.experts.beliefs import _canonical_url_source_key
+    from deepr.experts.belief_support import canonical_url_source_key
 
-    return _canonical_url_source_key(url) or "url:unknown"
+    return canonical_url_source_key(url) or "url:unknown"
 
 
 def _as_source_text(page: Any, url: str) -> str:
