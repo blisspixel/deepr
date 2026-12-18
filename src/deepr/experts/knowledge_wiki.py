@@ -13,8 +13,9 @@ from urllib.parse import urlsplit
 from deepr.experts.brief_attribution import ORIGIN_LABELS, orientation_statements
 from deepr.experts.brief_contracts import ExpertBrief
 from deepr.experts.consult_support import bind_study, recorded_statement
-from deepr.experts.corpus_store import CorpusEntry, content_hash
+from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
 from deepr.experts.evidence_graph import build_graph
+from deepr.experts.position_ledger import POSITION_LEDGER_SCHEMA_VERSION, PositionLedger
 from deepr.experts.record_identity import position_thread_id
 from deepr.experts.study_contracts import StudyResult
 from deepr.utils.atomic_io import atomic_write_text
@@ -280,6 +281,82 @@ def _append_playbook_pages(
         pages[target] = _playbook_page(pb, sources)
 
 
+def _position_history(history: dict[str, Any], brief: ExpertBrief) -> str:
+    """Read version labels from the ledger. Never backfill old evidence from today's study."""
+    ledger = PositionLedger.from_dict(history)
+    if len(ledger.versions) != len(history["versions"]):
+        raise ValueError("Unreadable position history")
+    current = {position_thread_id(p.question): p for p in brief.positions}
+    lines = [
+        "[Knowledge index](index.md) | [Original ledger](history.json)",
+        "",
+        "Dates show when this expert recorded a view. Check the applicable date in the cited source.",
+        "A later omission does not establish that an earlier position was wrong.",
+        "",
+    ]
+    for version in sorted(ledger.versions, key=lambda v: (v.question, v.recorded_at, v.seq)):
+        lines += [
+            f"## {_text(version.question)}",
+            "",
+            f"Recorded {_text(version.recorded_at or 'at an unknown time')} by {_text(brief.expert_name)}.",
+            "",
+            _text(version.stance or "No stance recorded."),
+            "",
+        ]
+        if not version.is_live:
+            reason = version.supersession_reason.replace("_", " ") or "reason unknown"
+            lines += [f"Closed {_text(version.superseded_at)} ({_text(reason)}).", ""]
+        if version.would_change_my_mind:
+            lines += [f"Condition for revision: {_text(version.would_change_my_mind)}", ""]
+        if version.unresolved_dissent:
+            lines += [f"Unresolved dissent: {_text(version.unresolved_dissent)}", ""]
+        if version.supported_by:
+            lines += ["Recorded finding IDs", "", *[f"- {_text(fid)}" for fid in version.supported_by], ""]
+        position = current.get(version.thread_id)
+        if version.is_live and position is not None and position.stance == version.stance:
+            lines += [f"[Current reasoning and support]({_page('positions', version.thread_id)})", ""]
+    return _document("Position history", lines)
+
+
+def _validate_owners(owner: str, brief_owner: str, history: dict[str, Any] | None) -> None:
+    if brief_owner != owner or (history and history.get("expert", owner) != owner):
+        raise ValueError("Study, brief and history must belong to the same expert")
+    if (
+        history
+        and history.get("versions")
+        and (
+            not isinstance(history["versions"], list)
+            or history.get("schema_version") != POSITION_LEDGER_SCHEMA_VERSION
+            or history.get("expert") != owner
+        )
+    ):
+        raise ValueError("Unknown position history format or owner")
+
+
+def _input_hashes(
+    study: StudyResult,
+    brief: ExpertBrief,
+    entries: list[CorpusEntry],
+    history: dict[str, Any] | None,
+    source_texts: dict[str, str],
+    normalized_playbooks: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Change the view identity only when a rendering input changes."""
+    inputs: dict[str, Any] = {
+        "renderer": RENDERER_VERSION,
+        "available_source_hashes": sorted(source_texts),
+        "study": study.to_dict(),
+        "brief": brief.to_dict(),
+        "corpus": [e.to_dict() for e in entries],
+        "history": history,
+    }
+    if history and history.get("versions"):
+        inputs["history_renderer"] = "position-history-v1"
+    if normalized_playbooks:
+        inputs["playbooks"] = normalized_playbooks
+    return {name: _hash(_json(value)) for name, value in inputs.items()}
+
+
 def build_knowledge_view(
     *,
     study: StudyResult,
@@ -290,6 +367,7 @@ def build_knowledge_view(
     playbooks: Sequence[dict[str, Any]] | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Project recorded links and content; infer no new relationships or verdicts."""
+    _validate_owners(study.expert_name, brief.expert_name, history)
     entries = sorted(entries, key=lambda entry: entry.sha256)
     if any(len(entry.sha256) != 64 or any(c not in "0123456789abcdef" for c in entry.sha256) for entry in entries):
         raise ValueError("Knowledge source identity must be a lowercase SHA256")
@@ -301,17 +379,7 @@ def build_knowledge_view(
         (dict(pb) for pb in (playbooks or ())),
         key=lambda pb: str(pb.get("playbook_id") or ""),
     )
-    inputs: dict[str, Any] = {
-        "renderer": RENDERER_VERSION,
-        "available_source_hashes": sorted(source_texts),
-        "study": study.to_dict(),
-        "brief": brief.to_dict(),
-        "corpus": [e.to_dict() for e in entries],
-        "history": history,
-    }
-    if normalized_playbooks:
-        inputs["playbooks"] = normalized_playbooks
-    hashes = {name: _hash(_json(value)) for name, value in inputs.items()}
+    hashes = _input_hashes(study, brief, entries, history, source_texts, normalized_playbooks)
     identity = _hash(_json(hashes))
     graph = build_graph(
         expert_name=study.expert_name, study=study, brief=brief, corpus_entries=entries, at=study.started_at
@@ -369,6 +437,9 @@ def build_knowledge_view(
         "",
         "[Recorded position history](history.json). No investigations, outcomes, or practical experience are invented by this view.",
     ]
+    if history and history.get("versions"):
+        pages["history.md"] = _position_history(history, brief)
+        index += ["", "[Read each recorded position and revision](history.md)"]
     pages["index.md"] = _document(study.expert_name, index)
     pages["history.json"] = _json(history)
     pages["currentness.md"] = _document(
@@ -398,17 +469,13 @@ def build_knowledge_view(
     return identity, pages
 
 
-def _retained_source_texts(directory: Path, entries: list[CorpusEntry]) -> dict[str, str]:
-    """Read available local bytes without following an escaping source link."""
-    source_texts = {}
-    for entry in entries:
-        path = directory / "corpus" / "sources" / entry.sha256[:2] / f"{entry.sha256}.md"
-        if path.resolve().is_relative_to(directory.resolve()) and path.is_file():
-            try:
-                source_texts[entry.sha256] = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                continue
-    return source_texts
+def _retained_source_texts(directory: Path, expert_name: str, entries: list[CorpusEntry]) -> dict[str, str]:
+    """Use the same indexed identity and link checks as consultation."""
+    root = directory / "corpus"
+    if (root / "index.jsonl").resolve() != directory.resolve() / "corpus" / "index.jsonl":
+        raise ValueError("Knowledge source index is redirected")
+    corpus = CorpusStore(expert_name, storage_dir=root)
+    return {e.sha256: text for e in entries if (text := corpus.read_verified(e.sha256)) is not None}
 
 
 def write_knowledge_view(
@@ -421,7 +488,7 @@ def write_knowledge_view(
     playbooks: Sequence[dict[str, Any]] | None = None,
 ) -> Path:
     """Keep immutable views and an index pointer, preserving authored content."""
-    source_texts = _retained_source_texts(directory, entries)
+    source_texts = _retained_source_texts(directory, study.expert_name, entries)
     identity, pages = build_knowledge_view(
         study=study,
         brief=brief,
@@ -432,14 +499,14 @@ def write_knowledge_view(
     )
     root = directory / "knowledge"
     pointer = root / "INDEX.md"
-    if not pointer.resolve().is_relative_to(directory.resolve()):
+    if pointer.resolve() != directory.resolve() / "knowledge" / "INDEX.md":
         raise ValueError("Knowledge index escapes the expert directory")
     if pointer.exists() and not pointer.read_text(encoding="utf-8").startswith(MARKER):
         raise ValueError(f"Refusing to replace authored knowledge index: {pointer}")
     target = root / "views" / identity[:16]
     for relative, text in pages.items():
         path = target / relative
-        if not path.resolve().is_relative_to(directory.resolve()):
+        if path.resolve() != directory.resolve() / path.relative_to(directory):
             raise ValueError("Knowledge output escapes the expert directory")
         if path.exists() and path.read_text(encoding="utf-8") != text:
             raise ValueError(f"Knowledge view changed or has conflicting content: {path}")
