@@ -54,6 +54,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Error text returned to MCP clients and written to logs no longer
   carries Google, GitHub or unprefixed `sk-` keys, bearer values, or the
   account name inside a home folder path.
+- Dashboard: moving the monthly limit slider no longer saves by itself.
+  It proposes a lower limit and asks for confirmation, because the page
+  cannot raise the limit again. Settings refuses a higher value with an
+  explanation instead of sending it.
+- Dashboard: a job, result or expert that does not exist now says it was
+  not found. A refused request shows the server's reason. Only an
+  unreachable server is reported as a connection problem.
+- Dashboard: the expert History tab lists the claims the expert added,
+  revised, archived and restored. It was always empty.
+- Dashboard: the failed-jobs badge shows the server's count instead of a
+  tally of one page plus live events, and live updates keep reconnecting
+  after a server restart.
+- Dashboard: adding or removing an attached file, or changing the mode,
+  withdraws a cost approval given before the change.
+- Dashboard: the default priority and web search saved in Settings now
+  apply to new research requests. Settings says they last until the
+  server restarts.
+- Dashboard: results show a count of distinct links instead of counting
+  the letters "http". Long prompts no longer stretch result titles, the
+  current page stays on screen while the next one loads, and a page that
+  no longer exists steps back to the last one.
+- Dashboard: a saved conversation shows the time each message was sent
+  when it was recorded, instead of the time it was opened.
+
+### Changed
+
+- Dashboard: the command palette can jump to an expert by name, a new
+  expert offers an Open action, each page opens at its top, and a marker
+  shows when the server was started in demo mode.
 
 ## [2.51.26] - 2026-12-17
 
