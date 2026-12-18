@@ -165,6 +165,7 @@ class ResearchLanePacket:
     elapsed_ms: int = 0
     cost_usd: float = 0.0
     schema_version: str = LANE_PACKET_SCHEMA_VERSION
+    input_sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -172,6 +173,7 @@ class ResearchLanePacket:
             "lane_id": self.lane_id,
             "role": self.role,
             "status": self.status,
+            **({"input_sha256": self.input_sha256} if self.input_sha256 else {}),
             "claims": [c.to_dict() for c in self.claims],
             "conflicting_evidence": list(self.conflicting_evidence),
             "unchecked": list(self.unchecked),
@@ -239,6 +241,7 @@ class ResearchTeamResult:
     metrics: dict[str, Any]
     lane_packets: tuple[ResearchLanePacket, ...] = ()
     corpus_binding: str = ""
+    lane_inputs: tuple[ResearchLaneInput, ...] = field(default=(), repr=False)
     resumed_from_partial: bool = False
     missing_lane_is_not_negative_evidence: bool = True
     expert_updated: bool = False
@@ -399,6 +402,50 @@ def _corpus_binding(corpus: CorpusStore) -> str:
     return _sha256_json([corpus.expert_name, str(corpus.root.resolve())])
 
 
+def _validate_assignment(
+    packet: ResearchLanePacket, task: ResearchLaneInput, corpus: CorpusStore, handle_id: str, question: str
+) -> None:
+    """Recompute the host assignment from retained metadata before accepting worker output."""
+    if (task.handle_id, task.question, task.role) != (handle_id, question, packet.role):
+        raise ValueError("Wrong research assignment")
+    if not task.isolated_from_peer_lanes or task.includes_chat_history or task.input_sha256 != packet.input_sha256:
+        raise ValueError("Stale or unbound research assignment")
+    allowed = {row["sha256"] for row in task.source_manifest}
+    if not allowed.issubset(corpus.entries):
+        raise ValueError("Assigned source missing from the expert")
+    expected = build_isolated_lane_input(
+        handle_id=handle_id,
+        lane_id=packet.lane_id,
+        role=packet.role,
+        question=question,
+        as_of=task.as_of,
+        scope=task.scope,
+        entries=[corpus.entries[sha] for sha in sorted(allowed)],
+    )
+    if expected != task:
+        raise ValueError("Research assignment changed since dispatch")
+    if not set(packet.source_reads).issubset(allowed) or any(
+        claim.source_sha256 not in allowed for claim in packet.claims
+    ):
+        raise ValueError("Research lane used an unassigned source")
+
+
+def _check_assignments(
+    packets: Sequence[ResearchLanePacket],
+    inputs: Sequence[ResearchLaneInput],
+    corpus: CorpusStore,
+    handle_id: str,
+    question: str,
+) -> None:
+    if not inputs and not any(packet.input_sha256 for packet in packets):
+        return  # Legacy diagnostic callers supplied no host assignment.
+    by_lane = {task.lane_id: task for task in inputs}
+    if len(by_lane) != len(inputs) or set(by_lane) != {packet.lane_id for packet in packets}:
+        raise ValueError("Missing or duplicate research assignment")
+    for packet in packets:
+        _validate_assignment(packet, by_lane[packet.lane_id], corpus, handle_id, question)
+
+
 def synthesize_research_handle(
     *,
     handle_id: str,
@@ -406,11 +453,13 @@ def synthesize_research_handle(
     question: str,
     packets: Sequence[ResearchLanePacket],
     corpus: CorpusStore,
+    lane_inputs: Sequence[ResearchLaneInput] = (),
     coordinator_calls: int = 0,
     resumed_from_partial: bool = False,
 ) -> ResearchTeamResult:
     """Synthesize compact lane packets on one durable handle with source re-read and origin dedup."""
     _checked_packets(packets, coordinator_calls)
+    _check_assignments(packets, lane_inputs, corpus, handle_id, question)
     ordered = tuple(sorted(packets, key=lambda p: p.lane_id))
     state, mcp_status, take_state = _classify_team_state(ordered)
     verified, rejected, urls_by_hash, reread_count = _reread_verify_claims(ordered, corpus)
@@ -446,6 +495,7 @@ def synthesize_research_handle(
 
     collapsed = {h: tuple(sorted(urls)) for h, urls in urls_by_hash.items() if len(urls) > 1}
     metrics = {
+        "assignments_checked": bool(lane_inputs),
         "coordinator_effort_calls": coordinator_calls,
         "worker_model_calls": sum(p.model_calls for p in ordered),
         "total_model_calls": total_model_calls,
@@ -479,6 +529,7 @@ def synthesize_research_handle(
         collapsed_syndicated_urls=collapsed,
         metrics=metrics,
         lane_packets=ordered,
+        lane_inputs=tuple(lane_inputs),
         corpus_binding=_corpus_binding(corpus),
         resumed_from_partial=resumed_from_partial,
     )
@@ -515,6 +566,7 @@ def resume_research_handle(
         mode=prior.mode,
         question=prior.question,
         packets=list(by_lane.values()),
+        lane_inputs=prior.lane_inputs,
         corpus=corpus,
         coordinator_calls=prior_coord + additional_coordinator_calls,
         resumed_from_partial=True,

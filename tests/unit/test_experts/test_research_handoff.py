@@ -142,3 +142,58 @@ def test_sum_of_valid_costs_must_remain_finite(handoff):
     corpus, done, interrupted = handoff
     with pytest.raises(ValueError, match="total lane cost"):
         _take(corpus, replace(done, cost_usd=1e308), replace(interrupted, cost_usd=1e308))
+
+
+def _assignment(corpus, packet, cutoff="2026-10-11"):
+    return build_isolated_lane_input(
+        handle_id="shipment",
+        lane_id=packet.lane_id,
+        role=packet.role,
+        question="Resend?",
+        as_of=cutoff,
+        scope="Oak",
+        entries=corpus.active_entries(),
+    )
+
+
+def _bound(corpus, task, packet):
+    return synthesize_research_handle(
+        handle_id="shipment",
+        question="Resend?",
+        mode="isolated_team",
+        lane_inputs=[task],
+        packets=[packet],
+        corpus=corpus,
+    )
+
+
+def test_worker_may_not_use_later_material_already_in_the_same_expert(handoff):
+    corpus, done, _ = handoff
+    task = _assignment(corpus, done, "2026-10-01")
+    assert not task.source_manifest
+    packet = replace(done, input_sha256=task.input_sha256)
+    for outside in (packet, replace(packet, claims=()), replace(packet, source_reads=())):
+        with pytest.raises(ValueError, match="unassigned"):
+            _bound(corpus, task, outside)
+    with pytest.raises(ValueError, match="assignment"):
+        _take(corpus, packet)
+
+
+def test_resume_keeps_host_assignment_without_publishing_the_manifest(handoff):
+    corpus, _, pending = handoff
+    task = _assignment(corpus, pending)
+    packet = replace(pending, input_sha256=task.input_sha256)
+    prior = _bound(corpus, task, packet)
+    assert prior.metrics["assignments_checked"]
+    assert "source_manifest" not in str(prior.to_dict())
+    finished = replace(packet, status="completed")
+    for digest in ("", "stale"):
+        with pytest.raises(ValueError, match="assignment"):
+            resume_research_handle(prior, [replace(finished, input_sha256=digest)], corpus=corpus)
+    result = resume_research_handle(prior, [finished], corpus=corpus)
+    assert result.state == "final" and result.metrics["assignments_checked"]
+    with pytest.raises(ValueError, match="assignment"):
+        _bound(corpus, replace(task, scope="All"), packet)
+    task.source_manifest[0]["url"] = "different"
+    with pytest.raises(ValueError, match="assignment"):
+        resume_research_handle(prior, [finished], corpus=corpus)

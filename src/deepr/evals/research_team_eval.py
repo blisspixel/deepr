@@ -148,7 +148,7 @@ def run_offline_research_team_study(tmp_dir: Path) -> dict[str, Any]:
 
     # Verify strict worker input isolation (confirming and contrary lanes never see peer summaries)
     lane_a_in = build_isolated_lane_input(
-        handle_id="take_study_002",
+        handle_id="take_study_002_team",
         lane_id="lane_confirming",
         role="confirming",
         question="Should multi-region edge clusters enable write-through caching?",
@@ -157,7 +157,7 @@ def run_offline_research_team_study(tmp_dir: Path) -> dict[str, Any]:
         entries=all_entries,
     )
     lane_b_in = build_isolated_lane_input(
-        handle_id="take_study_002",
+        handle_id="take_study_002_team",
         lane_id="lane_contrary",
         role="contrary",
         question="Should multi-region edge clusters enable write-through caching?",
@@ -263,9 +263,11 @@ def run_offline_research_team_study(tmp_dir: Path) -> dict[str, Any]:
         handle_id="take_study_002_team",
         mode="isolated_team",
         question="Should multi-region edge clusters enable write-through caching?",
+        lane_inputs=(lane_a_in, lane_b_in),
         packets=[
             ResearchLanePacket(
                 lane_id="lane_confirming",
+                input_sha256=lane_a_in.input_sha256,
                 role="confirming",
                 status="completed",
                 claims=(early_claim,),
@@ -275,6 +277,7 @@ def run_offline_research_team_study(tmp_dir: Path) -> dict[str, Any]:
             ),
             ResearchLanePacket(
                 lane_id="lane_contrary",
+                input_sha256=lane_b_in.input_sha256,
                 role="contrary",
                 status="completed",
                 claims=(later_claim,),
