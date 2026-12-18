@@ -351,8 +351,11 @@ class ExpertStore:
 
     def filed_name(self, name: str) -> str | None:
         """The name recorded in the directory ``name`` maps to, if one is readable."""
+        directory = self.find_existing_dir(name)
+        if directory is None:
+            return None
         try:
-            with open(self._get_profile_path(name), encoding="utf-8") as handle:
+            with open(directory / "profile.json", encoding="utf-8") as handle:
                 stored = json.load(handle).get("name")
         except (OSError, ValueError, AttributeError):
             return None
@@ -560,7 +563,10 @@ class ExpertStore:
             True if a profile for this expert exists. A different expert
             filed in the directory this name maps to does not count.
         """
-        return self._get_profile_path(name).exists() and self._other_owner(name) is None
+        directory = self.find_existing_dir(name)
+        if directory is None or not (directory / "profile.json").exists():
+            return False
+        return self._other_owner(name) is None
 
     def name_collision(self, name: str) -> str | None:
         """The filed name of a different expert that already occupies this name's directory."""
