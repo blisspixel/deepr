@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.25-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.25)
+[![Version](https://img.shields.io/badge/version-2.51.26-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.26)
 
 **Build a team of specialists you can come back to.**
 
@@ -23,7 +23,8 @@ explain when the lesson transfers. That last step is the
 **Available today.** A specialist can study retained sources, choose a
 name, describe its voice and portrait, and record a change in perspective.
 You can inspect its evidence and revisit earlier decisions. A profile is
-optional. Portrait rendering is a separate operation.
+optional. Refreshing one keeps the chosen name and appearance. With a
+local image tool configured, the CLI can render a missing portrait.
 
 **In development.** A returning team should recognize who has relevant
 experience, check for changes before advising, disagree constructively

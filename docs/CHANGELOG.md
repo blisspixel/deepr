@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.26] - 2026-12-17
+
+### Fixed
+
+- Historical evidence now keeps each claim's references and trust class
+  with its version. Missing legacy support stays unknown. CLI, web and
+  MCP readers agree before and after a correction (#416).
+- Profile refresh keeps an established name and appearance, checks new
+  names for collisions and requires a reason tied to the prior standpoint
+  before saving a change (#417).
+- Research handoffs recheck source metadata and retain earlier effort
+  when retrying unfinished work in the same corpus (#418).
+- Playbook writes serialize concurrent edits and check reviewed content
+  against its recorded history. Playbooks remain non-executable (#419).
+
 ## [2.51.25] - 2026-12-17
 
 ### Packaging

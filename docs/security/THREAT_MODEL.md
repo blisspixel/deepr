@@ -1,10 +1,17 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.25. Last reviewed: 2026-12-17.
+Status: current with Deepr v2.51.26. Last reviewed: 2026-12-17.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
 reservation and request price filters remain necessary.
+
+Specialist profiles treat model output as proposed content. The application
+owns identity continuity and shift history. Research workers report evidence
+that the coordinator checks against retained bytes and source metadata.
+Local file locks serialize cooperating writers. Playbook hashes detect
+inconsistent content, but a local writer able to replace the entire record
+could also replace its history. These checks grant no execution authority.
 
 Dashboard source requests select an indexed digest. Corpus reads reject
 redirected paths and multiply linked files, and the dashboard verifies the

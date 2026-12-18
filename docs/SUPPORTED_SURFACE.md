@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.25 current main, 2026-12-17. This document defines what users and host
+Status: v2.51.26 current main, 2026-12-17. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,13 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.26 highlights.** See [the expert guide](EXPERTS.md) for profile
+continuity. The experimental team helper checks source details against
+retained records, counts earlier work on resume and restricts retries to
+unfinished lanes in the same corpus. Playbooks remain non-executable.
+The store checks ownership, lifecycle and any recorded content hashes.
+Legacy reviews without hashes cannot establish byte integrity.
 
 **v2.51.25 highlights.** The non-root Linux amd64 stdio image keeps its
 home and canonical cost state on the data mount. The [container guide](INSTALL.md#docker-installation-optional)
@@ -586,11 +593,13 @@ Neither operation establishes an ongoing conversation between independent
 specialists. [Persistent referrals and reviewed transfer](research/returning-expert-teams.md)
 remain development work.
 
-**Historical support limit.** On v2.51.25 a normal creation event could
-replay the right claim without its original reference or source class,
-exposing raw confidence as effective confidence. Check the original evidence
-before relying on a reconstructed score. Track the version-specific support
-and source normalization work in [#416](https://github.com/blisspixel/deepr/issues/416).
+**Historical support.** New claim events preserve the applicable source
+references and trust class. CLI, MCP and web history packets separate raw
+confidence from the support ceiling and effective value. An earlier event
+without enough trust information returns a null effective score. A bounded
+legacy window can leave the earlier state unknown. Existing events are
+unchanged. Reference counts group URL aliases by host. Two hosts can
+still repeat one source. Check the actual passages before advising.
 
 The [persistent expert design](design/persistent-expert-agent.md) and
 [ADR 0008](decisions/0008-persistent-domain-agent-boundary.md) define a target
