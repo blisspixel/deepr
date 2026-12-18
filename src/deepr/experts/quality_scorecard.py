@@ -179,7 +179,7 @@ def _belief_effective_confidence(belief: Any) -> float:
 
 
 def _belief_refs(belief: Any) -> list[str]:
-    return [str(r) for r in (getattr(belief, "evidence_refs", []) or [])]
+    return [str(r) for r in (getattr(belief, "supporting_refs", getattr(belief, "evidence_refs", [])) or [])]
 
 
 def _belief_independent_source_count(belief: Any, refs: list[str]) -> int:

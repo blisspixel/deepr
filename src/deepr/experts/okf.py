@@ -317,7 +317,7 @@ def _build_concept(
 ) -> str:
     updated_at = _aware(belief.updated_at)
     created_at = _aware(belief.created_at)
-    sources = _source_entries(belief.evidence_refs)
+    sources = _source_entries(belief.supporting_refs)
     fields: dict[str, Any] = {
         "type": "deepr.okf.concept",
         "title": belief.claim,
@@ -332,7 +332,7 @@ def _build_concept(
             "current_confidence": round(belief.get_current_confidence(_moment(as_of) or updated_at), 6),
             "trust_class": belief.trust_class,
             "source_type": belief.source_type,
-            "evidence_refs": list(belief.evidence_refs),
+            "evidence_refs": list(belief.supporting_refs),
             "grounding_assurance": belief.grounding_assurance,
             "contradictions_with": list(belief.contradictions_with),
         },

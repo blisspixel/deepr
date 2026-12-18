@@ -11,21 +11,17 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlsplit
 
 from deepr.experts import mutation_audit as audit
 from deepr.experts.belief_edges import EDGE_TYPES, Edge
 from deepr.experts.belief_snapshot import BeliefStoreConflictError as BeliefStoreConflictError
 from deepr.experts.belief_snapshot import BeliefStoreError as BeliefStoreError
 from deepr.experts.belief_snapshot import SnapshotGuard, load_snapshot, save_snapshot, transactional
+from deepr.experts.belief_support import event_support, independent_source_count, trust_ceiling
 from deepr.experts.maker_checker import strongest_grounding_event
 from deepr.utils.atomic_io import append_jsonl_durable
 
 logger = logging.getLogger(__name__)
-
-# Source identifiers are compact tokens, such as URLs, ``report:<id>``, or ``doc_001``.
-# Free-text evidence excerpts ground one source but are not independent origins.
-_URL_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
 
 # Polarity guard for the lexical similarity routers. Word overlap cannot see
 # negation, so opposite-polarity claims score near-identical. This filters
@@ -44,30 +40,6 @@ _WORD_RE = re.compile(r"[a-z0-9']+")
 def _has_negation(claim: str) -> bool:
     """True when a claim carries a negation marker, punctuation notwithstanding."""
     return bool(set(_WORD_RE.findall(claim.lower())) & _NEGATION_WORDS)
-
-
-def _canonical_url_source_key(token: str) -> str | None:
-    """Return one conservative source identity for an absolute URL.
-
-    Source independence is host based. User information, spelling variants,
-    trailing dots, and ports must not let one publisher masquerade as several
-    independent sources. Malformed URLs fail closed and contribute no source.
-    """
-    try:
-        parsed = urlsplit(token)
-        if parsed.username is not None or parsed.password is not None:
-            return None
-        hostname = parsed.hostname
-    except (UnicodeError, ValueError):
-        return None
-    if not hostname:
-        return None
-    try:
-        canonical = hostname.rstrip(".").lower().encode("idna").decode("ascii")
-    except UnicodeError:
-        return None
-    canonical = canonical.removeprefix("www.")
-    return f"url:{canonical}" if canonical else None
 
 
 if TYPE_CHECKING:
@@ -132,6 +104,13 @@ class Belief:
     retrieval_count: int = 0
     last_retrieved_at: datetime | None = None
     grounding_verified_at: datetime | None = None
+    # Dedup retains lineage for compatibility. Only sources for the current text count.
+    superseded_refs: list[str] = field(default_factory=list)
+
+    @property
+    def supporting_refs(self) -> list[str]:
+        inactive = set(self.superseded_refs)
+        return [ref for ref in self.evidence_refs if ref not in inactive]
 
     def __post_init__(self):
         if not self.id:
@@ -157,30 +136,10 @@ class Belief:
         excerpts. That avoids falsely lifting a single-source belief to 0.80.
         The rule is deterministic and fails safe toward 0.60.
         """
-        if self.trust_class in ("primary", "secondary"):
-            return 1.0
-        return 0.80 if self._independent_source_count() >= 2 else 0.60
+        return trust_ceiling(self.trust_class, self._independent_source_count())
 
     def _independent_source_count(self) -> int:
-        """Distinct independent source identifiers among ``evidence_refs``.
-
-        Form-only and conservative: free-text excerpts (any ref containing
-        whitespace - i.e. a quote) are skipped; URLs collapse to their host so
-        the same origin counts once; remaining compact ids count by value.
-        """
-        keys: set[str] = set()
-        for ref in self.evidence_refs:
-            token = str(ref).strip()
-            if not token or any(ch.isspace() for ch in token):
-                continue  # a quote excerpt grounds one source; it is not a new origin
-            if _URL_SCHEME_RE.match(token):
-                if source_key := _canonical_url_source_key(token):
-                    keys.add(source_key)
-            elif token.lower().startswith(("conflicting:", "attribution:")):
-                continue  # rejected conflict or speaker attribution metadata is not a new origin
-            else:
-                keys.add(token.lower())
-        return len(keys)
+        return independent_source_count(self.supporting_refs)
 
     def get_current_confidence(self, as_of: datetime | None = None) -> float:
         """Get confidence with decay and the source-trust ceiling applied.
@@ -231,6 +190,9 @@ class Belief:
         Args:
             evidence_ref: Reference to evidence
         """
+        if evidence_ref in self.superseded_refs:
+            self.superseded_refs.remove(evidence_ref)
+            self.updated_at = _utc_now()
         if evidence_ref not in self.evidence_refs:
             self.evidence_refs.append(evidence_ref)
             self.updated_at = datetime.now(UTC)
@@ -267,7 +229,7 @@ class Belief:
             "primary": TrustClass.PRIMARY,
             "secondary": TrustClass.SECONDARY,
         }.get(self.trust_class, TrustClass.TERTIARY)
-        sources = [Source.create(title=ref, trust_class=trust) for ref in self.evidence_refs]
+        sources = [Source.create(title=ref, trust_class=trust) for ref in self.supporting_refs]
         return Claim(
             id=self.id,
             statement=self.claim,
@@ -287,6 +249,7 @@ class Belief:
             "claim": self.claim,
             "confidence": self.confidence,
             "evidence_refs": self.evidence_refs,
+            **({"superseded_refs": self.superseded_refs} if self.superseded_refs else {}),
             "domain": self.domain,
             "created_at": self.created_at.isoformat(),
             "updated_at": self.updated_at.isoformat(),
@@ -309,6 +272,7 @@ class Belief:
             claim=data["claim"],
             confidence=data["confidence"],
             evidence_refs=list(data.get("evidence_refs") or []),
+            superseded_refs=list(data.get("superseded_refs") or []),
             domain=data.get("domain", ""),
             created_at=_as_utc(data["created_at"]) if data.get("created_at") else now,
             updated_at=_as_utc(data["updated_at"]) if data.get("updated_at") else now,
@@ -345,8 +309,8 @@ class BeliefChange:
             retired it (bi-temporal semantics, Graphiti pattern; see
             docs/design/belief-lifecycle.md). Only meaningful on
             archived/revised events.
-        snapshot: Full belief dict captured at archival, so an archive is
-            reversible from the event log alone (restore_belief).
+        snapshot: Support for this version. Archive events retain the full
+            belief so restore_belief can recover it from the event log.
     """
 
     belief_id: str
@@ -571,6 +535,8 @@ class BeliefStore:
             latest = latest if latest.tzinfo else latest.replace(tzinfo=UTC)
             change.timestamp = max(change.timestamp, latest + timedelta(microseconds=1))
 
+        if after is not None and change.snapshot is None:
+            change.snapshot = event_support(after, before)
         self.changes.append(change)
         with self._lock:
             append_jsonl_durable(self.events_path, change.to_dict(), fsync=True)
@@ -823,6 +789,10 @@ class BeliefStore:
         old_claim = belief.claim
         old_confidence = belief.confidence
         if new_claim != old_claim:
+            # The earlier event retains its own evidence. Revision supplies no new trust proof.
+            belief.evidence_refs = []
+            belief.superseded_refs = []
+            belief.trust_class = "tertiary"
             belief.grounding_assurance = "unverified"
             belief.grounding_verified_at = None
         belief.claim = new_claim
@@ -1263,7 +1233,7 @@ class BeliefStore:
         old_confidence = existing.confidence
         changed_at = _utc_now()
 
-        for ref in new.evidence_refs:
+        for ref in new.supporting_refs:
             token = str(ref).strip()
             if not token or token.lower().startswith("conflicting:"):
                 continue
@@ -1281,6 +1251,9 @@ class BeliefStore:
 
         claim_revised = bool(prefer_new_claim and new.claim.strip() and new.claim != existing.claim)
         if claim_revised:
+            new_refs = {ref.strip() for ref in new.supporting_refs}
+            existing.superseded_refs = [ref for ref in existing.evidence_refs if ref not in new_refs]
+            existing.trust_class = new.trust_class
             existing.claim = new.claim
             existing.source_type = new.source_type
             existing.grounding_assurance = new.grounding_assurance
@@ -1327,20 +1300,7 @@ class BeliefStore:
         old_claim = existing.claim
         old_confidence = existing.confidence
         changed_at = _utc_now()
-        # Preserve prior independent provenance when replacing claim text so a
-        # newer write cannot erase multi-source corroboration.
-        merged_refs: list[str] = []
-        for ref in [*existing.evidence_refs, *new.evidence_refs]:
-            token = str(ref).strip()
-            if not token or token.lower().startswith("conflicting:"):
-                continue
-            if token not in merged_refs:
-                merged_refs.append(token)
-        better_trust = (
-            new.trust_class
-            if self._trust_rank(new.trust_class) >= self._trust_rank(existing.trust_class)
-            else existing.trust_class
-        )
+        # Replacement uses only support supplied for the new assertion.
         existing.history.append(
             {
                 "timestamp": changed_at.isoformat(),
@@ -1354,10 +1314,11 @@ class BeliefStore:
         )
         existing.claim = new.claim
         existing.confidence = new.confidence
-        existing.evidence_refs = merged_refs or list(new.evidence_refs)
+        existing.evidence_refs = new.supporting_refs
+        existing.superseded_refs = []
         existing.source_type = new.source_type
         existing.decay_rate = new.decay_rate
-        existing.trust_class = better_trust
+        existing.trust_class = new.trust_class
         existing.grounding_assurance = new.grounding_assurance
         existing.grounding_verified_at = new.grounding_verified_at
         existing.updated_at = changed_at

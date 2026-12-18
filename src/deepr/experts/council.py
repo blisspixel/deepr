@@ -321,7 +321,7 @@ class ExpertCouncil:
             verified = f", {verified_label}" if verified_label else ""
             domain_label = belief.domain or domain or "general"
             lines.append(f"- ({confidence:.2f}, {domain_label}{verified}{contested}) {belief.claim}")
-            refs = ExpertCouncil._compact_refs(belief.evidence_refs)
+            refs = ExpertCouncil._compact_refs(belief.supporting_refs)
             if refs:
                 lines.append(f"  Sources: {'; '.join(refs)}")
         return lines

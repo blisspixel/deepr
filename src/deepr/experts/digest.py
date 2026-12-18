@@ -61,7 +61,7 @@ def _belief_line(belief: Belief, as_of: datetime | None = None) -> str:
     flags = ""
     if belief.contradictions_with:
         flags = f"  **[contested x{len(belief.contradictions_with)}]**"
-    evidence = f", {len(belief.evidence_refs)} source(s)" if belief.evidence_refs else ", no sources"
+    evidence = f", {len(belief.supporting_refs)} source(s)" if belief.supporting_refs else ", no sources"
     return f"- ({conf:.2f}) {belief.claim}{flags}  `{belief.source_type}{evidence}`"
 
 
@@ -170,7 +170,7 @@ def _source_inventory(beliefs: list[Belief]) -> list[str]:
     """Compact non-quote evidence origins, sorted for byte stability."""
     keys: set[str] = set()
     for b in beliefs:
-        for ref in b.evidence_refs:
+        for ref in b.supporting_refs:
             token = str(ref).strip()
             if not token or any(ch.isspace() for ch in token):
                 continue

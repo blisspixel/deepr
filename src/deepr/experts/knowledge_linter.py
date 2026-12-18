@@ -138,7 +138,7 @@ def _lint_belief_store(store: BeliefStore | None, entries_by_sha: dict[str, Corp
     live_ids = set(store.beliefs)
 
     for belief in sorted(store.beliefs.values(), key=lambda item: item.id):
-        if not belief.evidence_refs:
+        if not belief.supporting_refs:
             findings.append(
                 LintFinding(
                     code="orphan_belief",
@@ -161,7 +161,7 @@ def _lint_belief_store(store: BeliefStore | None, entries_by_sha: dict[str, Corp
                     details={"contradicts": list(belief.contradictions_with)},
                 )
             )
-        for ref in belief.evidence_refs:
+        for ref in belief.supporting_refs:
             entry = entries_by_sha.get(str(ref).strip())
             if entry is not None and entry.superseded_by:
                 findings.append(

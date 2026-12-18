@@ -35,6 +35,7 @@ from deepr.experts.belief_edges import (
     contradiction_verification,
     filter_edge_provenance_for_contexts,
 )
+from deepr.experts.belief_support import recorded_ceiling
 from deepr.experts.beliefs import Belief, BeliefStore
 from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.historical_evidence import (
@@ -261,7 +262,7 @@ def _belief_summary(belief: Belief, store: BeliefStore | None = None) -> dict[st
         "confidence": round(belief.get_current_confidence(), 3),
         "source_type": belief.source_type,
         "trust_class": belief.trust_class,
-        "evidence_refs": list(belief.evidence_refs),
+        "evidence_refs": list(belief.supporting_refs),
         "updated_at": belief.updated_at.isoformat(),
         "contradictions_with": list(belief.contradictions_with),
     }
@@ -356,15 +357,9 @@ def what_changed(store: BeliefStore, since: datetime, *, expert_name: str = "") 
         # own recorded confidence (not a later revision's live confidence) so
         # future edits do not leak backward into earlier events.
         current = store.beliefs.get(change.belief_id)
-        if current is not None:
-            trust_ceiling = current._trust_ceiling()
-        elif isinstance(change.snapshot, dict):
-            try:
-                trust_ceiling = Belief.from_dict(change.snapshot)._trust_ceiling()
-            except (KeyError, TypeError, ValueError):
-                trust_ceiling = 1.0
-        else:
-            trust_ceiling = 1.0
+        # Legacy host-facing deltas require a numeric value. Use the conservative
+        # single-source cap when the event has no proof, never today's live tier.
+        trust_ceiling = recorded_ceiling(change.snapshot) or 0.60
         raw_conf = change.old_confidence if change.change_type == "archived" else change.new_confidence
         effective_confidence = max(0.0, min(trust_ceiling, float(raw_conf)))
         claim_text = (change.old_claim or change.new_claim) if change.change_type == "archived" else change.new_claim
@@ -385,7 +380,9 @@ def what_changed(store: BeliefStore, since: datetime, *, expert_name: str = "") 
         elif change.change_type in ("updated", "revised"):
             if change.old_claim:
                 entry["old_claim"] = change.old_claim
-            floored_old = max(0.0, min(trust_ceiling, float(change.old_confidence)))
+            prior = change.snapshot.get("prior_trust_ceiling") if isinstance(change.snapshot, dict) else None
+            prior_ceiling = prior if prior in (0.60, 0.80, 1.0) else 0.60
+            floored_old = max(0.0, min(prior_ceiling, float(change.old_confidence)))
             entry["old_confidence"] = round(floored_old, 3)
             delta.revised.append(entry)
         elif change.change_type == "archived":
@@ -497,7 +494,7 @@ def explain_belief(
     explanation = BeliefExplanation(
         expert_name=expert_name or store.expert_name,
         belief=_belief_summary(belief, store),
-        evidence_roots=list(belief.evidence_refs),
+        evidence_roots=list(belief.supporting_refs),
         depth=max(1, depth),
     )
 
@@ -555,7 +552,7 @@ def explain_belief(
                 "belief_id": other_id,
                 "claim": other.claim if other else "",
                 "confidence": round(other.get_current_confidence(), 3) if other else None,
-                "evidence_refs": list(other.evidence_refs) if other else [],
+                "evidence_refs": list(other.supporting_refs) if other else [],
                 "provenance": list(edge.provenance),
                 "hops": level + 1,
             }
