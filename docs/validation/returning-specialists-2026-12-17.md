@@ -122,6 +122,24 @@ The four calls used 5,523 input and 1,821 output tokens in addition to the
 original trial. All four had request, dispatch and return ledger entries.
 API cost was $0.00. Each `prompt_hash` covers the UTF-8 prompt in that row.
 
+## Counterevidence and withdrawal
+
+[Offline controls](../../tests/unit/test_experts/test_correction_delivery_controls.py)
+exercise four supplied source sets in both insertion orders. We rendered
+each with an earlier brief and with a fresh source reader using the same
+production prompt builder. All 16 deliveries included the separately
+supported print-log instruction. Only the observation condition included
+the duplicate print. Replacing it with a record summarizing eight retellings
+kept the same rendered character count within each arm. Removing the
+observation bytes left the other three records available.
+
+The synthetic fixture chooses which sources exist at each visit. It does
+not test automatic historical selection or answer quality. No video,
+catalog, external transcript, live model or expert memory was used.
+A reviewer still needs to check that the answer changes the recommendation
+only when justified and qualifies the affected claim on withdrawal.
+A transcript identity and speaker check needs its own upstream sample.
+
 ## Recheck and next experiment
 
 Run `python -m pytest tests/unit/test_experts/test_returning_specialists.py -q`

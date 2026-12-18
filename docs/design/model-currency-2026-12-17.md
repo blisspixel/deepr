@@ -40,6 +40,12 @@ does not authorize retries or switching providers.
 
 ## Compatibility tracking
 
+A second check against the [published SDK metadata](https://pypi.org/pypi/anthropic/2.22.0/json)
+and the [supported TypeScript range](https://typescript-eslint.io/users/dependency-versions/)
+confirmed the two constraints below. The latest SDK still requires
+`opentelemetry-api` and the parser range still excludes TypeScript 7.
+No extra dependency or change in dispatch authority was introduced.
+
 [Issue #335](https://github.com/blisspixel/deepr/issues/335) requires no
 new dependencies. The lock advances to the last compatible Anthropic 1.13.0.
 Subsequent releases through 2.22 add a required OpenTelemetry API dependency

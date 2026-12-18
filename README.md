@@ -22,7 +22,8 @@ explain when the lesson transfers. That last step is the
 
 **Available today.** A specialist can study retained sources, choose a
 name, describe its voice and portrait, and record a change in perspective.
-You can inspect its evidence and revisit earlier decisions. A profile is
+Follow its [dated position history](docs/EXPERTS.md) to see what changed
+and which questions remain open. A profile is
 optional. Refreshing one keeps the chosen name and appearance. With a
 local image tool configured, the CLI can render a missing portrait.
 

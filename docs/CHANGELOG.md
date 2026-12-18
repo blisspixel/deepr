@@ -14,11 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Historical evidence now keeps each claim's references and trust class
   with its version. Missing legacy support stays unknown. CLI, web and
   MCP readers agree before and after a correction (#416).
+- Compare relationships before limiting details to 200 per direction.
+  An addition can no longer push an unchanged edge onto the removal list.
+  Scoped comparisons follow the same claim through a wording change.
+  Both cutoffs use one event read (#415).
+- Each generated wiki can show a dated position history. It distinguishes
+  a revision from an omission, checks source ownership and keeps earlier
+  citations separate from current reasoning (#417).
 - Profile refresh keeps an established name and appearance, checks new
   names for collisions and requires a reason tied to the prior standpoint
   before saving a change. Unreadable history stops a refresh (#417).
 - Research handoffs recheck source metadata and retain earlier effort
-  when retrying unfinished work in the same corpus (#418).
+  when retrying unfinished work in the same corpus. When a host supplies
+  the original assignments, retries check the same source list (#418).
 - Playbook writes serialize concurrent edits and check reviewed content
   against its recorded history. Playbooks remain non-executable (#419).
 
