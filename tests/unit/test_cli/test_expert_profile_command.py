@@ -281,3 +281,95 @@ class TestRefusalsBeforeWriting:
 
         assert r.exit_code == 2
         assert "paid extra usage is disabled" in r.output
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        _reply(standpoint="Speculation"),
+        _reply(standpoint="Speculation", shift_from_prior="False prior", shift_because="A rumour"),
+        _reply(standpoint={"unexpected": "object"}),
+        _reply(open_questions="a string"),
+        _reply(voice="x" * 901),
+        _reply(appearance="bad\x1b[32m"),
+    ],
+)
+def test_profile_drift_or_invalid_fields_leave_existing_card_alone(profile, expert_home, monkeypatch, reply):
+    path = _write_brief(expert_home, "Subject") / "self.json"
+    prior = json.dumps({"expert_name": "Subject", "chosen_name": "Hazel", "standpoint": "Prior"})
+    path.write_text(prior, encoding="utf-8")
+    _stub_backend(monkeypatch, reply)
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--local", "--json"])
+    assert result.exit_code == 2
+    assert "left alone" in result.output
+    assert path.read_text(encoding="utf-8") == prior
+
+
+def test_refresh_only_accepts_model_prose_and_binds_identity(profile, expert_home, monkeypatch):
+    path = _write_brief(expert_home, "Subject") / "self.json"
+    path.write_text(
+        json.dumps(
+            {
+                "expert_name": "Subject",
+                "standpoint": "Prior",
+                "voice": "Direct",
+                "chosen_name": "Hazel",
+                "appearance": "Red coat",
+            }
+        ),
+        encoding="utf-8",
+    )
+    completion = _stub_backend(
+        monkeypatch,
+        _reply(
+            standpoint="Revised",
+            shift_from_prior="Prior",
+            shift_because="New observation",
+            appearance="Different",
+            voice="",
+            schema_version="forged",
+            shifts=[{"was": "invented"}],
+            expert_name="Other",
+        ),
+    )
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--local", "--json"])
+    assert result.exit_code == 0, result.output
+    out = json.loads(result.output)
+    assert all(value in completion.prompt for value in ("Hazel", "Red coat", "Direct"))
+    assert (out["expert_name"], out["chosen_name"], out["appearance"], out["voice"]) == (
+        "Subject",
+        "Hazel",
+        "Red coat",
+        "Direct",
+    )
+    assert out["schema_version"] == "deepr-expert-profile-v1"
+    assert [s["was"] for s in out["shifts"]] == ["Prior"]
+
+
+def test_duplicate_first_name_is_rejected_after_normalization(profile, expert_home, monkeypatch):
+    target = _write_brief(expert_home, "Subject")
+    peer = _write_brief(expert_home, "Other")
+    (peer / "self.json").write_text(json.dumps({"chosen_name": "  LEDGER "}), encoding="utf-8")
+    _stub_backend(monkeypatch, _reply())
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--json"])
+    assert result.exit_code == 2
+    assert "already uses" in result.output
+    assert not (target / "self.json").exists()
+
+
+def test_stale_profile_call_cannot_overwrite_a_newer_reading(profile, expert_home, monkeypatch):
+    from deepr.cli.commands.semantic import expert_profile_card_cmd as cmd
+
+    path = _write_brief(expert_home, "Subject") / "self.json"
+    _stub_backend(monkeypatch, _reply())
+    backend = cmd.build_study_backend()
+
+    async def change_during_call(prompt):
+        path.write_text(json.dumps({"standpoint": "Newer reading"}), encoding="utf-8")
+        return _reply()
+
+    backend.completion = change_during_call
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--json"])
+    assert result.exit_code == 2
+    assert "changed during generation" in result.output
+    assert json.loads(path.read_text(encoding="utf-8"))["standpoint"] == "Newer reading"

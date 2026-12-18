@@ -24,11 +24,14 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import click
+from filelock import FileLock, Timeout
+from rich.markup import escape
 
 from deepr.cli.colors import console, print_header, print_key_value, print_success, print_warning
 from deepr.cli.commands.semantic.experts import expert
@@ -58,23 +61,24 @@ def _names_already_taken(excluding: str) -> list[str]:
     Read from disk each time rather than cached: profiling several experts in
     one pass should let the second one see the name the first just chose.
     """
-    import json
-
-    from deepr.experts.paths import canonical_expert_dir
-
     taken: list[str] = []
     root = canonical_expert_dir("probe").parent
     if not root.is_dir():
         return taken
+    owner = canonical_expert_dir(excluding)
     for directory in sorted(root.iterdir()):
-        if not directory.is_dir() or directory.name == canonical_expert_dir(excluding).name:
+        if not directory.is_dir() or directory == owner or directory.resolve().parent != root.resolve():
             continue
         try:
-            account = json.loads(self_path(directory.name).read_text(encoding="utf-8"))
+            path = part_in(directory, "self")
+            if path.resolve().parent != directory.resolve() or path.is_symlink():
+                continue
+            account = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if name := str(account.get("chosen_name") or "").strip():
-            taken.append(name)
+        name = account.get("chosen_name") if isinstance(account, dict) else None
+        if isinstance(name, str) and name.strip():
+            taken.append(" ".join(name.split()))
     return taken
 
 
@@ -93,14 +97,49 @@ def _load_prior(expert_name: str) -> ExpertProfile | None:
     if not path.exists():
         return None
     try:
-        return ExpertProfile.from_dict(json.loads(path.read_text(encoding="utf-8")))
-    except (json.JSONDecodeError, OSError, TypeError, ValueError):
+        if path.is_symlink() or path.resolve().parent != canonical_expert_dir(expert_name).resolve():
+            raise ValueError("Profile is redirected")
+        profile = ExpertProfile.from_dict(json.loads(path.read_text(encoding="utf-8")))
+        if profile.expert_name and profile.expert_name != expert_name:
+            raise ValueError("Wrong specialist")
+        if not all(
+            isinstance(item, str)
+            for item in (profile.chosen_name, profile.standpoint, profile.voice, profile.appearance)
+        ):
+            raise ValueError("Invalid identity")
+        return profile
+    except (AttributeError, OSError, TypeError, ValueError):
         click.echo(
             "Error: existing profile could not be read, so nothing was written. "
             "Shift history would have been lost. Repair self.json first.",
             err=True,
         )
         sys.exit(2)
+
+
+def _name_key(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def _save_card(profile: ExpertProfile, prior: ExpertProfile | None, payload: dict[str, Any]) -> Path:
+    """Serialize name allocation and recheck the prior only after generation."""
+    if not profile.has_standpoint:
+        raise ValueError("The model returned no usable standpoint.")
+    if prior and prior.has_standpoint and len(profile.shifts) == len(prior.shifts):
+        if " ".join(prior.standpoint.split()) != profile.standpoint:
+            raise ValueError("The proposed standpoint changed without a reason.")
+        profile.standpoint = prior.standpoint
+        payload["standpoint"] = prior.standpoint
+    root = canonical_expert_dir(profile.expert_name).parent
+    with FileLock(str(root / ".profile-names.lock"), timeout=10):
+        if _load_prior(profile.expert_name) != prior:
+            raise ValueError("Profile changed during generation. Read it again before retrying.")
+        if profile.chosen_name and not (prior and prior.chosen_name.strip()):
+            if _name_key(profile.chosen_name) in {_name_key(n) for n in _names_already_taken(profile.expert_name)}:
+                raise ValueError("Another specialist already uses the proposed name. Retry with a distinct name.")
+        path = canonical_profile_path(profile.expert_name)
+        atomic_write_json(path, payload, fsync=True)
+        return path
 
 
 def _material(expert_name: str) -> tuple[str, str, int]:
@@ -174,25 +213,25 @@ def _render_lists(profile: ExpertProfile) -> None:
             continue
         console.print(f"\n[{colour}]{heading}[/{colour}]")
         for item in items:
-            console.print(f"  [muted]- {item}[/muted]" if dim_items else f"  - {item}")
+            console.print(f"  [muted]- {escape(item)}[/muted]" if dim_items else f"  - {escape(item)}")
 
 
 def _render(profile: ExpertProfile, *, path: Path) -> None:
     if profile.chosen_name:
-        print_key_value("Calls itself", profile.chosen_name)
+        print_key_value("Calls itself", escape(profile.chosen_name))
     if profile.standpoint:
-        console.print(f"\n[text]{profile.standpoint}[/text]")
+        console.print(f"\n[text]{escape(profile.standpoint)}[/text]")
     if profile.preferred_lens:
-        console.print(f"\n[muted]Reads it best through: {profile.preferred_lens}[/muted]")
+        console.print(f"\n[muted]Reads it best through: {escape(profile.preferred_lens)}[/muted]")
 
     _render_lists(profile)
 
     if profile.shifts:
         console.print(f"\n[live]Has changed its mind {len(profile.shifts)} time(s)[/live]")
         for shift in profile.shifts[-3:]:
-            console.print(f"  - was: {shift.was}")
-            console.print(f"    now: {shift.now}")
-            console.print(f"    [muted]because: {shift.because}[/muted]")
+            console.print(f"  - was: {escape(shift.was)}")
+            console.print(f"    now: {escape(shift.now)}")
+            console.print(f"    [muted]because: {escape(shift.because)}[/muted]")
 
     for note in profile.concerns():
         print_warning(note)
@@ -272,7 +311,7 @@ def expert_profile_cmd(
     EXAMPLES:
 
       deepr expert profile "My Expert"
-      deepr expert profile "My Expert" --plan claude
+      deepr expert profile "My Expert" --local --json
     """
     stored = _load_profile(name)
     material, fingerprint, sources = _material(stored.name)
@@ -303,24 +342,17 @@ def expert_profile_cmd(
         sys.exit(2)
 
     parsed = _parse_json(raw)
-    profile = parse_profile(
-        parsed,
-        expert_name=stored.name,
-        at=datetime.now(UTC).isoformat(),
-        prior=prior,
-        corpus_fingerprint=fingerprint,
-        sources_read=sources,
-    )
-
-    # Refuse before writing. An unparsed reply would otherwise replace a real
-    # profile with an empty one and take its whole shift history with it,
-    # which is the only unrecomputable thing in an expert's directory.
-    if not profile.has_standpoint:
-        click.echo(
-            "Error: the model returned no usable standpoint, so nothing was written. "
-            "Any existing profile has been left alone.",
-            err=True,
+    try:
+        profile = parse_profile(
+            parsed,
+            expert_name=stored.name,
+            at=datetime.now(UTC).isoformat(),
+            prior=prior,
+            corpus_fingerprint=fingerprint,
+            sources_read=sources,
         )
+    except ValueError as error:
+        click.echo(f"Error: {error}. Any existing profile has been left alone.", err=True)
         sys.exit(2)
 
     # Stamp which model wrote this. A standpoint is the most model-dependent
@@ -330,9 +362,11 @@ def expert_profile_cmd(
     payload = profile.to_dict()
     payload["model_provenance"] = provenance_record(backend.capacity_source, backend.model).to_dict()
 
-    path = canonical_profile_path(stored.name)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(path, payload, fsync=True)
+    try:
+        path = _save_card(profile, prior, payload)
+    except (ValueError, Timeout) as error:
+        click.echo(f"Error: {error} Existing profile left alone.", err=True)
+        sys.exit(2)
 
     if as_json:
         click.echo(json.dumps(payload, indent=2))
