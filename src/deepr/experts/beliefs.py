@@ -1159,27 +1159,18 @@ class BeliefStore:
         ]
 
     def _resolve_conflict(self, existing: Belief, new: Belief) -> tuple[Belief, BeliefChange | None]:
-        """Resolve conflict between beliefs.
-
-        Args:
-            existing: Existing belief
-            new: New belief
-
-        Returns:
-            Tuple of (resolved belief, change record)
-        """
+        """Return the retained belief and its event, if this policy changed it."""
         if self.conflict_resolution == ConflictResolution.NEWER_WINS:
             change = self._replace_belief_content(existing, new, "Newer information available")
             return self.beliefs[existing.id], change
 
         if self.conflict_resolution == ConflictResolution.HIGHER_CONFIDENCE:
-            # Dedup callers use this path for *similar claims*, not only true
-            # conflicts. Always merge non-conflicting provenance so multi-source
-            # tertiary ceilings (0.80) and secondary/primary upgrades work.
-            # Only adopt the new claim text / raise raw confidence when the new
-            # belief's *effective* confidence (trust ceiling applied) is higher
-            # - so a tertiary 0.99 cannot rewrite a primary 0.70 claim.
+            # Defer ambiguous versions and quantities. This guard makes no
+            # judgment on whether the alternative contradicts the retained text.
             new_wins = new.get_current_confidence() > existing.get_current_confidence()
+            if not new_wins and new.claim != existing.claim:
+                if any(ch.isdecimal() for ch in new.claim + existing.claim) or new.trust_class != existing.trust_class:
+                    return existing, None
             change = self._corroborate_belief(
                 existing,
                 new,

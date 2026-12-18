@@ -373,3 +373,45 @@ def test_stale_profile_call_cannot_overwrite_a_newer_reading(profile, expert_hom
     assert result.exit_code == 2
     assert "changed during generation" in result.output
     assert json.loads(path.read_text(encoding="utf-8"))["standpoint"] == "Newer reading"
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"shifts": "broken"},
+        {"shifts": [None]},
+        {"shifts": [{"was": "Before"}]},
+        {"shifts": [{"was": "Before", "now": "After", "because": 123}]},
+        {"shifts": [{"was": "Before", "now": "After", "unknown": "new history field"}]},
+        {"schema_version": "future"},
+        {"expert_name": "Other"},
+    ],
+)
+def test_damaged_history_stops_before_generation(profile, expert_home, monkeypatch, damage):
+    path = _write_brief(expert_home, "Subject") / "self.json"
+    original = json.dumps({"standpoint": "After", **damage}).encode()
+    path.write_bytes(original)
+    completion = _stub_backend(monkeypatch, _reply(standpoint="After"))
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--local", "--json"])
+    assert result.exit_code == 2 and "nothing was written" in result.output
+    assert not hasattr(completion, "prompt")
+    assert path.read_bytes() == original
+
+
+def test_metadata_only_edit_is_preserved_during_refresh(profile, expert_home, monkeypatch):
+    from deepr.cli.commands.semantic import expert_profile_card_cmd as cmd
+
+    path = _write_brief(expert_home, "Subject") / "self.json"
+    path.write_bytes(b'{"standpoint":"Prior"}')
+    edited = b'{"standpoint":"Prior","model_provenance":{"model":"other"}}'
+    _stub_backend(monkeypatch, _reply())
+    backend = cmd.build_study_backend()
+
+    async def edit_metadata(prompt):
+        path.write_bytes(edited)
+        return _reply(standpoint="Prior")
+
+    backend.completion = edit_metadata
+    result = CliRunner().invoke(expert, ["profile", "Subject", "--json"])
+    assert result.exit_code == 2 and "changed during generation" in result.output
+    assert path.read_bytes() == edited

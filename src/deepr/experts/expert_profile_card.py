@@ -40,6 +40,7 @@ from __future__ import annotations
 import json
 import unicodedata
 from dataclasses import asdict, dataclass, field
+from dataclasses import fields as dataclass_fields
 from typing import Any
 
 PROFILE_SCHEMA_VERSION = "deepr-expert-profile-v1"
@@ -154,6 +155,29 @@ class ExpertProfile:
         data["has_standpoint"] = self.has_standpoint
         data["has_changed_its_mind"] = self.has_changed_its_mind
         return data
+
+    @classmethod
+    def for_refresh(cls, data: dict[str, Any], expert_name: str) -> ExpertProfile:
+        """Do not rewrite a card that the permissive display reader would truncate."""
+        if not isinstance(data, dict) or data.get("schema_version", PROFILE_SCHEMA_VERSION) != PROFILE_SCHEMA_VERSION:
+            raise ValueError("Unsupported specialist profile")
+        if data.get("expert_name", expert_name) != expert_name:
+            raise ValueError("Wrong specialist")
+        shifts = data.get("shifts", [])
+        if not isinstance(shifts, list):
+            raise ValueError("Invalid shift history")
+        shift_keys = {item.name for item in dataclass_fields(PerspectiveShift)}
+        for shift in shifts:
+            if not isinstance(shift, dict) or not all(
+                key in shift_keys and isinstance(value, str) for key, value in shift.items()
+            ):
+                raise ValueError("Unreadable shift")
+            if not shift.get("was", "").strip() or not shift.get("now", "").strip():
+                raise ValueError("Incomplete shift")
+        card = cls.from_dict(data)
+        if not all(isinstance(item, str) for item in (card.chosen_name, card.standpoint, card.voice, card.appearance)):
+            raise ValueError("Invalid identity")
+        return card
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ExpertProfile:

@@ -175,3 +175,34 @@ def test_legacy_truncation_cannot_establish_that_a_claim_did_not_exist(tmp_path)
     assert state["history_status"] == "unknown"
     assert "truncated" in state["disclosure"]
     assert state["confidence"] is None and state["evidence_refs"] == []
+
+
+@pytest.mark.parametrize("tier,raw", [("primary", 0.45), ("tertiary", 0.99)])
+def test_losing_numeric_alternative_cannot_corroborate_the_retained_version(tmp_path, tier, raw):
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    store.add_belief(_belief())
+    retained, change = store.add_belief(
+        Belief(claim="Upload limit is 8 MB", confidence=raw, trust_class=tier, evidence_refs=[NOTICE])
+    )
+    assert retained.id == "limit" and change is None
+    assert retained.supporting_refs == [ORIGINAL]
+    assert retained.get_current_confidence() == 0.60
+    assert len(list(store.iter_events())) == 1
+
+
+def test_scorecard_fallback_uses_the_same_origin_rules():
+    from deepr.experts.quality_scorecard import _belief_independent_source_count
+
+    assert _belief_independent_source_count(object(), [ORIGINAL, "https://www.manual.example./", "attribution:X"]) == 1
+
+
+def test_different_wording_and_lower_confidence_cannot_upgrade_the_source_tier(tmp_path):
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    store.add_belief(Belief(claim="Oak kiosk supports guest service", confidence=0.9, evidence_refs=[ORIGINAL]))
+    retained, change = store.add_belief(
+        Belief(
+            claim="Oak kiosk supports staffed service", confidence=0.4, trust_class="primary", evidence_refs=[NOTICE]
+        )
+    )
+    assert change is None and retained.trust_class == "tertiary"
+    assert retained.supporting_refs == [ORIGINAL]

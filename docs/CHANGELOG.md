@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MCP readers agree before and after a correction (#416).
 - Profile refresh keeps an established name and appearance, checks new
   names for collisions and requires a reason tied to the prior standpoint
-  before saving a change (#417).
+  before saving a change. Unreadable history stops a refresh (#417).
 - Research handoffs recheck source metadata and retain earlier effort
   when retrying unfinished work in the same corpus (#418).
 - Playbook writes serialize concurrent edits and check reviewed content

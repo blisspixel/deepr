@@ -598,7 +598,9 @@ references and trust class. CLI, MCP and web history packets separate raw
 confidence from the support ceiling and effective value. An earlier event
 without enough trust information returns a null effective score. A bounded
 legacy window can leave the earlier state unknown. Existing events are
-unchanged. Reference counts group URL aliases by host. Two hosts can
+unchanged. Under the default confidence policy, a different claim that
+loses or ties cannot add support if either text contains digits or the
+source classes differ. Other similar wording can still merge. Reference counts group URL aliases by host. Two hosts can
 still repeat one source. Check the actual passages before advising.
 
 The [persistent expert design](design/persistent-expert-agent.md) and

@@ -91,24 +91,17 @@ def _load_profile(name: str) -> Any:
     return stored
 
 
-def _load_prior(expert_name: str) -> ExpertProfile | None:
-    """The previous profile, so a change of mind can be recognised as one."""
+def _load_prior(expert_name: str) -> tuple[ExpertProfile | None, bytes | None]:
+    """Retain the exact input so concurrent edits to metadata are visible too."""
     path = canonical_profile_path(expert_name)
-    if not path.exists():
-        return None
     try:
         if path.is_symlink() or path.resolve().parent != canonical_expert_dir(expert_name).resolve():
             raise ValueError("Profile is redirected")
-        profile = ExpertProfile.from_dict(json.loads(path.read_text(encoding="utf-8")))
-        if profile.expert_name and profile.expert_name != expert_name:
-            raise ValueError("Wrong specialist")
-        if not all(
-            isinstance(item, str)
-            for item in (profile.chosen_name, profile.standpoint, profile.voice, profile.appearance)
-        ):
-            raise ValueError("Invalid identity")
-        return profile
-    except (AttributeError, OSError, TypeError, ValueError):
+        if not path.exists():
+            return None, None
+        original = path.read_bytes()
+        return ExpertProfile.for_refresh(json.loads(original.decode("utf-8")), expert_name), original
+    except (OSError, OverflowError, RecursionError, TypeError, ValueError):
         click.echo(
             "Error: existing profile could not be read, so nothing was written. "
             "Shift history would have been lost. Repair self.json first.",
@@ -121,7 +114,9 @@ def _name_key(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
-def _save_card(profile: ExpertProfile, prior: ExpertProfile | None, payload: dict[str, Any]) -> Path:
+def _save_card(
+    profile: ExpertProfile, prior: ExpertProfile | None, original: bytes | None, provenance: dict[str, Any]
+) -> tuple[Path, dict[str, Any]]:
     """Serialize name allocation and recheck the prior only after generation."""
     if not profile.has_standpoint:
         raise ValueError("The model returned no usable standpoint.")
@@ -129,17 +124,17 @@ def _save_card(profile: ExpertProfile, prior: ExpertProfile | None, payload: dic
         if " ".join(prior.standpoint.split()) != profile.standpoint:
             raise ValueError("The proposed standpoint changed without a reason.")
         profile.standpoint = prior.standpoint
-        payload["standpoint"] = prior.standpoint
     root = canonical_expert_dir(profile.expert_name).parent
     with FileLock(str(root / ".profile-names.lock"), timeout=10):
-        if _load_prior(profile.expert_name) != prior:
+        if _load_prior(profile.expert_name)[1] != original:
             raise ValueError("Profile changed during generation. Read it again before retrying.")
         if profile.chosen_name and not (prior and prior.chosen_name.strip()):
             if _name_key(profile.chosen_name) in {_name_key(n) for n in _names_already_taken(profile.expert_name)}:
                 raise ValueError("Another specialist already uses the proposed name. Retry with a distinct name.")
         path = canonical_profile_path(profile.expert_name)
+        payload = {**profile.to_dict(), "model_provenance": provenance}
         atomic_write_json(path, payload, fsync=True)
-        return path
+        return path, payload
 
 
 def _material(expert_name: str) -> tuple[str, str, int]:
@@ -191,7 +186,7 @@ def _parse_json(text: str) -> dict[str, Any]:
         candidate = candidate[start : end + 1]
     try:
         parsed = json.loads(candidate)
-    except (ValueError, TypeError):
+    except (RecursionError, ValueError, TypeError):
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -315,7 +310,7 @@ def expert_profile_cmd(
     """
     stored = _load_profile(name)
     material, fingerprint, sources = _material(stored.name)
-    prior = _load_prior(stored.name)
+    prior, original = _load_prior(stored.name)
 
     try:
         backend = build_study_backend(profile=stored, local=local, plan=plan, plan_model=plan_model, model=model)
@@ -359,11 +354,10 @@ def expert_profile_cmd(
     # artifact an expert has: it is the one place the reading is asked for
     # directly rather than derived from the corpus, so knowing what produced it
     # matters more here than anywhere else.
-    payload = profile.to_dict()
-    payload["model_provenance"] = provenance_record(backend.capacity_source, backend.model).to_dict()
+    provenance = provenance_record(backend.capacity_source, backend.model).to_dict()
 
     try:
-        path = _save_card(profile, prior, payload)
+        path, payload = _save_card(profile, prior, original, provenance)
     except (ValueError, Timeout) as error:
         click.echo(f"Error: {error} Existing profile left alone.", err=True)
         sys.exit(2)

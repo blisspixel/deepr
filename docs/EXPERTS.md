@@ -65,7 +65,9 @@ for commands even if the expert introduces itself as Hazel. A later profile
 pass keeps the chosen name and appearance. Voice can change. The CLI can
 render a missing portrait when a local image tool is configured. If two
 experts propose the same new name or someone edits this card during a
-refresh, retry after checking the saved cards. A changed standpoint must
+refresh, retry after checking the saved cards. A damaged shift history
+stops the refresh before generation. Preserve the original file and recover
+a known good copy before retrying. A changed standpoint must
 identify the prior view and explain the change. Check the evidence before accepting
 a claim of growth or assuming that an empty history means nothing changed.
 
