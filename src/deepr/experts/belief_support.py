@@ -27,7 +27,7 @@ def _canonical_url_source_key(token: str) -> str | None:
     if not hostname:
         return None
     try:
-        canonical = hostname.rstrip(".").lower().encode("idna").decode("ascii")
+        canonical = hostname.lower().encode("idna").decode("ascii").rstrip(".")
     except UnicodeError:
         return None
     canonical = canonical.removeprefix("www.")

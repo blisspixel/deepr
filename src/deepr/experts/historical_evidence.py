@@ -94,7 +94,7 @@ def _missing_endpoint_state(
     has_future_events: bool,
     window_truncated: bool,
 ) -> dict[str, Any]:
-    if has_future_events:
+    if has_future_events and not window_truncated:
         return {
             "belief_id": belief_id,
             "claim": None,

@@ -20,9 +20,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
 from deepr.experts.edge_temporal import parse_iso_temporal
@@ -383,12 +384,14 @@ def _checked_packets(packets: Sequence[ResearchLanePacket], coordinator_calls: i
         raise ValueError("Invalid coordinator call count")
     seen: set[str] = set()
     for packet in packets:
-        if not packet.lane_id.strip() or packet.lane_id in seen:
+        if packet.role not in get_args(LaneRole) or packet.status not in get_args(LaneStatus):
+            raise ValueError("Invalid lane role or status")
+        if not isinstance(packet.lane_id, str) or not packet.lane_id.strip() or packet.lane_id in seen:
             raise ValueError("Each lane must have a distinct nonempty ID")
         seen.add(packet.lane_id)
         if any(type(n) is not int or n < 0 for n in (packet.model_calls, packet.elapsed_ms)):
             raise ValueError("Invalid lane usage")
-        if type(packet.cost_usd) not in (int, float) or not math.isfinite(packet.cost_usd) or packet.cost_usd < 0:
+        if type(packet.cost_usd) not in (int, float) or not 0 <= packet.cost_usd <= sys.float_info.max:
             raise ValueError("Invalid lane cost")
 
 
@@ -422,7 +425,12 @@ def synthesize_research_handle(
         if mode == "isolated_team"
         else sum(p.elapsed_ms for p in ordered)
     )
-    total_cost = round(sum(p.cost_usd for p in ordered), 6)
+    try:
+        total_cost = round(sum(p.cost_usd for p in ordered), 6)
+        if not math.isfinite(total_cost):
+            raise ValueError("Invalid total lane cost")
+    except OverflowError as exc:
+        raise ValueError("Invalid total lane cost") from exc
 
     conflicts: list[str] = []
     unchecked: list[str] = []

@@ -122,6 +122,9 @@ def test_refuse_replaced_roles_owners_and_completed_lanes(handoff, tmp_path):
         {"model_calls": True},
         {"elapsed_ms": -1},
         {"cost_usd": -1},
+        {"cost_usd": 10**400},
+        {"status": "unknown"},
+        {"role": "unknown"},
         {"cost_usd": float("nan")},
         {"cost_usd": float("inf")},
     ],
@@ -133,3 +136,9 @@ def test_resume_cannot_reduce_or_corrupt_consumed_capacity(handoff, bad):
         resume_research_handle(prior, [replace(interrupted, **bad)], corpus=corpus)
     with pytest.raises(ValueError):
         resume_research_handle(prior, [interrupted], corpus=corpus, additional_coordinator_calls=-1)
+
+
+def test_sum_of_valid_costs_must_remain_finite(handoff):
+    corpus, done, interrupted = handoff
+    with pytest.raises(ValueError, match="total lane cost"):
+        _take(corpus, replace(done, cost_usd=1e308), replace(interrupted, cost_usd=1e308))

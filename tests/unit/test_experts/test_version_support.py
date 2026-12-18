@@ -1,12 +1,19 @@
 """Version-specific source support through the normal event writers."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from click.testing import CliRunner
+from flask import Flask
 
+from deepr.cli.commands.semantic.expert_knowledge import expert
 from deepr.experts.beliefs import Belief, BeliefChange, BeliefStore, ConflictResolution
 from deepr.experts.historical_evidence import pack_historical_evidence, reconstruct_endpoint_as_of
 from deepr.experts.perspective import what_changed
+from deepr.experts.profile import ExpertProfile, ExpertStore
+from deepr.mcp.expert_knowledge_tools import get_expert_history_pack
+from deepr.web.expert_v2_api import register_expert_v2_api
 
 ORIGINAL = "https://manual.example/limits"
 NOTICE = "https://notice.example/revision"
@@ -55,6 +62,7 @@ def test_normal_writers_preserve_version_specific_support_across_restart(tmp_pat
     [
         "https://WWW.Manual.example:443/other",
         "https://manual.example./r",
+        "https://manual.example\u3002/r",
         "https://u@another.example/",
         "https://[broken",
         "https://else.example:bad/",
@@ -116,3 +124,54 @@ def test_replacement_separates_retained_lineage_from_current_evidence(tmp_path, 
     assert _packet(reloaded, first.timestamp)["trust_class"] == "primary"
     reloaded.update_belief("limit", new_evidence=ORIGINAL)
     assert reloaded.beliefs["limit"]._trust_ceiling() == 0.80
+
+
+def test_replacement_never_combines_old_raw_confidence_with_new_trust(tmp_path):
+    store = BeliefStore("Test", storage_dir=tmp_path, conflict_resolution=ConflictResolution.HIGHER_CONFIDENCE)
+    store.add_belief(_belief())
+    winner = Belief(claim="Upload limit is 8 MB", confidence=0.71, trust_class="primary", evidence_refs=[NOTICE])
+    current, change = store.add_belief(winner)
+    assert current.id == "limit" and current.claim == winner.claim
+    assert current.confidence == change.new_confidence == 0.71
+    assert _packet(store, change.timestamp)["effective_confidence"] == 0.71
+
+
+@pytest.mark.asyncio
+async def test_same_subject_date_across_record_cutoffs_in_public_readers(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+    ExpertStore().save(ExpertProfile(name="Atlas", domain="Upload limits", vector_store_id="vs_test"))
+    store = BeliefStore("Atlas")
+    assert store.storage_dir.is_relative_to(tmp_path)
+    _, created = store.add_belief(_belief(), check_conflicts=False, dedup=False)
+    day = created.timestamp.date().isoformat()
+    initial = _packet(store, created.timestamp)
+    revised = store.revise_belief("limit", "Upload limit is 8 MB", 0.81, "Correction", evidence=NOTICE)
+    recorded = store.events_path.read_bytes()
+    app = Flask(__name__)
+    register_expert_v2_api(app, lambda raw: (raw, None), app.logger)
+    for event, expected in [(created, initial), (revised, _packet(store, revised.timestamp))]:
+        at = event.timestamp.isoformat()
+        filters = dict(valid_at=day, belief_ref="limit")
+        mcp = await get_expert_history_pack(ExpertStore(), expert_name="Atlas", observed_until=at, **filters)
+        web = app.test_client().get("/api/experts/Atlas/history-pack", query_string=dict(as_of=at, **filters))
+        cli = CliRunner().invoke(
+            expert, ["history-pack", "Atlas", "--as-of", at, "--valid-at", day, "--belief", "limit", "--json"]
+        )
+        assert cli.exit_code == 0, cli.output
+        for packet in [mcp, web.get_json(), json.loads(cli.output)]:
+            assert packet["matched_belief"] == expected
+            assert packet["matched_belief"]["evidence_refs"] == ([ORIGINAL] if event is created else [NOTICE])
+            assert packet["matched_belief"]["effective_confidence"] == 0.60
+    assert store.events_path.read_bytes() == recorded
+
+
+def test_legacy_truncation_cannot_establish_that_a_claim_did_not_exist(tmp_path):
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    now = datetime.now(UTC)
+    store.changes.extend(
+        BeliefChange("limit", "updated", "later", 0.93, timestamp=now, evidence=NOTICE) for _ in range(100)
+    )
+    state = reconstruct_endpoint_as_of(store, "limit", as_of=now - timedelta(days=1))
+    assert state["history_status"] == "unknown"
+    assert "truncated" in state["disclosure"]
+    assert state["confidence"] is None and state["evidence_refs"] == []

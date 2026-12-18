@@ -1223,10 +1223,8 @@ class BeliefStore:
     ) -> BeliefChange:
         """Merge corroborating provenance into an existing similar belief.
 
-        Deterministic only: unions evidence_refs (skipping conflicting: markers),
-        upgrades trust_class to the stronger tier, and optionally lifts raw
-        confidence. Effective confidence still applies the source-trust ceiling
-        at read time via ``get_current_confidence``.
+        A changed assertion takes only the winning version's support and
+        confidence. Retained claims can gain corroborating references.
         """
         before = audit.belief_snapshot(existing)
         old_claim = existing.claim
@@ -1251,6 +1249,7 @@ class BeliefStore:
 
         claim_revised = bool(prefer_new_claim and new.claim.strip() and new.claim != existing.claim)
         if claim_revised:
+            merged_confidence = float(new.confidence)
             new_refs = {ref.strip() for ref in new.supporting_refs}
             existing.superseded_refs = [ref for ref in existing.evidence_refs if ref not in new_refs]
             existing.trust_class = new.trust_class
