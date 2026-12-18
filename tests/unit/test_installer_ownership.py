@@ -17,9 +17,15 @@ RELEASE = {
         {
             "name": "deepr_research-9.9.9-py3-none-any.whl",
             "browser_download_url": "https://github.com/blisspixel/deepr/releases/download/v9.9.9/deepr_research-9.9.9-py3-none-any.whl",
-        }
+        },
+        {
+            "name": "SHA256SUMS",
+            "browser_download_url": "https://github.com/blisspixel/deepr/releases/download/v9.9.9/SHA256SUMS",
+        },
     ],
 }
+WHEEL_DIGEST = "7c" * 32
+CHECKSUMS = f"{WHEEL_DIGEST}  deepr_research-9.9.9-py3-none-any.whl\n"
 
 BASH = r"""
 install_count=0
@@ -94,6 +100,11 @@ exec(sys.argv[1].replace("import sys;", "", 1).replace("import sys", "", 1).stri
 ' "$2" "$DEEPR_SHIM_OWNED_PYTHON"
 }
 curl() {
+    if [[ "${@: -1}" == */SHA256SUMS ]]; then
+        printf 'checksums\n' >> "$DEEPR_SHIM_REQUEST_LOG"
+        printf '%s' "$DEEPR_SHIM_CHECKSUMS"
+        return 0
+    fi
     printf 'release\n' >> "$DEEPR_SHIM_REQUEST_LOG"
     if [ -n "${DEEPR_SHIM_CURL_STATUS:-}" ]; then
         while [ "$1" != "--dump-header" ]; do shift || return 22; done
@@ -204,6 +215,12 @@ function deepr {
     'deepr, version 9.9.9'
 }
 function Invoke-RestMethod { Add-Content -LiteralPath $env:DEEPR_SHIM_REQUEST_LOG -Value 'release'; $env:DEEPR_SHIM_RELEASE | ConvertFrom-Json }
+function Invoke-WebRequest {
+    param($Uri, $Headers, [switch]$UseBasicParsing, $TimeoutSec)
+    if ($Uri -notlike '*/SHA256SUMS') { throw "unexpected download $Uri" }
+    Add-Content -LiteralPath $env:DEEPR_SHIM_REQUEST_LOG -Value 'checksums'
+    [pscustomobject]@{ Content = [System.Text.Encoding]::ASCII.GetBytes($env:DEEPR_SHIM_CHECKSUMS) }
+}
 $scriptText = Get-Content -LiteralPath $env:DEEPR_SHIM_SCRIPT -Raw
 if ($env:DEEPR_SHIM_UNINSTALL -eq 'true') { & ([scriptblock]::Create($scriptText)) -Uninstall }
 else { Invoke-Expression $scriptText }
@@ -238,6 +255,7 @@ def run_installer(
         "DEEPR_SHIM_REPAIR": str(repair).lower(),
         "DEEPR_SHIM_UNINSTALL": str(uninstall).lower(),
         "DEEPR_SHIM_RELEASE": json.dumps(release),
+        "DEEPR_SHIM_CHECKSUMS": CHECKSUMS,
         "DEEPR_SHIM_SCRIPT": str(script_root / "scripts" / f"install.{suffix}"),
         "DEEPR_SHIM_LOG": str(log),
         "DEEPR_SHIM_REQUEST_LOG": str(tmp_path / "release-requests.txt"),
@@ -284,6 +302,7 @@ def test_installer_preserves_owner_and_pins_interpreter(tmp_path, family, owner,
     if repair:
         assert "--force" not in installs[1].split(), installs
     assert all(op.startswith(expected) and "--python " in op for op in installs)
+    assert all(op.endswith(f"py3-none-any.whl#sha256={WHEEL_DIGEST}") for op in installs), installs
     if expected == "uv":
         assert all("--python 3.15.2 --managed-python" in op for op in installs)
     assert all(not op.startswith("pip ") for op in operations)
