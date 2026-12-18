@@ -8,7 +8,7 @@ import queue
 import threading
 import time
 import uuid
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar, cast
 
@@ -375,6 +375,7 @@ def register_socketio_events(
     api_key: Callable[[], str] | None = None,
     allow_unauthenticated_loopback: Callable[[], bool] | None = None,
     max_chat_workers: Callable[[], int] | None = None,
+    allowed_origins: Callable[[], Iterable[str]] | None = None,
 ) -> None:
     """Register Socket.IO event handlers."""
 
@@ -384,6 +385,7 @@ def register_socketio_events(
         lambda: env_flag("DEEPR_WEB_ALLOW_UNAUTHENTICATED_LOOPBACK")
     )
     worker_ceiling = max_chat_workers or (lambda: _MAX_BROWSER_CHAT_WORKERS)
+    configured_origins = allowed_origins or (lambda: ())
 
     @socketio.on("connect")
     def handle_connect(auth: Any = None) -> bool | None:
@@ -395,7 +397,7 @@ def register_socketio_events(
             host_header=flask_request.host,
             origin=flask_request.headers.get("Origin"),
             sec_fetch_site=flask_request.headers.get("Sec-Fetch-Site"),
-            allowed_origins=None,
+            allowed_origins=tuple(configured_origins()),
             scheme=flask_request.scheme,
             require_loopback_host=not configured_api_key() and unsafe_loopback_allowed(),
         )

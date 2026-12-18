@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from flask import jsonify
 
+from deepr.experts.paths import expert_names_lock, expert_slug
+from deepr.utils.security import InvalidInputError
 from deepr.web.expert_formation_api import start_formation
 
 logger = logging.getLogger(__name__)
@@ -14,11 +17,18 @@ logger = logging.getLogger(__name__)
 def _creation_fields(data, validate_name):
     if not isinstance(data, dict) or not data:
         return None, "JSON object required"
-    name = str(data.get("name", "")).strip()
+    raw_name = data.get("name", "")
+    name = raw_name.strip() if isinstance(raw_name, str) else ""
     if not name:
         return None, "Name required"
     if error := validate_name(name):
         return None, error
+    try:
+        # A name can pass the character check and still have no usable
+        # directory name, for example punctuation only.
+        expert_slug(name)
+    except InvalidInputError:
+        return None, "Name must contain unaccented letters or numbers"
     for field in ("description", "domain"):
         if not isinstance(data.get(field, ""), str):
             return None, f"{field} must be a string"
@@ -31,7 +41,6 @@ def _creation_fields(data, validate_name):
 def create_local_expert_request(data, experts_dir, validate_name):
     try:
         from deepr.backends.local import default_local_model
-        from deepr.experts.paths import expert_slug
         from deepr.experts.profile import ExpertProfile
         from deepr.experts.profile_store import ExpertStore
 
@@ -41,9 +50,6 @@ def create_local_expert_request(data, experts_dir, validate_name):
         name, description, domain, profile_only = fields
 
         store = ExpertStore(str(experts_dir))
-        if store.exists(name):
-            return jsonify({"error": "Expert already exists"}), 409
-
         profile = ExpertProfile(
             name=name,
             vector_store_id=f"local-only:{expert_slug(name)}",
@@ -53,7 +59,13 @@ def create_local_expert_request(data, experts_dir, validate_name):
             model=default_local_model() or "ollama",
             monthly_learning_budget=0.0,
         )
-        store.save(profile)
+        # Two requests for one name must not both pass the existence check.
+        root = Path(experts_dir)
+        root.mkdir(parents=True, exist_ok=True)
+        with expert_names_lock(root):
+            if store.exists(name):
+                return jsonify({"error": "Expert already exists"}), 409
+            store.save(profile)
         if not profile_only:
             start_formation(profile)
 
