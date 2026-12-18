@@ -231,14 +231,20 @@ $wheelDir = Join-Path ([System.IO.Path]::GetTempPath()) ("deepr-install-" + [gui
 $wheelFile = Join-Path $wheelDir $expectedAsset
 function Remove-WheelDownload { Remove-Item -LiteralPath $wheelDir -Recurse -Force -ErrorAction SilentlyContinue }
 $actualSha256 = ""
+$downloadFailure = ""
 try {
-    New-Item -ItemType Directory -Path $wheelDir -Force | Out-Null
+    [System.IO.Directory]::CreateDirectory($wheelDir) | Out-Null
     Invoke-WebRequest -Uri $wheelUrl -Headers @{ "User-Agent" = "deepr-installer" } -OutFile $wheelFile -UseBasicParsing -TimeoutSec 900
-    $actualSha256 = (Get-FileHash -LiteralPath $wheelFile -Algorithm SHA256).Hash.ToLowerInvariant()
-} catch { $actualSha256 = "" }
+    # .NET hashing: no module needs to load, so it works in constrained and non-interactive hosts.
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($wheelFile)
+    try { $hashBytes = $hasher.ComputeHash($stream) } finally { $stream.Dispose(); $hasher.Dispose() }
+    $actualSha256 = -join ($hashBytes | ForEach-Object { $_.ToString("x2") })
+} catch { $actualSha256 = ""; $downloadFailure = $_.Exception.Message }
 if (-not $actualSha256) {
     Remove-WheelDownload
     Write-Err "Error: could not download the $releaseTag wheel. No installation changes were made."
+    if ($downloadFailure) { Write-Err "  $downloadFailure" }
     exit 1
 }
 if ($actualSha256 -cne $wheelSha256) {
