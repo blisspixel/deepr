@@ -8,10 +8,9 @@ Deepr's expert system creates domain experts from documents that can answer
 questions, recognize knowledge gaps, and propose the next bounded research or
 maintenance step. Explicit local workflows can execute documented updates.
 Plan quota is visible only. Autonomous metered expert work is blocked.
-Expert learning is not passive document accumulation. New material is processed
-into canonical beliefs, concepts, hypotheses, stance, original ideas,
-provenance refs, temporal graph edges, contradiction signals, gap backlogs, freshness watchlists, and
-regenerated digest, memory-card, or handoff views.
+An expert can keep its own research library, concepts, hypotheses, positions,
+questions, temporal relationships and reviewed methods. Study proposes findings.
+Retaining a source or rendering a wiki does not approve a claim.
 
 Those records are infrastructure. The product target is an expert that develops
 through study, judgment, prospective prediction, observed outcomes, and
@@ -43,6 +42,54 @@ and reviewed procedure reuse. Identity and personality can persist while
 conclusions change. Conversation history, working episode state, and admitted
 knowledge have separate authority. This is not a claim that a new session
 command or unrestricted skill execution is available.
+
+## Work with a returning specialist
+
+Start with one recurring decision and name the specialist responsible for it.
+For an existing expert with retained sources, the following example assumes
+an owned local model and an expert filed as `Parcel policy`. Substitute a name
+from `deepr expert list`. Profiling makes a local model call and saves a card.
+The knowledge command regenerates Markdown from the existing study and brief.
+
+```bash
+deepr expert list
+deepr expert profile "Parcel policy" --local
+deepr expert knowledge "Parcel policy"
+deepr expert currency "Parcel policy"
+deepr expert consult "Which rule applies at Oak, what changed and what would you verify?" --expert "Parcel policy" --local
+```
+
+**Meet the specialist.** The profile asks the model for its own chosen name,
+voice, appearance, standpoint, open questions and limits. Use the filed name
+for commands even if the expert introduces itself as Hazel. A later profile
+pass preserves an established chosen name. Voice and appearance can change.
+A description does not render a portrait. A recorded shift requires a prior
+view and a reason from the model. Compare the actual evidence before accepting
+a claim of growth or assuming that an empty history means nothing changed.
+
+**Open its notebook.** Follow the generated `knowledge/INDEX.md` pointer
+inside that expert's directory. Trace a position to findings and retained
+sources. Check dates, missing support and unresolved citations. Keep authored
+notes separately. Generated pages may be rebuilt. The evidence graph connects
+records, the perspective graph describes the expert's reading of them, and
+time filters limit which records are eligible for a particular question.
+
+**Ask for another perspective.** If a second expert exists, name both
+explicitly. Today's council reads stored perspectives and runs a synthesis.
+Members do not exchange turns. For example, ask which parts of a proposed
+retry require a policy check and which require an experiment.
+
+```bash
+deepr expert consult "Should we resend after a lost acknowledgement? Separate the two risks." --expert "Parcel policy" --expert "Kiosk reliability" --local
+```
+
+**Return after a decision.** Use the outcome and review commands below to
+compare the recommendation with what actually happened. Check that the next
+answer uses the relevant correction and preserves any exceptions. Recognizing
+when to ask a colleague, initiating a refresh and learning a transferable
+procedure across visits are [team development goals](research/returning-expert-teams.md).
+See the [local trial](validation/returning-specialists-2026-12-17.md) for
+what survived a restart and what still needs review.
 
 ## Current capabilities and the next milestone
 
@@ -121,9 +168,6 @@ deepr expert make "UI Experience Expert" --local -d "UI/UX for agentic research 
 
 # Consult stored expert knowledge on local capacity.
 deepr expert consult "How should we review this architecture?" --expert "Azure Architect" --local
-
-# Or use an explicit plan-quota CLI for synthesis.
-deepr expert consult "What evidence is missing?" --expert "Azure Architect" --plan claude
 
 # Record the later observed decision result without changing expert knowledge.
 deepr expert record-outcome "Azure Architect" --decision-id migration-2026 --summary "Choose the migration architecture" --result mixed --observation "Availability improved, but recovery time missed its target." --attested-by operator
@@ -277,8 +321,8 @@ The current safety gate also blocks provider-backed `expert refresh` and
 `expert sync --compile-claims`. Paid `deepr eval calibrate --corpus` is gated;
 `deepr eval calibrate --from` remains a `$0` read of existing graded pairs.
 Each metered surface returns only after it has migrated to one durable per-call
-and parent-run budget transaction with storage and tool pricing. Local and
-explicit plan-quota expert paths remain available.
+and parent-run budget transaction with storage and tool pricing. Use the
+supported local expert paths.
 
 After creation, `deepr expert next NAME` is the shortest path through the
 available controls. An empty local profile receives a subscription plus local
@@ -361,8 +405,8 @@ and DuckDuckGo is used only when the optional package is installed. A
 but SearXNG dispatch is blocked because Deepr cannot prove that every configured
 upstream engine has zero marginal cost. API-key search backends are not used.
 
-Search receives the subscription topic plus a bounded focus, while the local or
-plan model retains the full synthesis prompt. Search-discovered fresh packs need
+Search receives the subscription topic plus a bounded focus, while the local
+model retains the full synthesis prompt. Search-discovered fresh packs need
 two content-addressed sources and deep packs need three before generation;
 explicit URL review retains a one-source path. If retrieval is thinner, Deepr
 persists the attempted source pack and returns a retryable no-metered failure
@@ -372,7 +416,7 @@ without calling the model or advancing the subscription cadence.
 
 Nonlocal `expert make` and `--learn` fail closed while hosted storage,
 curriculum calls, nested research, and absorption move to one durable parent-run
-budget transaction. Use local profile creation plus local or explicit plan
+budget transaction. Use local profile creation plus local
 maintenance:
 
 ```bash
@@ -381,8 +425,7 @@ deepr expert subscribe "FDA Regulations" "FDA regulatory changes"
 deepr expert sync "FDA Regulations" --local --fresh-context -y
 ```
 
-An explicit plan-quota sync can replace `--local` when approved subscription
-capacity is available. Neither path falls through to a metered API.
+Plan-quota sync is blocked. Local sync has no metered fallback.
 
 ### Learning Curriculum
 
@@ -414,11 +457,11 @@ session budget, and serialized turns per session.
 ### Available Read-Only Paths
 ```bash
 deepr expert consult "How should we handle tenant isolation?" --expert "Azure Architect" --local
-deepr expert consult "Which assumptions need evidence?" --expert "Azure Architect" --plan claude
+deepr expert consult "Which assumptions need evidence?" --expert "Azure Architect" --local
 ```
 
-MCP hosts can also call `deepr_query_expert` with explicit `backend=local` or
-`backend=plan`. These modes compile stored expert context into one read-only,
+MCP hosts can call `deepr_query_expert` with explicit `backend=local`.
+Local queries compile stored expert context into one read-only,
 no-tool turn and never fall through to a metered API. API council synthesis
 exposes bounded contract inputs only; production metered dispatch is blocked in
 the current release even with explicit approval and a positive budget.
@@ -464,7 +507,7 @@ Expert: "Based on my research, there are three approaches:
 ### Intended Metered Research Tiers
 
 These tiers describe the gated interactive design. They do not dispatch through
-a provider API. Use local or safety-eligible plan capacity for current
+a provider API. Use owned local capacity for current
 execution and write-free preview for paid request envelopes.
 
 | Tier | Cost posture | Use Case |
@@ -558,7 +601,7 @@ deepr expert learn "Azure Architect" --files new_docs/*.md
 ```
 
 Topic learning and the explicit `expert learn-web` alias require two fetched,
-content-addressed sources before local or plan synthesis. Supplying a URL keeps
+content-addressed sources before local synthesis. Supplying a URL keeps
 the one-source review path. Every attempt writes a source pack, manifest,
 source notes, and snapshots below the configured expert root; successful runs
 also write the synthesized report. Sparse retrieval exits retryably before a
@@ -569,12 +612,12 @@ result to every belief.
 
 ### Fill Knowledge Gaps
 ```bash
-# Preferred no-surprise path: local or plan-quota first
-deepr expert route-gaps "Azure Architect" --execute --scheduled --top 3
+# Preview the proposed work before execution.
+deepr expert route-gaps "Azure Architect" --execute --local --dry-run --top 3
 ```
 
 API `fill-gaps`, including consensus and deep modes, fails closed.
-Use `route-gaps --execute` with local or explicit plan-quota capacity.
+Use `route-gaps --execute --local` with admitted local capacity.
 
 ### Resume Paused Learning
 `deepr expert resume NAME` works without the optional document packages at
@@ -599,8 +642,7 @@ Genuine conflicts are flagged
 contested (the existing belief is never overwritten without approval); the rest
 are integrated (deduped) with the report id as provenance. Metered runs apply
 one `--budget` ceiling across extraction and every dynamically routed semantic
-verdict, then report aggregate settled cost. Local and explicit non-metered plan
-capacity remain `$0`.
+verdict, then report aggregate settled cost. Local inference remains `$0`.
 ```bash
 # Preview what would be absorbed (writes nothing)
 deepr expert absorb "Azure Architect" <job_id> --dry-run
@@ -614,8 +656,8 @@ Self-evaluate a report against its question before relying on or absorbing it:
 scores grounding, completeness, calibration, and directness, then returns a
 verdict (accept / revise / re-research) with issues and follow-up queries. A
 natural pre-step to `absorb`. Normal metered reflection fails closed;
-the scheduled capacity waterfall can run on admitted local or trusted explicit
-plan capacity, or return a wait payload without spending.
+the scheduled capacity waterfall can run on admitted local capacity or
+return a wait payload without spending.
 ```bash
 deepr expert reflect "Azure Architect" <job_id> --scheduled
 deepr expert reflect "Azure Architect" <job_id> --depth 2 --scheduled --json
@@ -680,7 +722,7 @@ side effect of a sweep.
 ```bash
 deepr expert route-gaps "Azure Architect"
 deepr expert route-gaps "Azure Architect" --execute --dry-run    # preview, $0
-deepr expert route-gaps "Azure Architect" --execute --plan claude --budget 0 -y
+deepr expert route-gaps "Azure Architect" --execute --local --budget 0 -y
 ```
 
 ### Stay Current: Subscriptions and Sync
@@ -1102,8 +1144,8 @@ Multiple layers prevent runaway costs:
 
 ### Per-Session Limits
 
-The fail-closed gate overrides metered chat session settings. Local and
-explicit plan read-only query turns remain available. A future restored session
+The fail-closed gate overrides metered chat session settings. Local
+read-only query turns remain available. A future restored session
 must reserve its full approved ceiling before every call, mark dispatch
 durably, settle every outcome, bound output, charge auxiliaries to the same
 parent budget, and serialize turns.
@@ -1186,8 +1228,7 @@ estimated_cost = domain velocity lookup (fast=$0.25, medium=$1.00, slow=$2.00)
 
 Higher-ratio gaps are filled first, making `expert route-gaps --execute --top N`
 a rational allocation rather than arbitrary ordering. The legacy metered API
-`expert fill-gaps` command fails closed; local and explicit plan routes
-remain available.
+`expert fill-gaps` command fails closed. The local route remains available.
 
 ### Decision Records
 
@@ -1220,7 +1261,7 @@ The manifest includes computed properties: `claim_count`, `open_gap_count`, `avg
 
 ### Continuous Learning
 
-Local and explicit plan maintenance can re-synthesize new knowledge.
+Local maintenance can re-synthesize new knowledge.
 Provider-backed `expert refresh` and `--synthesize` are gated pending
 the shared durable parent-run budget transaction.
 
@@ -1237,17 +1278,16 @@ output.
 # Local bounded consult with an explicit saved artifact
 deepr expert consult "Build vs buy?" --expert "Tech Architect" --expert "Business Strategist" --local --budget 0 --output ./build-vs-buy.json -y
 
-# Explicit plan-quota bounded consult
-deepr expert consult "Which assumption is weakest?" --expert "Tech Architect" --expert "Business Strategist" --plan claude
+# Ask where a second opinion matters.
+deepr expert consult "Which assumption is weakest?" --expert "Tech Architect" --expert "Business Strategist" --local
 ```
 
 Current expert perspectives are stored-state reads and make zero model calls.
-Local and eligible explicit plan synthesis record `$0` in Deepr. API mode keeps
+Local synthesis records `$0` in Deepr. API mode keeps
 bounded provider, model, consent, and budget inputs for compatibility, but
 production metered synthesis is blocked before provider construction.
-A positive budget cannot override that quarantine. Plan CLIs can still consume
-external quota, credits, or vendor-side metered credentials that Deepr cannot
-distinguish, so only safety-eligible adapters pass the no-overage gate.
+A positive budget cannot override that quarantine. Production plan adapters
+are blocked even when quota is visible.
 
 Auto-selection includes up to 10 experts, default 3, with a relevance floor;
 explicit rosters use the same cap. Exact, case, and slug aliases for one
@@ -1255,15 +1295,15 @@ canonical expert are rejected before work starts. The returned contract states
 `expert_generation_calls: 0`, `experts_exchange_turns: false`, and no belief or
 graph write authority.
 
-#### Consulting on owned or prepaid capacity ($0)
+#### Consulting on owned local capacity ($0)
 
 `deepr expert consult` and the `deepr_consult_experts` MCP tool share one core, so
-an external agent gets the same calibrated, versioned `deepr-consult-v1` artifact
+an external agent gets the same versioned `deepr-consult-v1` artifact
 (answer, each expert's perspective with confidence, agreements, dissent, cost).
 Run the synthesis without touching a metered API key:
 
 ```bash
-deepr expert consult "How do we keep expert knowledge current and cheap?" --plan claude
+deepr expert consult "How do we keep expert knowledge current and cheap?" --local
 deepr expert consult "Cost vs quality tradeoff?" --local --max-experts 8 --max-elapsed-seconds 600
 ```
 
@@ -1465,7 +1505,7 @@ complete input, context, control, and staged-apply workflow.
 
 - Early-stage software - more testing needed
 - Vector search quality depends on document quality
-- Standalone metered agentic chat is gated; local and plan read-only
+- Standalone metered agentic chat is gated. Local read-only
   turns cannot launch research.
 - Deliberation and consult traces are derived proposal artifacts, not authority
   to spend, call tools, or write beliefs.

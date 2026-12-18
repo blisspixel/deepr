@@ -312,6 +312,11 @@ no longer roadmap gaps.
 
 ## Rollout Gates
 
+The [December team comparison](../research/returning-expert-teams.md#what-level-5-would-mean)
+distinguishes workflow complexity, delegated authority and learning. The
+[local profile and evidence trial](../validation/returning-specialists-2026-12-17.md)
+exercises continuity and context in isolation. Count no new gate as passed.
+
 These are capability gates, not another delivery sequence. Use
 [S0-S5](../plans/living-expertise.md) to order implementation and preserve the
 current production capacity restrictions.

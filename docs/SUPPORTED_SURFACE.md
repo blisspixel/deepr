@@ -576,6 +576,22 @@ matched-spend evaluation (see [expert-evidence-base.md](design/expert-evidence-b
 
 ## Persistent expert agent direction, 2026-10-29
 
+**Team boundary checked 2026-12-17.** Each expert can have a chosen name,
+described appearance, voice, linked knowledge view and recorded standpoint.
+A profile pass can preserve its name even when the model proposes another.
+The [two-specialist trial](validation/returning-specialists-2026-12-17.md)
+tested these components on synthetic inputs. A stored council reads existing
+perspectives for synthesis. Isolated research lanes verify evidence packets.
+Neither operation establishes an ongoing conversation between independent
+specialists. [Persistent referrals and reviewed transfer](research/returning-expert-teams.md)
+remain development work.
+
+**Historical support limit.** On v2.51.25 a normal creation event could
+replay the right claim without its original reference or source class,
+exposing raw confidence as effective confidence. Check the original evidence
+before relying on a reconstructed score. Track the version-specific support
+and source normalization work in [#416](https://github.com/blisspixel/deepr/issues/416).
+
 The [persistent expert design](design/persistent-expert-agent.md) and
 [ADR 0008](decisions/0008-persistent-domain-agent-boundary.md) define a target
 connecting identity, temporal/conceptual knowledge, readable wiki, experience,
