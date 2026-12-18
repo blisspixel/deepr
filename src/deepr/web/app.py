@@ -1763,15 +1763,8 @@ def update_config():
         data = request_body.json_object(request)
         if not data:
             return jsonify({"error": "Request body required"}), 400
-        if "default_model" in data and (
-            not isinstance(data["default_model"], str) or data["default_model"] not in _WEB_OPENAI_RESEARCH_MODELS
-        ):
-            return jsonify({"error": "Invalid model"}), 400
-        priority = data.get("default_priority", 3)
-        if isinstance(priority, bool) or not isinstance(priority, int) or not 1 <= priority <= 10:
-            return jsonify({"error": "default_priority must be a whole number from 1 to 10"}), 400
-        if not isinstance(data.get("enable_web_search", False), bool):
-            return jsonify({"error": "enable_web_search must be true or false"}), 400
+        if invalid := request_body.config_update_error(data, allowed_models=_WEB_OPENAI_RESEARCH_MODELS):
+            return jsonify({"error": invalid}), 400
         wants_limits = "daily_limit" in data or "monthly_limit" in data
         if wants_limits and cost_controller is None:
             return jsonify({"error": "Cost controls unavailable; limits cannot be changed"}), 503

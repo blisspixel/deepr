@@ -64,3 +64,16 @@ def page_window(args: Mapping[str, Any], *, default_limit: int, max_limit: int) 
     limit = bounded_int(args.get("limit", default_limit), default=default_limit, minimum=1, maximum=max_limit)
     offset = bounded_int(args.get("offset", 0), default=0, minimum=0, maximum=10_000_000)
     return limit, offset
+
+
+def config_update_error(data: Mapping[str, Any], *, allowed_models: Any) -> str | None:
+    """Return why a dashboard settings update is invalid, if it is."""
+    model = data.get("default_model")
+    if "default_model" in data and (not isinstance(model, str) or model not in allowed_models):
+        return "Invalid model"
+    priority = data.get("default_priority", 3)
+    if isinstance(priority, bool) or not isinstance(priority, int) or not 1 <= priority <= 10:
+        return "default_priority must be a whole number from 1 to 10"
+    if not isinstance(data.get("enable_web_search", False), bool):
+        return "enable_web_search must be true or false"
+    return None
