@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import http.client
 import json
 import os
 import re
@@ -9,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -27,6 +30,8 @@ _RELEASE_TIMEOUT = 8
 _CHECKSUM_ASSET = "SHA256SUMS"
 _CHECKSUM_READ_LIMIT = 65536
 _RELEASE_READ_LIMIT = 4 * 1024 * 1024
+_WHEEL_READ_LIMIT = 64 * 1024 * 1024
+_READ_FAILURES = (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError)
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -141,6 +146,8 @@ def _read_release_bytes(url: str, *, accept: str, limit: int) -> bytes:
         },
     )
     with urllib.request.urlopen(request, timeout=_RELEASE_TIMEOUT) as response:
+        if not str(response.geturl()).startswith("https://"):
+            raise ValueError("release download left https")
         body: bytes = response.read(limit + 1)
     if len(body) > limit:
         raise ValueError("release response exceeds the expected size")
@@ -148,16 +155,17 @@ def _read_release_bytes(url: str, *, accept: str, limit: int) -> bytes:
 
 
 def digest_from_checksums(text: str, file_name: str) -> str | None:
-    """Return the one SHA-256 digest that a GNU-format checksum file gives for a file."""
-    digests: set[str] = set()
-    for line in text.splitlines():
-        digest, separator, name = line.partition("  ")
-        if separator and name.removeprefix("*") == file_name:
-            digests.add(digest)
-    if len(digests) != 1:
-        return None
-    digest = digests.pop()
-    return digest if _SHA256_HEX.fullmatch(digest) else None
+    """Return the one SHA-256 digest that a checksum file gives for a file.
+
+    One line form only, the same in the install scripts: 64 lowercase hex
+    characters, two spaces (or a space and ``*``), then the file name.
+    """
+    digests = {
+        line[:64]
+        for line in text.splitlines()
+        if line[64:] in {f"  {file_name}", f" *{file_name}"} and _SHA256_HEX.fullmatch(line[:64])
+    }
+    return digests.pop() if len(digests) == 1 else None
 
 
 def _published_wheel_digest(release: ReleaseInfo) -> str | None:
@@ -167,8 +175,23 @@ def _published_wheel_digest(release: ReleaseInfo) -> str | None:
     try:
         body = _read_release_bytes(release.checksums_url, accept="application/octet-stream", limit=_CHECKSUM_READ_LIMIT)
         return digest_from_checksums(body.decode("ascii"), release.wheel_name)
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+    except _READ_FAILURES:
         return None
+
+
+def _checked_wheel_file(release: ReleaseInfo, digest: str, directory: Path) -> Path | None:
+    """Download the wheel into ``directory`` and return it only if its bytes match ``digest``."""
+    if release.wheel_url is None:
+        return None
+    try:
+        body = _read_release_bytes(release.wheel_url, accept="application/octet-stream", limit=_WHEEL_READ_LIMIT)
+    except _READ_FAILURES:
+        return None
+    if hashlib.sha256(body).hexdigest() != digest:
+        return None
+    target = directory / release.wheel_name
+    target.write_bytes(body)
+    return target
 
 
 def _fetch_latest_release() -> ReleaseInfo | None:
@@ -176,12 +199,17 @@ def _fetch_latest_release() -> ReleaseInfo | None:
     try:
         body = _read_release_bytes(_RELEASE_API_URL, accept="application/vnd.github+json", limit=_RELEASE_READ_LIMIT)
         return _release_from_payload(json.loads(body.decode("utf-8")))
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+    except _READ_FAILURES:
         return None
 
 
 def _upgrade_command(origin: str, wheel_url: str) -> list[str] | None:
-    """The argv to upgrade for a given install origin (None = manual steps)."""
+    """The argv to upgrade for a given install origin (None = manual steps).
+
+    ``wheel_url`` is a checked local wheel for uv, whose tool installer does
+    not check a hash in a URL, and a URL carrying ``#sha256=`` for pipx and
+    pip, which refuse different bytes themselves.
+    """
     if origin == "uv":
         if not _patched_uv_available():
             raise click.ClickException(
@@ -240,8 +268,8 @@ def _release_for_command(ctx: click.Context, *, check: bool) -> ReleaseInfo | No
     ctx.exit(1)
 
 
-def _checked_install_command(ctx: click.Context, origin: str, release: ReleaseInfo) -> list[str]:
-    """Build the install argv for a wheel with a published digest, or exit without changes."""
+def _checked_install_command(ctx: click.Context, origin: str, release: ReleaseInfo, download_dir: Path) -> list[str]:
+    """Build the install argv for a wheel checked against its published digest, or exit without changes."""
     if release.wheel_url is None:
         print_error(
             f"GitHub release {release.tag} has no supported Deepr wheel asset. No changes were made.",
@@ -255,8 +283,18 @@ def _checked_install_command(ctx: click.Context, origin: str, release: ReleaseIn
         )
         ctx.exit(1)
 
-    # The tool manager checks the bytes it installs against this digest and refuses a mismatch.
-    cmd = _upgrade_command(origin, f"{release.wheel_url}#sha256={digest}")
+    source = f"{release.wheel_url}#sha256={digest}"
+    if origin == "uv":
+        checked = _checked_wheel_file(release, digest, download_dir)
+        if checked is None:
+            print_error(
+                f"The {release.tag} wheel could not be downloaded or does not match its published SHA-256. "
+                "No changes were made.",
+            )
+            ctx.exit(1)
+        source = str(checked)
+
+    cmd = _upgrade_command(origin, source)
     if cmd is None:  # pragma: no cover - defensive; origin is pipx/pip here
         print_error(
             "Automatic upgrade is unavailable for this interpreter or managed system environment. Rerun the installer to select a supported isolated tool environment."
@@ -303,7 +341,13 @@ def upgrade(ctx: click.Context, check: bool) -> None:
         click.echo("  pipx install -e .   # or: pip install -e .")
         return
 
-    cmd = _checked_install_command(ctx, origin, release)
+    with tempfile.TemporaryDirectory(prefix="deepr-upgrade-") as download_dir:
+        _run_checked_upgrade(ctx, origin, release, Path(download_dir))
+
+
+def _run_checked_upgrade(ctx: click.Context, origin: str, release: ReleaseInfo, download_dir: Path) -> None:
+    """Install the checked wheel through the owning tool manager."""
+    cmd = _checked_install_command(ctx, origin, release, download_dir)
 
     click.echo(f"==> Upgrading via: {' '.join(cmd)}")
     try:

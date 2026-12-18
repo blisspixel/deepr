@@ -1,5 +1,6 @@
 """Real shell entrypoints with all manager/network mutations replaced by shims."""
 
+import hashlib
 import json
 import os
 import subprocess
@@ -24,7 +25,8 @@ RELEASE = {
         },
     ],
 }
-WHEEL_DIGEST = "7c" * 32
+WHEEL_BYTES = "synthetic wheel bytes for the ownership doubles"
+WHEEL_DIGEST = hashlib.sha256(WHEEL_BYTES.encode("ascii")).hexdigest()
 CHECKSUMS = f"{WHEEL_DIGEST}  deepr_research-9.9.9-py3-none-any.whl\n"
 
 BASH = r"""
@@ -100,6 +102,12 @@ exec(sys.argv[1].replace("import sys;", "", 1).replace("import sys", "", 1).stri
 ' "$2" "$DEEPR_SHIM_OWNED_PYTHON"
 }
 curl() {
+    if [[ "${@: -1}" == *.whl ]]; then
+        printf 'wheel\n' >> "$DEEPR_SHIM_REQUEST_LOG"
+        while [ "$1" != -o ]; do shift || return 22; done
+        printf '%s' "$DEEPR_SHIM_WHEEL" > "$2"
+        return 0
+    fi
     if [[ "${@: -1}" == */SHA256SUMS ]]; then
         printf 'checksums\n' >> "$DEEPR_SHIM_REQUEST_LOG"
         printf '%s' "$DEEPR_SHIM_CHECKSUMS"
@@ -216,7 +224,12 @@ function deepr {
 }
 function Invoke-RestMethod { Add-Content -LiteralPath $env:DEEPR_SHIM_REQUEST_LOG -Value 'release'; $env:DEEPR_SHIM_RELEASE | ConvertFrom-Json }
 function Invoke-WebRequest {
-    param($Uri, $Headers, [switch]$UseBasicParsing, $TimeoutSec)
+    param($Uri, $Headers, [switch]$UseBasicParsing, $TimeoutSec, $OutFile)
+    if ($OutFile) {
+        Add-Content -LiteralPath $env:DEEPR_SHIM_REQUEST_LOG -Value 'wheel'
+        [System.IO.File]::WriteAllBytes($OutFile, [System.Text.Encoding]::ASCII.GetBytes($env:DEEPR_SHIM_WHEEL))
+        return
+    }
     if ($Uri -notlike '*/SHA256SUMS') { throw "unexpected download $Uri" }
     Add-Content -LiteralPath $env:DEEPR_SHIM_REQUEST_LOG -Value 'checksums'
     [pscustomobject]@{ Content = [System.Text.Encoding]::ASCII.GetBytes($env:DEEPR_SHIM_CHECKSUMS) }
@@ -256,6 +269,7 @@ def run_installer(
         "DEEPR_SHIM_UNINSTALL": str(uninstall).lower(),
         "DEEPR_SHIM_RELEASE": json.dumps(release),
         "DEEPR_SHIM_CHECKSUMS": CHECKSUMS,
+        "DEEPR_SHIM_WHEEL": WHEEL_BYTES,
         "DEEPR_SHIM_SCRIPT": str(script_root / "scripts" / f"install.{suffix}"),
         "DEEPR_SHIM_LOG": str(log),
         "DEEPR_SHIM_REQUEST_LOG": str(tmp_path / "release-requests.txt"),
@@ -302,7 +316,11 @@ def test_installer_preserves_owner_and_pins_interpreter(tmp_path, family, owner,
     if repair:
         assert "--force" not in installs[1].split(), installs
     assert all(op.startswith(expected) and "--python " in op for op in installs)
-    assert all(op.endswith(f"py3-none-any.whl#sha256={WHEEL_DIGEST}") for op in installs), installs
+    if expected == "uv":
+        # uv tool install does not check a URL hash, so uv is handed the file the installer hashed.
+        assert all(op.endswith("deepr_research-9.9.9-py3-none-any.whl") and "https://" not in op for op in installs)
+    else:
+        assert all(op.endswith(f"py3-none-any.whl#sha256={WHEEL_DIGEST}") for op in installs), installs
     if expected == "uv":
         assert all("--python 3.15.2 --managed-python" in op for op in installs)
     assert all(not op.startswith("pip ") for op in operations)

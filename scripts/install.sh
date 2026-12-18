@@ -243,25 +243,54 @@ if [ -z "$RELEASE_TAG" ] || [ -z "$WHEEL_URL" ] || [[ "$WHEEL_URL" != "$RELEASE_
 fi
 step "Resolved $RELEASE_TAG from GitHub Releases."
 
-# --- Bind the install to the digest the release publishes for its wheel ----
-# The tool manager checks the bytes it installs against the URL's sha256 and
-# refuses a mismatch. This catches a damaged or substituted download. It does
-# not prove who published the release: both files come from the same release.
+# --- Check the wheel against the digest the release publishes --------------
+# The wheel is downloaded and hashed here, before anything is installed or
+# removed. This catches a damaged or substituted download. It does not prove
+# who published the release: both files come from the same release.
+WHEEL_NAME=${WHEEL_URL##*/}
 WHEEL_SHA256=""
 if [[ "$CHECKSUMS_URL" == "$RELEASE_ASSET_PREFIX"* ]] &&
    CHECKSUMS=$(curl -fsSL --connect-timeout 10 --max-time 30 -H "User-Agent: deepr-installer" "$CHECKSUMS_URL"); then
-    WHEEL_SHA256=$(printf '%s\n' "$CHECKSUMS" | awk -v name="${WHEEL_URL##*/}" '
+    # One line form only: 64 hex characters, two spaces (or a space and "*"), the file name.
+    WHEEL_SHA256=$(printf '%s\n' "$CHECKSUMS" | awk -v name="$WHEEL_NAME" '
         { sub(/\r$/, "") }
-        NF == 2 && ($2 == name || $2 == "*" name) { print $1 }
-    ')
+        $0 == (substr($0, 1, 64) "  " name) || $0 == (substr($0, 1, 64) " *" name) { print substr($0, 1, 64) }
+    ' | sort -u)
 fi
 if [[ ! "$WHEEL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
     echo "Error: release $RELEASE_TAG publishes no readable SHA-256 checksum for its wheel." >&2
     echo "No Deepr installation changes were made. Retry later, or report the release." >&2
     exit 1
 fi
-WHEEL_URL="$WHEEL_URL#sha256=$WHEEL_SHA256"
-step "Wheel is pinned to its published SHA-256 ${WHEEL_SHA256:0:12}..."
+WHEEL_DIR=$(mktemp -d)
+trap 'rm -rf "$WHEEL_DIR"' EXIT
+WHEEL_FILE="$WHEEL_DIR/$WHEEL_NAME"
+if ! curl -fsSL --connect-timeout 10 --max-time 900 -H "User-Agent: deepr-installer" -o "$WHEEL_FILE" "$WHEEL_URL"; then
+    echo "Error: could not download the $RELEASE_TAG wheel. No Deepr installation changes were made." >&2
+    exit 1
+fi
+ACTUAL_SHA256=$("$PYTHON" -c '
+import hashlib
+import sys
+
+digest = hashlib.sha256()
+with open(sys.argv[1], "rb") as handle:
+    for block in iter(lambda: handle.read(1 << 20), b""):
+        digest.update(block)
+print(digest.hexdigest())
+' "$WHEEL_FILE" 2>/dev/null) || ACTUAL_SHA256=""
+if [ "$ACTUAL_SHA256" != "$WHEEL_SHA256" ]; then
+    echo "Error: the downloaded $RELEASE_TAG wheel does not match its published SHA-256." >&2
+    echo "  published: $WHEEL_SHA256" >&2
+    echo "  download:  ${ACTUAL_SHA256:-unreadable}" >&2
+    echo "No Deepr installation changes were made. Retry later, or report the release." >&2
+    exit 1
+fi
+step "Wheel matches its published SHA-256 ${WHEEL_SHA256:0:12}..."
+# uv tool install does not check a hash in a URL, so uv installs the checked
+# file. pipx checks the hash itself, and keeps a source it can reinstall from.
+if [ "$MANAGER" = uv ]; then WHEEL_SOURCE=$WHEEL_FILE
+else WHEEL_SOURCE="$WHEEL_URL#sha256=$WHEEL_SHA256"; fi
 
 # Keep manager and interpreter choice identical through install and repair.
 if [ "$MANAGER" = uv ]; then
@@ -273,10 +302,10 @@ else
     REMOVE=("${PIPX[@]}" uninstall)
 fi
 step "Installing or updating $PACKAGE via $MANAGER from $RELEASE_TAG ..."
-if ! PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" --force "$WHEEL_URL"; then
+if ! PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" --force "$WHEEL_SOURCE"; then
     step "Install failed; repairing with the same manager and interpreter ..."
     "${REMOVE[@]}" "$PACKAGE" || true
-    PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" "$WHEEL_URL"
+    PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" "$WHEEL_SOURCE"
 fi
 
 CLI_PATH="$CLI"
@@ -290,7 +319,7 @@ deepr_works() { "$CLI_PATH" --version >/dev/null 2>&1; }
 if ! deepr_works; then
     step "$CLI did not run cleanly; attempting one clean reinstall via $MANAGER ..."
     "${REMOVE[@]}" "$PACKAGE" || true
-    PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" "$WHEEL_URL"
+    PYYAML_FORCE_LIBYAML="${PYYAML_FORCE_LIBYAML-0}" "${INSTALL[@]}" "$WHEEL_SOURCE"
 fi
 if ! deepr_works; then
     echo "Install completed but '$CLI' still does not run. Check PATH or rerun this installer to repair via $MANAGER." >&2

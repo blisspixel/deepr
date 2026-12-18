@@ -39,10 +39,14 @@ release cannot take new assets, so a missing wheel needs a new patch tag. The
 installers refuse the release, without changing an existing install, when the
 wheel asset is missing.
 
-The installers and `deepr upgrade` read the wheel's SHA-256 from that
-release's `SHA256SUMS` and pass it to uv, pipx or pip, which refuses a wheel
-whose bytes differ. A release with no readable digest for its wheel is
-refused before any change. This catches a damaged or substituted download.
+The installers read the wheel's SHA-256 from that release's `SHA256SUMS`,
+download the wheel, and hash it before anything is installed or removed. A
+wheel whose bytes differ, or a release with no readable digest for its
+wheel, is refused with the existing installation untouched. uv then
+installs the checked file, because `uv tool install` does not check a hash
+in a URL. pipx and pip receive the release URL with the digest attached and
+check it again themselves. `deepr upgrade` does the same. This catches a
+damaged or substituted download.
 It does not prove who published the release, because the wheel and the
 checksum file come from the same release.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -21,6 +22,9 @@ CHECKED_WHEEL_URL = f"{WHEEL_URL}#sha256={WHEEL_DIGEST}"
 def _published_digest(monkeypatch):
     """Runs never reach the network: the release publishes one known digest."""
     monkeypatch.setattr(upgrade_mod, "_published_wheel_digest", lambda _release: WHEEL_DIGEST)
+    monkeypatch.setattr(
+        upgrade_mod, "_checked_wheel_file", lambda release, _digest, directory: directory / release.wheel_name
+    )
 
 
 def _release(version: str = "9.9.9", wheel_url: str | None = WHEEL_URL) -> upgrade_mod.ReleaseInfo:
@@ -258,10 +262,47 @@ def test_uv_upgrade_keeps_manager_and_requires_managed_stable_python(monkeypatch
     )
     result = CliRunner().invoke(upgrade, [])
     assert result.exit_code == 0
-    assert calls == [
-        ["uv", "--version"],
-        ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python", CHECKED_WHEEL_URL],
-    ]
+    assert calls[0] == ["uv", "--version"]
+    assert calls[1][:-1] == ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python"]
+    # uv tool install does not check a hash in a URL, so uv is handed the file this command hashed.
+    source = Path(calls[1][-1])
+    assert source.name == "deepr_research-9.9.9-py3-none-any.whl"
+    assert source.is_absolute() and "://" not in calls[1][-1]
+    assert not source.parent.exists(), "the download folder is removed after the install"
+
+
+@pytest.mark.parametrize("origin", ["pipx", "pip"])
+def test_pipx_and_pip_receive_the_pinned_url_without_a_second_download(monkeypatch, origin):
+    monkeypatch.setattr(upgrade_mod, "_fetch_latest_release", lambda: _release())
+    monkeypatch.setattr(upgrade_mod, "_detect_origin", lambda: origin)
+
+    def _boom(*a, **k):  # pragma: no cover
+        raise AssertionError("pipx and pip check the URL hash themselves")
+
+    monkeypatch.setattr(upgrade_mod, "_checked_wheel_file", _boom)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **_: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0))
+
+    result = CliRunner().invoke(upgrade, [])
+
+    assert result.exit_code == 0, result.output
+    assert calls[-1][-1] == CHECKED_WHEEL_URL
+
+
+def test_uv_upgrade_refuses_a_wheel_that_fails_its_check(monkeypatch):
+    monkeypatch.setattr(upgrade_mod, "_fetch_latest_release", lambda: _release())
+    monkeypatch.setattr(upgrade_mod, "_detect_origin", lambda: "uv")
+    monkeypatch.setattr(upgrade_mod, "_checked_wheel_file", lambda *_args: None)
+
+    def _boom(*a, **k):  # pragma: no cover
+        raise AssertionError("a wheel that failed its check must not reach uv")
+
+    monkeypatch.setattr(subprocess, "run", _boom)
+    result = CliRunner().invoke(upgrade, [])
+
+    assert result.exit_code == 1
+    assert "does not match its published" in " ".join(result.output.lower().split())
+    assert "no changes were made" in result.output.lower()
 
 
 def test_externally_managed_pip_upgrade_refuses_without_subprocess(monkeypatch, tmp_path):
@@ -391,7 +432,12 @@ class TestPublishedChecksum:
         assert upgrade_mod.digest_from_checksums(text, self.WHEEL) == WHEEL_DIGEST
 
     def test_accepts_the_binary_mode_marker(self):
-        assert upgrade_mod.digest_from_checksums(f"{WHEEL_DIGEST}  *{self.WHEEL}\n", self.WHEEL) == WHEEL_DIGEST
+        assert upgrade_mod.digest_from_checksums(f"{WHEEL_DIGEST} *{self.WHEEL}\n", self.WHEEL) == WHEEL_DIGEST
+
+    def test_accepts_the_same_line_twice(self):
+        line = f"{WHEEL_DIGEST}  {self.WHEEL}\n"
+
+        assert upgrade_mod.digest_from_checksums(line + line, self.WHEEL) == WHEEL_DIGEST
 
     @pytest.mark.parametrize(
         "text",
@@ -403,6 +449,8 @@ class TestPublishedChecksum:
             f"{'ab' * 31}  deepr_research-9.9.9-py3-none-any.whl\n",
             f"{'ab' * 32}  deepr_research-9.9.9-py3-none-any.whl\n{'cd' * 32}  deepr_research-9.9.9-py3-none-any.whl\n",
             f"{'ab' * 32}&x=1  deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'ab' * 32}  *deepr_research-9.9.9-py3-none-any.whl\n",
+            f"{'ab' * 32}\tdeepr_research-9.9.9-py3-none-any.whl\n",
         ],
     )
     def test_refuses_missing_malformed_or_conflicting_entries(self, text):
@@ -459,6 +507,9 @@ class TestPublishedWheelDigestFetch:
             def __exit__(self, *exc):
                 return False
 
+            def geturl(self):
+                return CHECKSUMS_URL
+
             def read(self, size):
                 return b"x" * size
 
@@ -466,3 +517,67 @@ class TestPublishedWheelDigestFetch:
 
         with pytest.raises(ValueError, match="expected size"):
             upgrade_mod._read_release_bytes(CHECKSUMS_URL, accept="application/octet-stream", limit=16)
+
+    def test_a_redirect_that_leaves_https_is_refused(self, monkeypatch):
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def geturl(self):
+                return "http://objects.example.test/SHA256SUMS"
+
+            def read(self, size):  # pragma: no cover
+                raise AssertionError("nothing is read after leaving https")
+
+        monkeypatch.setattr(upgrade_mod.urllib.request, "urlopen", lambda request, timeout: _Response())
+
+        with pytest.raises(ValueError, match="left https"):
+            upgrade_mod._read_release_bytes(CHECKSUMS_URL, accept="application/octet-stream", limit=16)
+
+    def test_a_plain_http_url_is_never_opened(self, monkeypatch):
+        def _boom(*a, **k):  # pragma: no cover
+            raise AssertionError("http must not be opened")
+
+        monkeypatch.setattr(upgrade_mod.urllib.request, "urlopen", _boom)
+
+        with pytest.raises(ValueError, match="https"):
+            upgrade_mod._read_release_bytes("http://github.com/x", accept="*/*", limit=16)
+
+    def test_a_truncated_response_yields_no_digest(self, monkeypatch):
+        import http.client
+
+        def _fail(url, *, accept, limit):
+            raise http.client.IncompleteRead(b"partial")
+
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", _fail)
+
+        assert upgrade_mod._published_wheel_digest(self._checked()) is None
+
+    def test_wheel_bytes_matching_the_digest_are_written(self, monkeypatch, tmp_path):
+        import hashlib
+
+        body = b"wheel bytes"
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", lambda url, *, accept, limit: body)
+
+        written = upgrade_mod._checked_wheel_file(self._checked(), hashlib.sha256(body).hexdigest(), tmp_path)
+
+        assert written == tmp_path / "deepr_research-9.9.9-py3-none-any.whl"
+        assert written.read_bytes() == body
+
+    def test_wheel_bytes_that_differ_are_not_written(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", lambda url, *, accept, limit: b"substituted")
+
+        assert upgrade_mod._checked_wheel_file(self._checked(), WHEEL_DIGEST, tmp_path) is None
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_failed_wheel_download_writes_nothing(self, monkeypatch, tmp_path):
+        def _fail(url, *, accept, limit):
+            raise OSError("offline")
+
+        monkeypatch.setattr(upgrade_mod, "_read_release_bytes", _fail)
+
+        assert upgrade_mod._checked_wheel_file(self._checked(), WHEEL_DIGEST, tmp_path) is None
+        assert list(tmp_path.iterdir()) == []

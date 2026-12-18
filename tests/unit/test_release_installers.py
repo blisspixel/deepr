@@ -36,7 +36,8 @@ def _installer_shell(family: str) -> str:
 _WHEEL_NAME = "deepr_research-2.50.18-py3-none-any.whl"
 _WHEEL_URL = f"https://github.com/blisspixel/deepr/releases/download/v2.50.18/{_WHEEL_NAME}"
 _SUMS_URL = "https://github.com/blisspixel/deepr/releases/download/v2.50.18/SHA256SUMS"
-_WHEEL_DIGEST = "5e" * 32
+_WHEEL_BYTES = "synthetic wheel bytes for the installer doubles"
+_WHEEL_DIGEST = hashlib.sha256(_WHEEL_BYTES.encode("ascii")).hexdigest()
 _GOOD_SUMS = f"{'1f' * 32}  deepr-agent-plugin-2.50.18.tar.gz\n{_WHEEL_DIGEST}  {_WHEEL_NAME}\n"
 _SUMS_ASSET = {"name": "SHA256SUMS", "browser_download_url": _SUMS_URL}
 
@@ -49,10 +50,12 @@ def _run_pipx_owned_installer(
     checksums: str | None = _GOOD_SUMS,
     sums_asset: dict[str, str] | None = _SUMS_ASSET,
     sums_as_bytes: bool = False,
+    wheel_bytes: str | None = _WHEEL_BYTES,
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     """Run the real installer with local command doubles, without network or installs.
 
-    ``checksums=None`` makes the checksum download fail. Returns the process,
+    ``checksums=None`` makes the checksum download fail and ``wheel_bytes=None``
+    makes the wheel download fail. Returns the process,
     the manager operations, and every package source handed to an install.
     """
     shell = _installer_shell(family)
@@ -71,6 +74,8 @@ def _run_pipx_owned_installer(
         "DEEPR_INSTALL_TEST_CHECKSUMS_FAIL": "1" if checksums is None else "",
         "DEEPR_INSTALL_TEST_CHECKSUMS_BYTES": "1" if sums_as_bytes else "",
         "DEEPR_INSTALL_TEST_SOURCES": (tmp_path / "sources.txt").as_posix(),
+        "DEEPR_INSTALL_TEST_WHEEL": wheel_bytes or "",
+        "DEEPR_INSTALL_TEST_WHEEL_FAIL": "1" if wheel_bytes is None else "",
         "DEEPR_INSTALL_TEST_PYTHON": Path(sys.executable).as_posix(),
         "DEEPR_INSTALL_TEST_OPERATIONS": (tmp_path / "operations.txt").as_posix(),
         "DEEPR_INSTALL_TEST_SCRIPT": (
@@ -118,7 +123,12 @@ function deepr {
 }
 function Invoke-RestMethod { $env:DEEPR_INSTALL_TEST_RELEASE | ConvertFrom-Json }
 function Invoke-WebRequest {
-    param($Uri, $Headers, [switch]$UseBasicParsing, $TimeoutSec)
+    param($Uri, $Headers, [switch]$UseBasicParsing, $TimeoutSec, $OutFile)
+    if ($OutFile) {
+        if ($Uri -notlike '*.whl' -or $env:DEEPR_INSTALL_TEST_WHEEL_FAIL) { throw "wheel download failed for $Uri" }
+        [System.IO.File]::WriteAllBytes($OutFile, [System.Text.Encoding]::ASCII.GetBytes($env:DEEPR_INSTALL_TEST_WHEEL))
+        return
+    }
     if ($Uri -notlike '*/SHA256SUMS') { throw "unexpected download $Uri" }
     if ($env:DEEPR_INSTALL_TEST_CHECKSUMS_FAIL) { throw 'checksum download failed' }
     $text = $env:DEEPR_INSTALL_TEST_CHECKSUMS
@@ -157,6 +167,10 @@ command() { if [ "$1" = -v ] && [ "$2" = deepr ]; then printf '/shim/bin/deepr\\
 uv() { [ "$1" = tool ] && [ "$2" = list ]; }
 curl() {
     case "${@: -1}" in
+        *.whl)
+            if [ -n "$DEEPR_INSTALL_TEST_WHEEL_FAIL" ]; then return 22; fi
+            while [ "$1" != -o ]; do shift || return 22; done
+            printf '%s' "$DEEPR_INSTALL_TEST_WHEEL" > "$2" ;;
         */SHA256SUMS)
             if [ -n "$DEEPR_INSTALL_TEST_CHECKSUMS_FAIL" ]; then return 22; fi
             printf '%s' "$DEEPR_INSTALL_TEST_CHECKSUMS" ;;
@@ -216,7 +230,7 @@ def test_installer_pins_the_wheel_to_its_published_digest(tmp_path: Path, family
     assert result.returncode == 0, output
     assert operations.count("install") == 1, output
     assert sources == [f"{_WHEEL_URL}#sha256={_WHEEL_DIGEST}"], output
-    assert "published SHA-256 5e5e5e5e5e5e" in output
+    assert f"published SHA-256 {_WHEEL_DIGEST[:12]}" in output
 
 
 @pytest.mark.parametrize("family", ["powershell", "bash"])
@@ -229,6 +243,9 @@ def test_installer_pins_the_wheel_to_its_published_digest(tmp_path: Path, family
         "wheel_not_listed",
         "digest_too_short",
         "digest_not_lowercase_hex",
+        "single_space_separator",
+        "tab_separator",
+        "two_spaces_then_star",
         "digest_carries_extra_text",
         "two_different_digests",
         "empty_file",
@@ -246,8 +263,11 @@ def test_installer_refuses_a_wheel_without_one_published_digest(tmp_path: Path, 
     else:
         options["checksums"] = {
             "wheel_not_listed": f"{_WHEEL_DIGEST}  deepr_research-2.50.17-py3-none-any.whl\n",
-            "digest_too_short": f"{'5e' * 31}  {_WHEEL_NAME}\n",
-            "digest_not_lowercase_hex": f"{'5E' * 32}  {_WHEEL_NAME}\n",
+            "digest_too_short": f"{_WHEEL_DIGEST[:62]}  {_WHEEL_NAME}\n",
+            "digest_not_lowercase_hex": f"{_WHEEL_DIGEST.upper()}  {_WHEEL_NAME}\n",
+            "single_space_separator": f"{_WHEEL_DIGEST} {_WHEEL_NAME}\n",
+            "tab_separator": f"{_WHEEL_DIGEST}\t{_WHEEL_NAME}\n",
+            "two_spaces_then_star": f"{_WHEEL_DIGEST}  *{_WHEEL_NAME}\n",
             "digest_carries_extra_text": f"{_WHEEL_DIGEST}&egg=x  {_WHEEL_NAME}\n",
             "two_different_digests": f"{_WHEEL_DIGEST}  {_WHEEL_NAME}\n{'6f' * 32}  {_WHEEL_NAME}\n",
             "empty_file": "\n",
@@ -262,6 +282,41 @@ def test_installer_refuses_a_wheel_without_one_published_digest(tmp_path: Path, 
     assert "install" not in operations, output
     assert "uninstall" not in operations, output
     assert sources == [], output
+    assert "==> Done." not in output
+
+
+@pytest.mark.parametrize("family", ["powershell", "bash"])
+@pytest.mark.parametrize(
+    "checksums",
+    [
+        f"{_WHEEL_DIGEST} *{_WHEEL_NAME}\n",
+        f"{_WHEEL_DIGEST}  {_WHEEL_NAME}\n{_WHEEL_DIGEST}  {_WHEEL_NAME}\n",
+    ],
+    ids=["binary_marker", "same_line_twice"],
+)
+def test_installer_accepts_the_binary_marker_and_a_repeated_line(tmp_path: Path, family: str, checksums: str) -> None:
+    result, _operations, sources = _run_pipx_owned_installer(tmp_path, family, checksums=checksums)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert sources == [f"{_WHEEL_URL}#sha256={_WHEEL_DIGEST}"]
+
+
+@pytest.mark.parametrize("family", ["powershell", "bash"])
+@pytest.mark.parametrize("wheel_bytes", ["substituted wheel bytes", None], ids=["different_bytes", "download_fails"])
+def test_installer_keeps_the_existing_install_when_the_wheel_fails_its_check(
+    tmp_path: Path, family: str, wheel_bytes: str | None
+) -> None:
+    """A wheel that differs from its published digest must not reach install, repair or uninstall."""
+    result, operations, sources = _run_pipx_owned_installer(tmp_path, family, wheel_bytes=wheel_bytes)
+    output = result.stdout + result.stderr
+
+    assert result.returncode != 0, output
+    expected = "could not download" if wheel_bytes is None else "does not match its published SHA-256"
+    assert expected in output
+    assert "installation changes were made" in output
+    assert operations == [] or set(operations) <= {"list", "environment", "--version"}, operations
+    assert "install" not in operations and "uninstall" not in operations
+    assert sources == []
     assert "==> Done." not in output
 
 

@@ -69,8 +69,8 @@ Linux and macOS:
 curl -fsSL https://raw.githubusercontent.com/blisspixel/deepr/main/scripts/install.sh | bash
 ```
 
-Installers pull the wheel from the latest GitHub Release, pin it to the
-SHA-256 that release publishes, and preserve an
+Installers pull the wheel from the latest GitHub Release, check it against
+the SHA-256 that release publishes before changing anything, and preserve an
 existing `uv` or `pipx` installation (fresh installs prefer `uv` with the
 managed CPython pin in [.python-version](.python-version); `pipx` supports
 CPython 3.11 through 3.15). See [Install](docs/INSTALL.md) for source builds,
