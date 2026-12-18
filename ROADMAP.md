@@ -26,10 +26,19 @@ They grant no additional execution or spend.
 **v2.51.26 progress.** History readers agree across a correction at a fixed
 subject date. Earlier incomplete records can still lack support. In the
 [profile recheck](docs/validation/returning-specialists-2026-12-17.md#profile-refresh-recheck-on-b9621903),
-both names persisted but neither standpoint changed. Test the next decision
-under a different model. Lane retries now retain cost and recheck sources.
-Compare against focused work before expanding the team. Playbook writes
-now validate the review history. Test transfer and refusal on unseen cases
+both names persisted but neither standpoint changed. A filed-name change
+now stops if it would move retained work to a new owner key. Lane retries
+retain cost and recheck sources. Playbook writes validate the review history.
+
+**Where to resume.** In the [model switch trial](docs/validation/returning-specialists-2026-12-17.md#can-a-different-model-use-the-correction)
+the focused procedure reader matched 7 of 10 decision pairs, the team 6
+and the fresh reader 5. Every condition used later evidence too early in
+the mixed-date packet. Supplying only eligible records fixed one case.
+Staffed service and retry permission still failed when asked separately.
+Keep the focused default. Prepare a separate record set for each cutoff,
+then test a new exception and an unrelated control. Have an independent
+reviewer check both the decision and its cited reason. Keep the exposed
+cases out of qualification. Test transfer and refusal on unseen cases
 before treating a reviewed procedure as evidence of learning.
 
 Carry the same decision and two specialists through these waves. Freeze new
