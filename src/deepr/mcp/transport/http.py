@@ -48,7 +48,7 @@ from deepr.mcp.subscriptions_listen import StreamCloser, StreamOpener
 from deepr.mcp.transport import http_scoped, http_sse
 from deepr.mcp.transport.http_validation import (
     allowed_origins_from_env,
-    origin_is_allowed,
+    request_source_rejection,
     validate_streamable_http_request,
 )
 from deepr.utils.security import is_loopback_bind_host
@@ -281,14 +281,14 @@ class StreamingHttpTransport:
         )
 
     def _origin_rejection(self, request: "web.Request") -> web.Response | None:
-        """DNS-rebinding defense (spec MUST): 403 for a present-but-invalid Origin."""
-        origin = request.headers.get("Origin")
-        if origin_is_allowed(origin, extra_allowed=self._allowed_origins):
+        """DNS-rebinding defense (spec MUST): 403 for a refused Origin, or Host on an open loopback bind."""
+        secured = bool(self._auth_token or self._scoped_key_store)
+        reason = request_source_rejection(request.headers, self._allowed_origins, self._host, secured=secured)
+        if reason is None:
             return None
         self._stats.errors += 1
         return web.json_response(
-            {"jsonrpc": "2.0", "error": {"code": -32600, "message": "Origin not allowed"}, "id": None},
-            status=403,
+            {"jsonrpc": "2.0", "error": {"code": -32600, "message": reason}, "id": None}, status=403
         )
 
     def _protocol_error_response(
