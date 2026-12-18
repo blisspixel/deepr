@@ -1041,12 +1041,12 @@ def submit_job():
 @app.route("/api/jobs/batch", methods=["POST"])
 @(limiter.limit("5 per minute") if limiter else (lambda f: f))
 def batch_submit():
-    """Submit multiple jobs at once."""
+    """Validate a batch, then refuse it: batch dispatch is not available."""
     try:
         data = request_body.json_object(request)
         if not data:
             return jsonify({"error": "Request body required"}), 400
-        jobs, denial = research_cost_api.prepare_web_batch_jobs(
+        _jobs, denial = research_cost_api.prepare_web_batch_jobs(
             data.get("jobs"),
             max_batch_size=_MAX_BATCH_SIZE,
             max_prompt_length=_MAX_PROMPT_LENGTH,
@@ -1057,13 +1057,9 @@ def batch_submit():
             return jsonify(payload), status
         if consent_denial := research_cost_api.metered_api_consent_error(data):
             return jsonify({"error": consent_denial}), 403
-
-        results = []
-        for job in jobs or []:
-            run_async(queue.enqueue(job))
-            results.append({"job_id": job.id, "status": "queued"})
-
-        return jsonify({"jobs": results, "count": len(results)})
+        # Nothing consumes queued jobs, so accepting a batch would leave every
+        # job waiting forever. Refuse instead of reporting them as queued.
+        return jsonify(research_cost_api.BATCH_DISPATCH_UNAVAILABLE), 501
 
     except Exception as exc:
         logger.error("Error batch submitting: %s", type(exc).__name__)
