@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { expertsApi } from '@/api/experts'
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import { ExpertPortrait } from '@/components/expert-portrait'
 
 export default function ExpertHub() {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [sortBy, setSortBy] = useState('formed')
@@ -47,14 +48,18 @@ export default function ExpertHub() {
 
   const createMutation = useMutation({
     mutationFn: expertsApi.create,
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ['experts'] })
       setRosterView('all')
       setSearchQuery('')
       setDebouncedSearch('')
       setCreateOpen(false)
       setNewExpert({ name: '', description: '', domain: '' })
-      toast.success(profileOnly ? 'Profile created' : 'Profile saved. Open it to follow the research build.')
+      toast.success(profileOnly ? 'Profile created' : 'Profile saved. Open it to follow the research build.', {
+        action: created?.name
+          ? { label: 'Open', onClick: () => navigate(`/experts/${encodeURIComponent(created.name)}`) }
+          : undefined,
+      })
       setProfileOnly(false)
     },
     onError: (error: Error) => {

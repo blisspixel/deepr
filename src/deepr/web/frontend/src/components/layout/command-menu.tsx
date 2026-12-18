@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
+import { expertsApi } from '@/api/experts'
 import {
   LayoutDashboard,
   Search,
@@ -29,6 +31,8 @@ export default function CommandMenu() {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
   const { theme, cycleTheme } = useUIStore()
+  // Shares the roster the Experts page already loads, and only asks while open.
+  const { data: experts } = useQuery({ queryKey: ['experts'], queryFn: expertsApi.list, enabled: open })
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -60,7 +64,7 @@ export default function CommandMenu() {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput aria-label="Search commands" placeholder="Type a command or search..." />
+      <CommandInput aria-label="Search commands" placeholder="Go to a page or an expert..." />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
 
@@ -98,6 +102,24 @@ export default function CommandMenu() {
             <span>Settings</span>
           </CommandItem>
         </CommandGroup>
+
+        {experts && experts.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Experts">
+              {experts.map((expert) => (
+                <CommandItem
+                  key={expert.name}
+                  value={`expert ${expert.name}`}
+                  onSelect={() => runCommand(() => navigate(`/experts/${encodeURIComponent(expert.name)}`))}
+                >
+                  <Users className="mr-2 h-4 w-4" />
+                  <span className="truncate">{expert.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
 
         <CommandSeparator />
 

@@ -251,7 +251,7 @@ from deepr.services.provider_status import (
 from deepr.services.research_cost_reconciliation import reconcile_research_cost_reservations
 from deepr.services.research_submission import dispatch_reserved_research
 from deepr.storage.local import LocalStorage
-from deepr.web import demo_data, demo_seed, request_body, research_cost_api, spend_truth
+from deepr.web import demo_data, demo_seed, expert_history, request_body, research_cost_api, result_summary, spend_truth
 
 _cfg = load_config()
 config_path = Path(".deepr")
@@ -1567,8 +1567,7 @@ def list_results():
                 content = run_async(storage.get_report(job_id=job.id, filename="report.md"))
                 content_str = content.decode("utf-8")
                 result_data["content"] = content_str[:500] if len(content_str) > 500 else content_str
-                # Count citations (rough estimate by counting URLs)
-                result_data["citations_count"] = content_str.count("http")
+                result_data["citations_count"] = result_summary.count_links(content_str)
             except Exception as exc:
                 logger.debug("Could not load result preview for job %s: %s", job.id, exc, exc_info=exc)
 
@@ -1614,7 +1613,7 @@ def get_result(job_id):
         try:
             content = run_async(storage.get_report(job_id=job.id, filename="report.md"))
             result_data["content"] = content.decode("utf-8")
-            result_data["citations_count"] = result_data["content"].count("http")
+            result_data["citations_count"] = result_summary.count_links(result_data["content"])
         except Exception as e:
             logger.warning(f"Could not load content for {job_id}: {e}")
 
@@ -2154,7 +2153,7 @@ def get_expert_gaps(name):
 def get_expert_history(name):
     """Get learning history for an expert."""
     try:
-        return jsonify({"events": []})
+        return expert_history.expert_history_response(name, _decode_expert_name)
     except Exception as e:
         logger.error(f"Error getting history for expert {name}: {e}")
         return jsonify({"error": "Internal server error"}), 500

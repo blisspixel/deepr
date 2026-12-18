@@ -1,10 +1,10 @@
 import { useParams, useNavigate } from 'react-router'
+import { LoadFailure } from '@/components/ui/load-failure'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { jobsApi } from '@/api/jobs'
 import { cn, formatCurrency, formatDuration } from '@/lib/utils'
 import { ProgressPhases, type Phase } from '@/components/charts/progress-phases'
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Clock,
@@ -37,7 +37,7 @@ export default function ResearchLive() {
   const queryClient = useQueryClient()
   const [elapsed, setElapsed] = useState(0)
 
-  const { data: job, isLoading, isError, refetch } = useQuery({
+  const { data: job, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['jobs', id],
     queryFn: () => jobsApi.get(id!),
     enabled: !!id,
@@ -90,19 +90,7 @@ export default function ResearchLive() {
   if (isLoading) return <DetailSkeleton />
 
   if (isError) {
-    return (
-      <div role="alert" className="flex flex-col items-center justify-center h-[60vh] text-center">
-        <AlertTriangle className="w-10 h-10 text-muted-foreground/40 mb-3" />
-        <p className="text-lg font-medium text-foreground mb-1">Unable to load job</p>
-        <p className="text-sm text-muted-foreground mb-4">Could not connect to the backend. Job data will appear here once the server is running.</p>
-        <button
-          onClick={() => refetch()}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors"
-        >
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadFailure error={error} noun="job" onRetry={() => refetch()} back={{ to: '/research', label: 'Back to research' }} />
   }
 
   if (!job) {

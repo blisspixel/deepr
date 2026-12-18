@@ -102,6 +102,17 @@ export default function ResearchStudio() {
     }
   }, [config?.default_model, initialDraft.draft])
 
+  // The defaults saved in Settings apply to a new request. A restored draft keeps its own choices.
+  const defaultPriority = PRIORITIES.some((candidate) => candidate.value === config?.default_priority)
+    ? (config?.default_priority as number)
+    : 1
+  const defaultWebSearch = config?.enable_web_search === true
+  useEffect(() => {
+    if (initialDraft.draft || !config) return
+    setPriority(defaultPriority)
+    setEnableWebSearch(defaultWebSearch)
+  }, [config, defaultPriority, defaultWebSearch, initialDraft.draft])
+
   useEffect(() => {
     if (!prompt.trim()) {
       if (!invalidPrefill
@@ -138,9 +149,11 @@ export default function ResearchStudio() {
     return () => clearTimeout(timer)
   }, [prompt])
 
+  // Approval covers one exact request. Attached files are sent with it, so
+  // adding or removing one withdraws an approval given before the change.
   useEffect(() => {
     setConfirmMeteredCost(false)
-  }, [enableWebSearch, model, prompt])
+  }, [enableWebSearch, mode, model, prompt, uploadedFileContents])
 
   const buildSubmissionPrompt = useCallback((basePrompt: string) => {
     if (uploadedFileContents.length === 0) return basePrompt
@@ -260,8 +273,8 @@ export default function ResearchStudio() {
         ? config.default_model
         : DEFAULT_MODEL
     )
-    setPriority(1)
-    setEnableWebSearch(false)
+    setPriority(defaultPriority)
+    setEnableWebSearch(defaultWebSearch)
     setConfirmMeteredCost(false)
     setUploadedFiles([])
     setUploadedFileContents([])
@@ -683,7 +696,7 @@ export default function ResearchStudio() {
             <li>Prefer local expert consult when paid dispatch is frozen or the task is domain maintenance</li>
             <li>Be specific about what information you need and desired output format</li>
             <li>Mention preferred sources (peer-reviewed, government data, industry reports)</li>
-            <li>GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default. GPT-6.2 Astra is the explicit flagship</li>
+            <li>GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default. GPT-6.3 Astra is the explicit flagship</li>
             <li>Open Configuration to upload reference documents for this submission</li>
           </ul>
         </div>

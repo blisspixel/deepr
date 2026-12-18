@@ -832,6 +832,8 @@ export interface ExpertHistoryDiffResponse {
     beliefs_revised: number
     beliefs_archived: number
     beliefs_restored: number
+    /** Created and withdrawn inside the window; absent from older servers. */
+    beliefs_added_then_archived?: number
     beliefs_unchanged: number
     edges_added: number
     edges_removed: number
