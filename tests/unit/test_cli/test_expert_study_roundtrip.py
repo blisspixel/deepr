@@ -400,6 +400,117 @@ def test_retain_records_declared_kind_once_and_keeps_untyped_sources_untyped(tmp
     assert retain()["kind"] == ""
 
 
+class TestRetainReplaces:
+    """A correction marks the source it replaces; the old text stays on disk."""
+
+    @pytest.fixture
+    def retain(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from deepr.cli.main import cli
+        from deepr.experts.profile import ExpertProfile, ExpertStore
+
+        monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+        ExpertStore().save(ExpertProfile(name="Subject", vector_store_id="local", provider="local", model="fixture"))
+        runner = CliRunner()
+
+        def run(text, *extra, name="memo.md"):
+            source = tmp_path / name
+            source.write_text(text, encoding="utf-8")
+            return runner.invoke(cli, ["expert", "retain", "Subject", str(source), *extra])
+
+        return run
+
+    @staticmethod
+    def _store():
+        from deepr.experts.corpus_store import CorpusStore
+
+        return CorpusStore("Subject")
+
+    def test_a_corrected_copy_alone_leaves_both_versions_current(self, retain):
+        first = json.loads(retain("The intertie supplies 30 megalitres a day.", "--json").output)
+        second = json.loads(retain("The intertie supplies 12 megalitres a day.", "--json").output)
+
+        assert second["replaced"] == ""
+        assert {entry.sha256 for entry in self._store().active_entries()} == {first["sha256"], second["sha256"]}
+
+    @pytest.mark.parametrize("prefix_length", [8, 12, 64])
+    def test_replacing_keeps_the_old_text_and_stops_reading_it_as_current(self, retain, prefix_length):
+        old = json.loads(retain("The intertie supplies 30 megalitres a day.", "--json").output)
+        result = retain(
+            "The intertie supplies 12 megalitres a day.", "--replaces", old["sha256"][:prefix_length], "--json"
+        )
+
+        assert result.exit_code == 0, result.output
+        new = json.loads(result.output)
+        store = self._store()
+        assert new["replaced"] == old["sha256"]
+        assert store.entries[old["sha256"]].superseded_by == new["sha256"]
+        assert store.read_verified(old["sha256"]) == "The intertie supplies 30 megalitres a day."
+        assert [entry.sha256 for entry in store.active_entries()] == [new["sha256"]]
+        assert [text for _entry, text in store.load_study_material()] == ["The intertie supplies 12 megalitres a day."]
+
+    def test_plain_output_names_the_replaced_source(self, retain):
+        old = json.loads(retain("Old reading.", "--json").output)
+        result = retain("New reading.", "--replaces", old["sha256"][:10])
+
+        assert result.exit_code == 0, result.output
+        assert f"Replaced {old['sha256'][:12]}" in result.output
+        assert "kept" in result.output
+
+    @pytest.mark.parametrize("reference", ["abc", "not-hex-value", "0000000000", "ZZZZZZZZZZ"])
+    def test_an_unusable_reference_writes_nothing(self, retain, reference):
+        old = json.loads(retain("Old reading.", "--json").output)
+        result = retain("New reading.", "--replaces", reference, "--json")
+
+        assert result.exit_code == 2
+        assert "Error:" in result.output
+        assert set(self._store().entries) == {old["sha256"]}
+        assert self._store().entries[old["sha256"]].is_active
+
+    def test_an_ambiguous_prefix_is_refused(self, retain, monkeypatch):
+        from deepr.experts import corpus_store
+
+        hashes = iter(["aaaaaaaa" + "1" * 56, "aaaaaaaa" + "2" * 56, "b" * 64, "b" * 64])
+        monkeypatch.setattr(corpus_store, "content_hash", lambda _text: next(hashes))
+        retain("First.", "--json")
+        retain("Second.", "--json")
+        result = retain("Third.", "--replaces", "aaaaaaaa", "--json")
+
+        assert result.exit_code == 2
+        assert "matches 2 retained sources" in result.output
+        assert all(entry.is_active for entry in self._store().entries.values())
+        assert len(self._store().entries) == 2
+
+    def test_identical_text_cannot_replace_itself(self, retain):
+        old = json.loads(retain("Same reading.", "--json").output)
+        result = retain("Same reading.", "--replaces", old["sha256"], "--json")
+
+        assert result.exit_code == 2
+        assert "same text" in result.output
+        assert self._store().entries[old["sha256"]].is_active
+
+    def test_an_already_replaced_source_points_at_its_successor(self, retain):
+        first = json.loads(retain("First reading.", "--json").output)
+        second = json.loads(retain("Second reading.", "--replaces", first["sha256"], "--json").output)
+        result = retain("Third reading.", "--replaces", first["sha256"], "--json")
+
+        assert result.exit_code == 2
+        assert f"already replaced by {second['sha256'][:12]}" in result.output
+        assert "Third reading." not in [text for _entry, text in self._store().load_study_material()]
+
+    def test_a_replaced_text_cannot_come_back_to_replace_its_successor(self, retain):
+        first = json.loads(retain("First reading.", "--json").output)
+        second = json.loads(retain("Second reading.", "--replaces", first["sha256"], "--json").output)
+        result = retain("First reading.", "--replaces", second["sha256"], "--json")
+
+        assert result.exit_code == 2
+        assert "retained before and replaced" in result.output
+        store = self._store()
+        assert store.entries[second["sha256"]].is_active
+        assert store.entries[first["sha256"]].superseded_by == second["sha256"]
+
+
 class TestRetainRefusesNonUtf8:
     def test_latin1_source_is_not_hashed_as_replacement_text(self, tmp_path, monkeypatch):
         from click.testing import CliRunner

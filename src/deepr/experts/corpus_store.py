@@ -300,6 +300,24 @@ class CorpusStore:
 
     # -- reads ----------------------------------------------------------- #
 
+    def active_entry_for_reference(self, reference: str) -> CorpusEntry:
+        """Resolve a full hash, or a unique prefix of 8 or more hex characters, to one active entry."""
+        ref = reference.strip().lower()
+        if len(ref) < 8 or any(ch not in "0123456789abcdef" for ch in ref):
+            raise ValueError("name the source by its sha256, or at least the first 8 characters of it")
+        matches = [entry for sha, entry in self.entries.items() if sha.startswith(ref)]
+        if not matches:
+            raise ValueError(f"no retained source starts with {ref}")
+        if len(matches) > 1:
+            raise ValueError(f"{ref} matches {len(matches)} retained sources; give more characters")
+        entry = matches[0]
+        if not entry.is_active:
+            raise ValueError(
+                f"source {entry.sha256[:12]} was already replaced by {entry.superseded_by[:12]}; "
+                "replace that one instead"
+            )
+        return entry
+
     def read(self, sha: str) -> str | None:
         if not re.fullmatch("[0-9a-f]{64}", sha):
             return None

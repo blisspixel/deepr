@@ -216,6 +216,23 @@ def _default_origin_key(url: str, path: Path) -> str:
     return f"path:{path.parent.name or path.stem}"
 
 
+def _replacement_target(store: CorpusStore, reference: str, new_text: str) -> Any:
+    """Resolve the source a correction replaces, before anything is written."""
+    from deepr.experts.corpus_store import content_hash
+
+    target = store.active_entry_for_reference(reference)
+    new_sha = content_hash(new_text)
+    if target.sha256 == new_sha:
+        raise ValueError("the new source has the same text as the one it would replace")
+    existing = store.entries.get(new_sha)
+    if existing is not None and not existing.is_active:
+        raise ValueError(
+            f"this text was retained before and replaced by {existing.superseded_by[:12]}; "
+            "it cannot replace a current source"
+        )
+    return target
+
+
 @expert.command(name="retain")
 @click.argument("name")
 @click.argument("source", type=click.Path(exists=True, dir_okay=False, path_type=str))
@@ -230,6 +247,11 @@ def _default_origin_key(url: str, path: Path) -> str:
     default="secondary",
     help="primary=operator-attested stance, secondary=official/first-party, tertiary=web",
 )
+@click.option(
+    "--replaces",
+    default="",
+    help="sha256 (or its first 8+ characters) of a retained source this one corrects. The old text is kept.",
+)
 @click.option("--json", "as_json", is_flag=True, help="Emit JSON")
 def expert_retain(
     name: str,
@@ -240,6 +262,7 @@ def expert_retain(
     origin_key: str,
     kind: str,
     trust_class: str,
+    replaces: str,
     as_json: bool,
 ) -> None:
     """Retain SOURCE in NAME's corpus so it can be studied and re-read ($0).
@@ -250,9 +273,15 @@ def expert_retain(
 
     Idempotent by content: retaining the same text twice is a no-op.
 
+    A corrected copy of a source does not replace the earlier one on its own:
+    both stay current. Name the earlier one with --replaces to mark it
+    replaced. Its text is kept, later study passes stop reading it as current,
+    and a brief built on it reports stale.
+
     EXAMPLES:
 
       deepr expert retain "My Expert" ./docs/spec.md --url https://example.org/spec
+      deepr expert retain "My Expert" ./docs/spec-corrected.md --replaces 3f9a1c2b
     """
     profile = _load_profile(name)
     path = Path(source)
@@ -274,6 +303,7 @@ def expert_retain(
 
     store = CorpusStore(profile.name)
     try:
+        replaced = _replacement_target(store, replaces, text) if replaces else None
         entry, was_new = store.add(
             text,
             origin_key=origin_key or _default_origin_key(url, path),
@@ -283,17 +313,23 @@ def expert_retain(
             kind=kind,
             trust_class=trust_class,
         )
+        if replaced is not None:
+            store.supersede(replaced.sha256, entry.sha256)
     except ValueError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
 
+    replaced_sha = replaced.sha256 if replaced is not None else ""
     if as_json:
-        click.echo(json.dumps({**entry.to_dict(), "was_new": was_new, "cost_usd": 0.0}, indent=2))
+        payload = {**entry.to_dict(), "was_new": was_new, "replaced": replaced_sha, "cost_usd": 0.0}
+        click.echo(json.dumps(payload, indent=2))
         return
     if was_new:
         print_success(f"Retained {entry.sha256[:12]} ({entry.byte_len} bytes) as {entry.trust_class}")
     else:
         console.print(f"[muted]Already retained ({entry.sha256[:12]}); nothing written.[/muted]")
+    if replaced_sha:
+        console.print(f"Replaced {replaced_sha[:12]}. Its text is kept and is no longer read as current.")
     print_key_value("Origin", entry.origin_key)
     if hold_current_path(profile.name).exists():
         print_next(f'deepr expert study "{profile.name}" --local')
