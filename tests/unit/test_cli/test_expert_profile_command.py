@@ -357,6 +357,48 @@ def test_duplicate_first_name_is_rejected_after_normalization(profile, expert_ho
     assert not (target / "self.json").exists()
 
 
+def test_simultaneous_first_profiles_allocate_a_display_name_once(expert_home):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from deepr.cli.commands.semantic.expert_profile_card_cmd import _save_card
+    from deepr.experts.expert_profile_card import parse_profile
+
+    ready = Barrier(2)
+
+    def apply(name, suggestion):
+        _write_brief(expert_home, name)
+        card = parse_profile({"chosen_name": suggestion, "standpoint": "Check the log."}, expert_name=name, at="now")
+        ready.wait(timeout=10)
+        try:
+            _save_card(card, None, None, {})
+        except ValueError as error:
+            assert "already uses" in str(error)
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        calls = [pool.submit(apply, "Policy", "Hazel"), pool.submit(apply, "Kiosk", "  HAZEL ")]
+        assert sum(call.result() for call in calls) == 1
+    (path,) = expert_home.glob("*/self.json")
+    assert json.loads(path.read_bytes())["expert_name"] == path.parent.name
+
+
+def test_delayed_initial_card_cannot_recreate_renamed_directory(tmp_path, monkeypatch):
+    from deepr.cli.commands.semantic.expert_profile_card_cmd import _save_card
+    from deepr.experts.expert_profile_card import parse_profile
+    from deepr.experts.profile import ExpertProfile, ExpertStore
+
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path))
+    store = ExpertStore()
+    store.save(ExpertProfile(name="Old", domain="Synthetic", vector_store_id="vs_demo"))
+    card = parse_profile({"chosen_name": "Hazel", "standpoint": "Prior"}, expert_name="Old", at="now")
+    store.rename("Old", "New")
+    with pytest.raises(ValueError, match="changed during generation"):
+        _save_card(card, None, None, {})
+    assert not (tmp_path / "old").exists() and store.exists("New")
+
+
 def test_stale_profile_call_cannot_overwrite_a_newer_reading(profile, expert_home, monkeypatch):
     from deepr.cli.commands.semantic import expert_profile_card_cmd as cmd
 

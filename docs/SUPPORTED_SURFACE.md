@@ -15,6 +15,8 @@ retained records, counts earlier work on resume and restricts retries to
 unfinished lanes in the same corpus. Playbooks remain non-executable.
 The store checks ownership, lifecycle and any recorded content hashes.
 Legacy reviews without hashes cannot establish byte integrity.
+The Python store permits a filed-name change only on an idle profile
+without separate records. A display name never changes the storage key.
 
 When the host passes the original lane inputs, the helper checks each
 assignment digest, role, question, scope, cutoff and permitted source list

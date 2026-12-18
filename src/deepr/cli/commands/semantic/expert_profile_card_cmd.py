@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import click
-from filelock import FileLock, Timeout
+from filelock import Timeout
 from rich.markup import escape
 
 from deepr.cli.colors import console, print_header, print_key_value, print_success, print_warning
@@ -44,7 +44,7 @@ from deepr.experts.expert_profile_card import (
     parse_profile,
 )
 from deepr.experts.model_provenance import record as provenance_record
-from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.paths import canonical_expert_dir, expert_names_lock
 from deepr.utils.atomic_io import atomic_write_json
 
 _MAX_MATERIAL_CHARS = 60_000
@@ -124,9 +124,9 @@ def _save_card(
         if " ".join(prior.standpoint.split()) != profile.standpoint:
             raise ValueError("The proposed standpoint changed without a reason.")
         profile.standpoint = prior.standpoint
-    root = canonical_expert_dir(profile.expert_name).parent
-    with FileLock(str(root / ".profile-names.lock"), timeout=10):
-        if _load_prior(profile.expert_name)[1] != original:
+    directory = canonical_expert_dir(profile.expert_name)
+    with expert_names_lock(directory.parent):
+        if not directory.is_dir() or _load_prior(profile.expert_name)[1] != original:
             raise ValueError("Profile changed during generation. Read it again before retrying.")
         if profile.chosen_name and not (prior and prior.chosen_name.strip()):
             if _name_key(profile.chosen_name) in {_name_key(n) for n in _names_already_taken(profile.expert_name)}:

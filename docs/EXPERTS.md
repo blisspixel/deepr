@@ -71,6 +71,15 @@ a known good copy before retrying. A changed standpoint must
 identify the prior view and explain the change. Check the evidence before accepting
 a claim of growth or assuming that an empty history means nothing changed.
 
+**Keep the filed name stable.** Choose it before adding material. The
+Python method `ExpertStore.rename` can correct an idle registration with
+only a profile and its empty folders. Once the expert has a personal card,
+documents, playbooks or other records, keep its existing filed name.
+Moving a directory cannot migrate the owner recorded in those files.
+If an older installation already moved an expert, preserve the whole
+directory and recover a verified backup under its original name before
+refreshing. Do not discard its history to make the new name work.
+
 **Open its notebook.** Follow the generated `knowledge/INDEX.md` pointer
 inside that expert's directory. Trace a position to findings and retained
 sources. Check dates, missing support and unresolved citations. Keep authored

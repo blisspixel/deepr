@@ -27,7 +27,8 @@ from typing import TYPE_CHECKING, Any
 from filelock import FileLock
 
 from deepr.experts.metered_mutation_gate import require_metered_expert_mutation
-from deepr.experts.paths import expert_slug
+from deepr.experts.paths import expert_names_lock, expert_slug
+from deepr.utils.paths import is_junction
 from deepr.utils.security import is_contained_path
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 # Current schema version - increment when profile structure changes
 PROFILE_SCHEMA_VERSION = 5
+_PROFILE_DIRECTORIES = ("documents", "knowledge", "conversations", "beliefs")
 
 # Migration registry: maps (from_version, to_version) -> migration function
 _MIGRATIONS: dict[tuple, Callable[[dict[str, Any]], dict[str, Any]]] = {}
@@ -323,10 +325,8 @@ class ExpertStore:
         expert_dir.mkdir(parents=True, exist_ok=True)
 
         # Create subdirectories
-        (expert_dir / "documents").mkdir(exist_ok=True)
-        (expert_dir / "knowledge").mkdir(exist_ok=True)
-        (expert_dir / "conversations").mkdir(exist_ok=True)
-        (expert_dir / "beliefs").mkdir(exist_ok=True)
+        for subdirectory in _PROFILE_DIRECTORIES:
+            (expert_dir / subdirectory).mkdir(exist_ok=True)
 
         # Serialize with schema version
         profile.schema_version = PROFILE_SCHEMA_VERSION
@@ -492,40 +492,55 @@ class ExpertStore:
         """
         return self._get_profile_path(name).exists()
 
+    @staticmethod
+    def _require_profile_only(directory: Path) -> None:
+        """A directory move cannot migrate records bound to the original owner."""
+        for item in directory.iterdir():
+            if item.is_symlink() or is_junction(item):
+                raise ValueError("Cannot rename an expert with redirected files")
+            if item.name in {"profile.json", "profile.json.lock"} and item.is_file() and item.stat().st_nlink == 1:
+                continue
+            if item.name in _PROFILE_DIRECTORIES and item.is_dir() and not any(item.iterdir()):
+                continue
+            raise ValueError("Cannot rename an expert with retained work. Keep using its original filed name.")
+
     def rename(self, old_name: str, new_name: str) -> bool:
-        """Rename an expert.
+        """Rename a profile before it acquires separate records. Run with the expert idle."""
+        from deepr.utils.atomic_io import atomic_write_json
 
-        Args:
-            old_name: Current expert name
-            new_name: New expert name
+        root = self.base_path.resolve()
+        with expert_names_lock(root):
+            old_dir = self._get_expert_dir(old_name)
+            new_dir = self._get_expert_dir(new_name)
+            if old_dir != root / expert_slug(old_name) or new_dir != root / expert_slug(new_name):
+                raise ValueError("Cannot rename through a redirected expert directory")
+            if not (old_dir / "profile.json").is_file():
+                raise ValueError(f"Expert '{old_name}' not found")
+            if new_dir.exists() or new_dir.is_symlink():
+                raise ValueError(f"Target directory for expert '{new_name}' already exists")
 
-        Returns:
-            True if renamed successfully
-
-        Raises:
-            ValueError: If old expert doesn't exist or new name already exists
-        """
-        if not self.exists(old_name):
-            raise ValueError(f"Expert '{old_name}' not found")
-
-        if self.exists(new_name):
-            raise ValueError(f"Expert '{new_name}' already exists")
-
-        old_dir = self._get_expert_dir(old_name)
-        new_dir = self._get_expert_dir(new_name)
-        if new_dir.exists():
-            raise ValueError(f"Target directory for expert '{new_name}' already exists")
-
-        # Move directory
-        shutil.move(str(old_dir), str(new_dir))
-
-        # Update profile name
-        profile = self.load(new_name)
-        if profile:
-            profile.name = new_name
-            self.save(profile)
-
-        return True
+            self._require_profile_only(old_dir)
+            # Validate the old record before moving anything. Preserve unknown
+            # fields and the schema version, even for an older registration.
+            raw = (old_dir / "profile.json").read_bytes()
+            data = json.loads(raw)
+            if not isinstance(data, dict) or data.get("name") != old_name:
+                raise ValueError("The stored expert name must match the original filed name")
+            self.load(old_name, persist_migration=False)
+            data.update(name=new_name, updated_at=datetime.now(UTC).isoformat())
+            old_dir.rename(new_dir)
+            try:
+                with FileLock(str(new_dir / "profile.json.lock"), timeout=10):
+                    self._require_profile_only(new_dir)
+                    target = new_dir / "profile.json"
+                    if target.read_bytes() != raw:
+                        raise ValueError("Expert changed during rename")
+                    atomic_write_json(target, data, fsync=True)
+            except Exception:
+                if not old_dir.exists():
+                    new_dir.rename(old_dir)
+                raise
+            return True
 
     def backup(self, name: str, backup_suffix: str = ".backup") -> Path | None:
         """Create a backup of an expert profile.
