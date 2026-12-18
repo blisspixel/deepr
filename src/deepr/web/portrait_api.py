@@ -47,7 +47,7 @@ def generate_expert_portrait_response(
         profile = store.load(decoded_name)
         data: Mapping[str, Any] = request_data if isinstance(request_data, Mapping) else {}
         provider = data.get("provider")
-        if provider is not None and provider not in allowed_providers:
+        if provider is not None and (not isinstance(provider, str) or provider not in allowed_providers):
             return jsonify({"error": f"Invalid provider. Allowed: {sorted(allowed_providers)}"}), 400
 
         existing_portrait_url = getattr(profile, "portrait_url", None)

@@ -185,6 +185,13 @@ def _check_auth():
     return jsonify({"error": "Unauthorized"}), 401
 
 
+@app.before_request
+def _check_json_body():
+    """Reject a malformed mutating API body before any route reads it."""
+    if (denial := request_body.invalid_json_body_error(request)) is not None:
+        return jsonify(denial[0]), denial[1]
+
+
 @app.after_request
 def _attach_dashboard_cookie(response):
     if getattr(g, "set_dashboard_cookie", False):
@@ -244,7 +251,7 @@ from deepr.services.provider_status import (
 from deepr.services.research_cost_reconciliation import reconcile_research_cost_reservations
 from deepr.services.research_submission import dispatch_reserved_research
 from deepr.storage.local import LocalStorage
-from deepr.web import demo_seed, research_cost_api, spend_truth
+from deepr.web import demo_data, demo_seed, request_body, research_cost_api, spend_truth
 
 _cfg = load_config()
 config_path = Path(".deepr")
@@ -385,6 +392,7 @@ register_socketio_events(
     max_chat_budget=_web_expert_chat_budget_ceiling,
     api_key=lambda: _API_KEY,
     allow_unauthenticated_loopback=lambda: _ALLOW_UNAUTHENTICATED_LOOPBACK,
+    allowed_origins=lambda: _CORS_ORIGINS,
 )
 
 # ---------------------------------------------------------------------------
@@ -627,7 +635,7 @@ def index():
 def fallback_to_spa(e):
     """Serve index.html for unknown routes so client-side routing works."""
     # Don't catch missing API routes - return 404 JSON for those
-    if request.path.startswith("/api/") or request.path.startswith("/assets/"):
+    if request.path.startswith(("/api/", "/assets/", "/portraits/")):
         return jsonify({"error": "Not found"}), 404
     # Serve static files from dist if they exist (with path traversal protection)
     relative = request.path.lstrip("/")
@@ -734,9 +742,9 @@ def _parse_time_range(time_range: str, default_days: int = 30) -> int:
 def get_jobs():
     """Get all jobs with pagination."""
     try:
-        limit = min(_safe_int(request.args.get("limit", 100), 100), _MAX_QUERY_LIMIT)
-        offset = max(0, _safe_int(request.args.get("offset", 0), 0))
+        limit, offset = request_body.page_window(request.args, default_limit=100, max_limit=_MAX_QUERY_LIMIT)
         status_filter = request.args.get("status", None)
+        status_enum = None
 
         if status_filter and status_filter != "all":
             try:
@@ -767,8 +775,8 @@ def get_jobs():
                 }
             )
 
-        all_jobs = run_async(queue.list_jobs(limit=10000))
-        total = len(all_jobs)
+        # The total describes the same filtered set the page was cut from.
+        total = len(run_async(queue.list_jobs(status=status_enum, limit=10000)))
 
         return jsonify({"jobs": jobs_data, "total": total, "count": len(jobs_data)})
 
@@ -902,12 +910,12 @@ def submit_job():
     reservation = None
     provider_submitted = False
     try:
-        data = request.json
+        data = request_body.json_object(request)
         if not data:
             return jsonify({"error": "JSON body required"}), 400
-        prompt = str(data.get("prompt", "")).strip()
+        prompt = request_body.text_field(data, "prompt")
         model = str(data.get("model", "gpt-6.2-sol"))
-        priority = max(1, min(10, _safe_int(data.get("priority", 3), 3)))
+        priority = request_body.bounded_int(data.get("priority", 3), default=3, minimum=1, maximum=10)
         from deepr.services.research_bounds import admitted_builtin_web_search
 
         enable_web_search = admitted_builtin_web_search("openai", model, data.get("enable_web_search", True))
@@ -1035,8 +1043,8 @@ def submit_job():
 def batch_submit():
     """Submit multiple jobs at once."""
     try:
-        data = request.json
-        if not isinstance(data, dict) or not data:
+        data = request_body.json_object(request)
+        if not data:
             return jsonify({"error": "Request body required"}), 400
         jobs, denial = research_cost_api.prepare_web_batch_jobs(
             data.get("jobs"),
@@ -1066,10 +1074,12 @@ def batch_submit():
 def bulk_cancel():
     """Cancel multiple jobs at once."""
     try:
-        data = request.json
-        if not isinstance(data, dict) or not data:
+        data = request_body.json_object(request)
+        if not data:
             return jsonify({"error": "Request body required"}), 400
         job_ids = data.get("job_ids", [])
+        if not isinstance(job_ids, list) or not all(isinstance(job_id, str) for job_id in job_ids):
+            return jsonify({"error": "job_ids must be a list of job ids"}), 400
 
         cancelled = []
         failed = []
@@ -1207,7 +1217,10 @@ def get_cost_summary():
         money = spend_truth.cost_exposure_snapshot()
 
         completed_jobs = [j for j in all_jobs if j.status == JobStatus.COMPLETED]
-        avg_cost = money["total"] / len(completed_jobs) if completed_jobs else 0
+        # Average the jobs' own recorded costs. Ledger-wide spend includes
+        # expert and CLI work that no queue job accounts for.
+        priced = [j.cost or 0 for j in completed_jobs if not demo_data.is_demo_job_id(j.id)]
+        avg_cost = sum(priced) / len(priced) if priced else 0
 
         summary = {
             **money,
@@ -1373,10 +1386,10 @@ def get_cost_history():
 def estimate_cost():
     """Estimate cost for a research prompt."""
     try:
-        data = request.json
+        data = request_body.json_object(request)
         if not data:
             return jsonify({"error": "JSON body required"}), 400
-        prompt = data.get("prompt", "")
+        prompt = request_body.text_field(data, "prompt")
         model = data.get("model", "gpt-6.2-sol")
 
         if not prompt:
@@ -1459,8 +1472,8 @@ def get_cost_limits():
 def update_cost_limits():
     """Update budget limits."""
     try:
-        data = request.json
-        if not isinstance(data, dict) or not data:
+        data = request_body.json_object(request)
+        if not data:
             return jsonify({"error": "Request body required"}), 400
 
         if cost_controller is None:
@@ -1503,8 +1516,7 @@ def list_results():
     try:
         search = request.args.get("search", "")
         sort_by = request.args.get("sort_by", "date")
-        limit = min(_safe_int(request.args.get("limit", 50), 50), _MAX_QUERY_LIMIT)
-        offset = _safe_int(request.args.get("offset", 0), 0)
+        limit, offset = request_body.page_window(request.args, default_limit=50, max_limit=_MAX_QUERY_LIMIT)
 
         # Get completed jobs
         all_jobs = run_async(queue.list_jobs(limit=1000))
@@ -1661,7 +1673,7 @@ def search_results():
     """Search results by query."""
     try:
         query = request.args.get("q", "")
-        limit = min(_safe_int(request.args.get("limit", 20), 20), _MAX_QUERY_LIMIT)
+        limit, _ = request_body.page_window(request.args, default_limit=20, max_limit=_MAX_QUERY_LIMIT)
 
         if not query:
             return jsonify({"results": [], "total": 0})
@@ -1748,16 +1760,17 @@ def get_config():
 def update_config():
     """Update configuration."""
     try:
-        data = request.json
-        if not isinstance(data, dict) or not data:
+        data = request_body.json_object(request)
+        if not data:
             return jsonify({"error": "Request body required"}), 400
-        if "default_model" in data and (
-            not isinstance(data["default_model"], str) or data["default_model"] not in _WEB_OPENAI_RESEARCH_MODELS
-        ):
-            return jsonify({"error": "Invalid model"}), 400
+        if invalid := request_body.config_update_error(data, allowed_models=_WEB_OPENAI_RESEARCH_MODELS):
+            return jsonify({"error": invalid}), 400
+        wants_limits = "daily_limit" in data or "monthly_limit" in data
+        if wants_limits and cost_controller is None:
+            return jsonify({"error": "Cost controls unavailable; limits cannot be changed"}), 503
 
         caps: dict[str, float] | None = None
-        if cost_controller and ("daily_limit" in data or "monthly_limit" in data):
+        if wants_limits:
             try:
                 caps = _apply_canonical_cost_limit_updates(
                     data,
@@ -1875,7 +1888,7 @@ def create_expert():
     """Create and research a local expert; profile-only setup is explicit."""
     from deepr.web.expert_creation import create_local_expert_request
 
-    return create_local_expert_request(request.json, _experts_dir, _validate_expert_name)
+    return create_local_expert_request(request_body.json_object(request), _experts_dir, _validate_expert_name)
 
 
 @app.route("/api/experts/<name>", methods=["GET"])
@@ -1944,7 +1957,7 @@ def generate_expert_portrait(name):
         decoded_name=decoded_name,
         experts_dir=_experts_dir,
         portraits_dir=runtime_data_path("portraits"),
-        request_data=request.json or {},
+        request_data=request_body.json_object(request),
         last_generated=_PORTRAIT_LAST_GENERATED,
         allowed_providers=_PORTRAIT_ALLOWED_PROVIDERS,
         cooldown_seconds=_PORTRAIT_COOLDOWN_SECONDS,
@@ -2228,7 +2241,7 @@ def get_expert_decisions(name):
             return err
         type_filter = request.args.get("type")
         job_id_filter = request.args.get("job_id")
-        limit = min(_safe_int(request.args.get("limit", 50), 50), _MAX_QUERY_LIMIT)
+        limit, _ = request_body.page_window(request.args, default_limit=50, max_limit=_MAX_QUERY_LIMIT)
 
         store = ExpertStore(str(_experts_dir))
         profile = store.load(decoded_name)
@@ -2261,11 +2274,18 @@ def fill_expert_gaps(name):
         decoded_name, err = _decode_expert_name(name)
         if err:
             return err
-        data = request.get_json() or {}
+        data = request_body.json_object(request)
         use_consensus = data.get("consensus", False)
         use_deep = data.get("deep", False)
-        top = min(data.get("top", 3), 10)
-        budget = min(data.get("budget", 1.0), 5.0)
+        top = request_body.bounded_int(data.get("top", 3), default=3, minimum=1, maximum=10)
+        raw_budget = data.get("budget", 1.0)
+        if (
+            isinstance(raw_budget, bool)
+            or not isinstance(raw_budget, (int, float))
+            or not 0 < raw_budget < float("inf")
+        ):
+            return jsonify({"error": "budget must be a finite positive number"}), 400
+        budget = min(float(raw_budget), 5.0)
         allow_metered_api = bool(data.get("allow_metered_api"))
         confirm_metered_cost = bool(data.get("confirm_metered_cost"))
 
@@ -2770,7 +2790,7 @@ def get_trace_temporal(job_id):
 def get_activity():
     """Get recent activity items."""
     try:
-        limit = min(_safe_int(request.args.get("limit", 20), 20), _MAX_QUERY_LIMIT)
+        limit, _ = request_body.page_window(request.args, default_limit=20, max_limit=_MAX_QUERY_LIMIT)
         all_jobs = run_async(queue.list_jobs(limit=limit * 2))
 
         # Sort by most recent first
@@ -3013,7 +3033,7 @@ def estimate_benchmark():
     import subprocess
 
     try:
-        data = request.json or {}
+        data = request_body.json_object(request)
         tier = data.get("tier", "all")
         quick = bool(data.get("quick", False))
         no_judge = bool(data.get("no_judge", False))
@@ -3090,7 +3110,7 @@ def start_benchmark():
             if proc and proc.poll() is None:
                 return jsonify({"error": "Benchmark already running"}), 409
 
-            data = request.json or {}
+            data = request_body.json_object(request)
             tier = data.get("tier", "all")
             quick = data.get("quick", False)
             no_judge = data.get("no_judge", False)
@@ -3266,7 +3286,7 @@ def load_demo_data():
             }
         ), 403
 
-    if not _confirm_destructive(request.json if request.is_json else None):
+    if not _confirm_destructive(request_body.json_object(request)):
         return jsonify(
             {
                 "error": "Destructive action requires explicit confirmation.",
@@ -3298,27 +3318,14 @@ def load_demo_data():
     # every report directory, which meant "load demo data" silently destroyed
     # all paid research artifacts on disk.
     try:
-        import sqlite3
-
-        db_path = _cfg.get("queue_db_path", str(config_path / "queue.db"))
-        conn = sqlite3.connect(db_path)
-        conn.execute("DELETE FROM research_queue WHERE id LIKE 'demo-%'")
-        conn.commit()
-        conn.close()
+        demo_data.delete_demo_jobs(queue.db_path)
     except Exception as e:
         errors.append(f"Clear jobs: {e}")
 
-    # Also clean up this route's own orphaned demo report directories so
-    # repeated loads don't accumulate disk usage. Only demo-prefixed dirs
-    # are eligible; everything else on disk is someone's paid artifact.
+    # Repeated loads must not accumulate reports. Only directories recorded
+    # as demo jobs are eligible; everything else is someone's paid artifact.
     try:
-        import shutil as _shutil
-
-        storage_dir = Path(storage.base_path)
-        if storage_dir.exists():
-            for job_dir in storage_dir.iterdir():
-                if job_dir.is_dir() and job_dir.name.startswith("demo-"):
-                    _shutil.rmtree(job_dir, ignore_errors=True)
+        demo_data.remove_demo_report_dirs(storage.base_path)
     except Exception as e:
         errors.append(f"Clear orphaned reports: {e}")
 
@@ -3346,41 +3353,32 @@ def load_demo_data():
             error_msg = "Provider timeout after 120s" if is_failed else None
             run_async(queue.update_status(job_id, target_status, error=error_msg))
 
-            # Fix completed_at to match the past time (update_status sets it to now)
             completed = submitted + timedelta(minutes=random.randint(12, 45))
-            import sqlite3 as _sqlite3
-
-            _conn = _sqlite3.connect(queue.db_path)
-            _conn.execute(
-                "UPDATE research_queue SET completed_at = ? WHERE id = ?",
-                (completed.isoformat(), job_id),
-            )
-            _conn.commit()
-            _conn.close()
-
+            demo_report_path = "report.md"
             if not is_failed:
                 # Save a demo report so result-detail renders real content
-                report_content = demo_reports[idx % len(demo_reports)]
                 saved_demo = run_async(
                     storage.save_report(
                         job_id=job_id,
                         filename="report.md",
-                        content=report_content.encode("utf-8"),
+                        content=demo_reports[idx % len(demo_reports)].encode("utf-8"),
                         content_type="text/markdown",
                         metadata={"prompt": sample["prompt"], "model": sample["model"]},
                     )
                 )
                 demo_url = getattr(saved_demo, "url", None)
-                demo_report_path = str(demo_url) if isinstance(demo_url, str) and demo_url else "report.md"
-            else:
-                demo_report_path = "report.md"
-            run_async(
-                queue.update_results(
-                    job_id=job_id,
-                    report_paths={"markdown": demo_report_path} if not is_failed else {},
-                    cost=sample["cost"],
-                    tokens_used=sample["tokens"],
-                )
+                if isinstance(demo_url, str) and demo_url:
+                    demo_report_path = demo_url
+            # Sample figures are display data. They go straight to the demo
+            # row and never through the queue's result path, which would
+            # append fabricated spend to the real cost ledger.
+            demo_data.stamp_demo_result(
+                queue.db_path,
+                job_id,
+                completed_at=completed,
+                report_paths={} if is_failed else {"markdown": demo_report_path},
+                cost=sample["cost"],
+                tokens_used=sample["tokens"],
             )
             created_jobs += 1
         except Exception as exc:
@@ -3415,7 +3413,7 @@ def clear_demo_data():
             }
         ), 403
 
-    if not _confirm_destructive(request.json if request.is_json else None):
+    if not _confirm_destructive(request_body.json_object(request)):
         return jsonify(
             {
                 "error": "Destructive action requires explicit confirmation.",
@@ -3423,30 +3421,17 @@ def clear_demo_data():
             }
         ), 400
 
-    import sqlite3
-
     errors = []
+    count = 0
     try:
-        db_path = _cfg.get("queue_db_path", str(config_path / "queue.db"))
-        conn = sqlite3.connect(db_path)
-        count = conn.execute("SELECT COUNT(*) FROM research_queue WHERE id LIKE 'demo-%'").fetchone()[0]
-        conn.execute("DELETE FROM research_queue WHERE id LIKE 'demo-%'")
-        conn.commit()
-        conn.close()
+        count = demo_data.delete_demo_jobs(queue.db_path)
     except Exception as e:
         errors.append(str(e))
-        count = 0
 
     # Clean up stored demo reports only; every other directory is a real,
     # possibly paid, research artifact and is never deleted by this route.
     try:
-        import shutil
-
-        storage_dir = Path(storage.base_path)
-        if storage_dir.exists():
-            for job_dir in storage_dir.iterdir():
-                if job_dir.is_dir() and job_dir.name.startswith("demo-"):
-                    shutil.rmtree(job_dir)
+        demo_data.remove_demo_report_dirs(storage.base_path)
     except Exception as e:
         errors.append(f"Storage cleanup: {e}")
 

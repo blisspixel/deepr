@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Loading dashboard demo data no longer writes its sample job costs to
+  the cost ledger. Sample figures stay on the demo rows. Clearing demo
+  data now removes the demo reports as well, and leaves every other
+  report in place.
+- A dashboard request with a malformed, non-object or wrongly typed JSON
+  body now gets a clear client error instead of a server error. A prompt
+  or council question that is not text is refused before any cost is
+  reserved.
+- Job, result and activity lists ignore zero and negative page sizes.
+  The job total now matches the status filter in use.
+- Live dashboard updates connect when the browser sends an `Origin`
+  header. Allowed origins connect and others are refused.
+- Dashboard settings reject values of the wrong type, and a limit change
+  reports that cost controls are unavailable instead of appearing to
+  succeed. A missing portrait returns not found. Creating an expert whose
+  name has no usable letters or numbers is refused, and two simultaneous
+  requests for one name can no longer both succeed.
+- The average cost per job is computed from the jobs' own recorded costs.
+
 ## [2.51.26] - 2026-12-17
 
 ### Fixed

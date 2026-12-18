@@ -29,6 +29,7 @@ from deepr.services.research_bounds import (
     builtin_web_search_reservable,
 )
 from deepr.services.research_cancellation import cancel_reserved_research
+from deepr.web.request_body import bounded_int
 
 logger = logging.getLogger(__name__)
 OPENAI_NOT_CONFIGURED = "OpenAI is not configured; set OPENAI_API_KEY before submitting research"
@@ -108,7 +109,8 @@ def prepare_web_batch_jobs(
         return None, ({"error": "Invalid metadata"}, 400)
     jobs: list[ResearchJob] = []
     for item, metadata in zip(items, metadata_items, strict=True):
-        prompt = str(item.get("prompt", "")).strip()
+        raw_prompt = item.get("prompt", "")
+        prompt = raw_prompt.strip() if isinstance(raw_prompt, str) else ""
         model = str(item.get("model", "gpt-6.2-sol"))
         if model not in allowed_models:
             return None, ({"error": "Invalid model"}, 400)
@@ -123,7 +125,7 @@ def prepare_web_batch_jobs(
                 prompt=prompt,
                 model=model,
                 provider="openai",
-                priority=item.get("priority", 3),
+                priority=bounded_int(item.get("priority", 3), default=3, minimum=1, maximum=10),
                 enable_web_search=admitted_builtin_web_search(
                     "openai", model, bool(item.get("enable_web_search", True))
                 ),
