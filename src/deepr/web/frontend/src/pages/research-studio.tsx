@@ -138,9 +138,11 @@ export default function ResearchStudio() {
     return () => clearTimeout(timer)
   }, [prompt])
 
+  // Approval covers one exact request. Attached files are sent with it, so
+  // adding or removing one withdraws an approval given before the change.
   useEffect(() => {
     setConfirmMeteredCost(false)
-  }, [enableWebSearch, model, prompt])
+  }, [enableWebSearch, mode, model, prompt, uploadedFileContents])
 
   const buildSubmissionPrompt = useCallback((basePrompt: string) => {
     if (uploadedFileContents.length === 0) return basePrompt
@@ -683,7 +685,7 @@ export default function ResearchStudio() {
             <li>Prefer local expert consult when paid dispatch is frozen or the task is domain maintenance</li>
             <li>Be specific about what information you need and desired output format</li>
             <li>Mention preferred sources (peer-reviewed, government data, industry reports)</li>
-            <li>GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default. GPT-6.2 Astra is the explicit flagship</li>
+            <li>GPT-6 Luna is the cost-sensitive tier. GPT-6.2 Sol is the research default. GPT-6.3 Astra is the explicit flagship</li>
             <li>Open Configuration to upload reference documents for this submission</li>
           </ul>
         </div>

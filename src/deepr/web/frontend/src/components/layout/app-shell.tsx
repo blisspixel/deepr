@@ -1,4 +1,6 @@
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { configApi } from '@/api/config'
 import { Outlet, useLocation } from 'react-router'
 import { Loader2, Menu, Search, Sun, Moon, Monitor } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -37,11 +39,15 @@ export default function AppShell() {
   // Invalidate React Query caches on WebSocket events
   useJobWebSocket()
 
-  // Close mobile menu and update document title on route change
+  const mainRef = useRef<HTMLElement>(null)
+  const { data: config } = useQuery({ queryKey: ['config'], queryFn: () => configApi.get() })
+
+  // Close mobile menu, name the tab after the page, and start the new page at its top
   useEffect(() => {
     setMobileMenuOpen(false)
     const matched = ROUTE_TITLES.find(([pattern]) => pattern.test(location.pathname))
     document.title = matched ? `${matched[1]} - Deepr` : 'Deepr'
+    mainRef.current?.scrollTo({ top: 0 })
   }, [location.pathname, setMobileMenuOpen])
 
   const themeIcon = () => {
@@ -123,7 +129,7 @@ export default function AppShell() {
             )}
           >
             <Search className="h-4 w-4" />
-            <span className="flex-1 text-left">Search or command...</span>
+            <span className="flex-1 text-left">Go to a page or an expert...</span>
             <kbd className="pointer-events-none hidden select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground sm:flex" aria-hidden="true">
               <span className="text-xs">Ctrl</span>K
             </kbd>
@@ -131,6 +137,14 @@ export default function AppShell() {
 
           {/* Right side actions */}
           <div className="flex items-center gap-2 ml-2">
+            {config?.demo_mode_enabled && (
+              <span
+                className="rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-foreground"
+                title="Started with demo mode on. Sample jobs and results can be loaded from Settings and are not real work or real spend."
+              >
+                Demo mode
+              </span>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -145,7 +159,7 @@ export default function AppShell() {
         </header>
 
         {/* Main content */}
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto focus:outline-hidden">
+        <main id="main-content" ref={mainRef} tabIndex={-1} className="flex-1 overflow-auto focus:outline-hidden">
           <ErrorBoundary key={location.pathname}>
             <Suspense fallback={
               <div className="flex items-center justify-center h-[60vh]">

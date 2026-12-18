@@ -172,7 +172,7 @@ export const expertsApi = {
     return response.data.conversations
   },
   getConversation: async (name: string, sessionId: string) => {
-    const response = await apiClient.get<{ session_id: string; messages: { role: string; content: string }[]; summary: Record<string, unknown> }>(`/experts/${name}/conversations/${sessionId}`)
+    const response = await apiClient.get<{ session_id: string; messages: { role: string; content: string; timestamp?: string }[]; summary: Record<string, unknown> }>(`/experts/${name}/conversations/${sessionId}`)
     return response.data
   },
   deleteConversation: async (name: string, sessionId: string) => {

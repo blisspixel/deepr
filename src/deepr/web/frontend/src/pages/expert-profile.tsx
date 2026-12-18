@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { LoadFailure } from '@/components/ui/load-failure'
 import { Link, useParams, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { cn, formatCurrency, formatRelativeTime } from '@/lib/utils'
@@ -144,6 +145,14 @@ const DECISION_TYPE_ICONS: Record<string, typeof GitBranch> = {
   gap_fill: Search,
   conflict_resolution: Shield,
   source_selection: FileText,
+}
+
+/** When a chat message was sent. Empty when the saved conversation did not record it. */
+function messageTimeLabel(timestamp: string): string {
+  const sent = new Date(timestamp)
+  if (!timestamp || Number.isNaN(sent.getTime())) return ''
+  const sameDay = sent.toDateString() === new Date().toDateString()
+  return sameDay ? sent.toLocaleTimeString() : sent.toLocaleString()
 }
 
 export default function ExpertProfile() {
@@ -357,7 +366,7 @@ export default function ExpertProfile() {
     return () => cleanups.forEach(fn => fn())
   }, [])
 
-  const { data: expert, isLoading, isError, refetch } = useQuery({
+  const { data: expert, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['experts', decodedName],
     queryFn: () => expertsApi.get(encodedName),
     enabled: !!decodedName,
@@ -429,10 +438,11 @@ export default function ExpertProfile() {
       setChatMessages(
         data.messages
           .filter((m: { role: string }) => m.role === 'user' || m.role === 'assistant')
-          .map((m: { role: string; content: string }) => ({
+          .map((m: { role: string; content: string; timestamp?: string }) => ({
             role: m.role as 'user' | 'assistant',
             content: m.content,
-            timestamp: new Date().toISOString(),
+            // Keep the time the message was sent. Opening a saved conversation is not sending it.
+            timestamp: m.timestamp ?? '',
           }))
       )
     } catch {
@@ -655,19 +665,7 @@ export default function ExpertProfile() {
   if (isLoading) return <div role="status" aria-label="Loading expert"><DetailSkeleton /></div>
 
   if (isError) {
-    return (
-      <div role="alert" className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
-        <AlertTriangle className="w-10 h-10 text-muted-foreground/40 mb-3" />
-        <p className="text-lg font-medium text-foreground mb-1">Unable to load expert</p>
-        <p className="text-sm text-muted-foreground mb-4">The expert could not be retrieved. Its saved knowledge may still be available; retry to inspect it.</p>
-        <button
-          onClick={() => refetch()}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors"
-        >
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadFailure error={error} noun="expert" onRetry={() => refetch()} back={{ to: '/experts', label: 'Back to experts' }} />
   }
 
   if (!expert) {
@@ -945,7 +943,7 @@ export default function ExpertProfile() {
                         'flex items-center gap-2 text-[10px] mt-1',
                         msg.role === 'user' ? (msg.error ? 'text-destructive' : 'text-primary-foreground/60') : 'text-muted-foreground'
                       )}>
-                        <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
+                        {messageTimeLabel(msg.timestamp) && <span>{messageTimeLabel(msg.timestamp)}</span>}
                         {msg.error && <span>{msg.role === 'assistant' ? 'Response failed' : 'Failed to send'}</span>}
                         {msg.cost != null && msg.cost > 0 && <span>${msg.cost.toFixed(4)}</span>}
                         <MessageActions
@@ -1381,7 +1379,7 @@ export default function ExpertProfile() {
                 retrying={isHistoryFetching}
               />
             ) : !history || history.length === 0 ? (
-              <EmptyState icon={Clock} title="No activity yet" description="Learning events and research activity will be logged here." />
+              <EmptyState icon={Clock} title="No activity yet" description="Claims this expert adds, revises, archives or restores are listed here." />
             ) : (
               history.map((event) => (
                 <div key={event.id} className="flex items-start gap-3 text-sm">

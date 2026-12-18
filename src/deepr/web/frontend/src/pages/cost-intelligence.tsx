@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { costApi } from '@/api/cost'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -68,26 +68,16 @@ export default function CostIntelligence() {
     },
   })
 
-  // Debounce slider changes to avoid excessive API calls
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-    }
-  }, [])
-  const localMonthlyLimitRef = useRef(localMonthlyLimit)
-  localMonthlyLimitRef.current = localMonthlyLimit
-
+  // Lowering the limit cannot be undone from this page, so moving the slider
+  // only proposes a value. Nothing is saved until the person confirms it.
   const handleMonthlySliderChange = useCallback((value: number) => {
     setLocalMonthlyLimit(value)
-    localMonthlyLimitRef.current = value
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      if (localMonthlyLimitRef.current !== null) {
-        updateLimitsMutation.mutate({ monthly: localMonthlyLimitRef.current })
-      }
-    }, 500)
-  }, [updateLimitsMutation])
+  }, [])
+  const savedMonthlyLimit = limitsKnown ? limits.monthly : null
+  const proposedMonthlyLimit =
+    localMonthlyLimit !== null && savedMonthlyLimit !== null && localMonthlyLimit !== savedMonthlyLimit
+      ? localMonthlyLimit
+      : null
 
   const dailyUtilization = !moneyKnown
     ? null
@@ -376,6 +366,31 @@ export default function CostIntelligence() {
               <span>$0 freezes paid APIs</span>
               <span>{limitsKnown ? formatCurrency(limits.monthly) : 'UNKNOWN'}</span>
             </div>
+            {proposedMonthlyLimit !== null && savedMonthlyLimit !== null && (
+              <div className="rounded-lg border border-warning/40 bg-warning/5 p-2 space-y-2" role="group" aria-label="Confirm lower monthly limit">
+                <p className="text-[11px] text-muted-foreground">
+                  This page can only lower the limit. Raising it again takes the command line.
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateLimitsMutation.mutate({ monthly: proposedMonthlyLimit })}
+                    disabled={updateLimitsMutation.isPending}
+                    className="rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                  >
+                    Lower to {formatCurrency(proposedMonthlyLimit)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLocalMonthlyLimit(null)}
+                    disabled={updateLimitsMutation.isPending}
+                    className="rounded-md border px-2.5 py-1 text-xs font-medium text-foreground disabled:opacity-50"
+                  >
+                    Keep {formatCurrency(savedMonthlyLimit)}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

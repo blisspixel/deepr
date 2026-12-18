@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { configApi } from '@/api/config'
 import type { Config } from '@/types'
 import { DEFAULT_RESEARCH_MODEL, MODELS } from '@/lib/constants'
-import { cn } from '@/lib/utils'
+import { cn, formatCurrency } from '@/lib/utils'
 import { useUIStore, ACCENTS, type Accent } from '@/stores/ui-store'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -111,6 +111,9 @@ export default function Settings() {
   const demoModeEnabled = Boolean(config?.demo_mode_enabled)
   const demoMutationPending = loadDemoMutation.isPending || clearDemoMutation.isPending
 
+  const lowersMonthlyLimit =
+    typeof config?.monthly_limit === 'number' && parseFloat(formData.monthly_limit) < config.monthly_limit
+
   const handleChange = (field: string, value: unknown) => {
     setFormData(prev => ({ ...prev, [field]: value }))
   }
@@ -125,6 +128,17 @@ export default function Settings() {
       const monthly = parseFloat(formData.monthly_limit)
       if (isNaN(monthly) || monthly < 0) {
         toast.error('Please enter valid budget amounts')
+        return
+      }
+      const current = config?.monthly_limit
+      if (typeof current === 'number' && monthly > current) {
+        toast.error('This page can only lower the limit', {
+          description: 'Raise it from the command line, then reload.',
+        })
+        return
+      }
+      if (monthly === current) {
+        toast.message('The monthly limit is already set to that amount')
         return
       }
       updates.monthly_limit = monthly
@@ -400,7 +414,7 @@ export default function Settings() {
               </div>
               <div className="flex justify-end">
                 <Button onClick={handleSave} loading={updateMutation.isPending}>
-                  Save Limits
+                  {lowersMonthlyLimit ? `Lower limit to ${formatCurrency(parseFloat(formData.monthly_limit))}` : 'Save Limits'}
                 </Button>
               </div>
             </div>

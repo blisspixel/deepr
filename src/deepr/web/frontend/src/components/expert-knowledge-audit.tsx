@@ -432,6 +432,14 @@ export function ExpertKnowledgeAudit({ name }: { name: string }) {
               <span>Beliefs: +{historyDiffQuery.data.summary.beliefs_added} added</span>
               <span>~{historyDiffQuery.data.summary.beliefs_revised} revised</span>
               <span>-{historyDiffQuery.data.summary.beliefs_archived} archived</span>
+              {historyDiffQuery.data.summary.beliefs_restored > 0 && (
+                <span>{historyDiffQuery.data.summary.beliefs_restored} restored</span>
+              )}
+              {(historyDiffQuery.data.summary.beliefs_added_then_archived ?? 0) > 0 && (
+                <span>
+                  {historyDiffQuery.data.summary.beliefs_added_then_archived} added and archived inside the window
+                </span>
+              )}
               <span>
                 Edges: +{historyDiffQuery.data.summary.edges_added}/-{historyDiffQuery.data.summary.edges_removed}
               </span>

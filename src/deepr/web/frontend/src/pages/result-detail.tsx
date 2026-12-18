@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { LoadFailure } from '@/components/ui/load-failure'
 import { useParams, useNavigate } from 'react-router'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { resultsApi } from '@/api/results'
@@ -6,7 +7,6 @@ import { MarkdownMessage } from '@/components/chat/markdown-message'
 import { cn, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
-  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Check,
@@ -78,7 +78,7 @@ export default function ResultDetail() {
     }
   }, [showExport])
 
-  const { data: result, isLoading, isError, refetch } = useQuery({
+  const { data: result, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['results', 'detail', id],
     queryFn: () => resultsApi.getById(id!),
     enabled: !!id,
@@ -106,19 +106,7 @@ export default function ResultDetail() {
   if (isLoading) return <DetailSkeleton />
 
   if (isError) {
-    return (
-      <div className="flex flex-col items-center justify-center h-[60vh] text-center">
-        <AlertTriangle className="w-10 h-10 text-muted-foreground/40 mb-3" />
-        <p className="text-lg font-medium text-foreground mb-1">Unable to load result</p>
-        <p className="text-sm text-muted-foreground mb-4">Could not connect to the backend. Result data will appear here once the server is running.</p>
-        <button
-          onClick={() => refetch()}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors"
-        >
-          Retry
-        </button>
-      </div>
-    )
+    return <LoadFailure error={error} noun="result" onRetry={() => refetch()} back={{ to: '/results', label: 'Back to results' }} />
   }
 
   if (!result) {
@@ -148,7 +136,9 @@ export default function ResultDetail() {
             Results
           </button>
 
-          <h1 className="text-xl font-semibold text-foreground">{result.title || result.prompt}</h1>
+          <h1 className="text-xl font-semibold text-foreground line-clamp-3 break-words" title={result.title || result.prompt}>
+            {result.title || result.prompt}
+          </h1>
 
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
             <span className="px-2 py-0.5 bg-secondary rounded text-xs font-medium">{result.model}</span>
@@ -158,7 +148,7 @@ export default function ResultDetail() {
             </span>
             <span className="inline-flex items-center gap-1">
               <BookOpen className="w-3.5 h-3.5" />
-              {result.citations_count} citations
+              {result.citations_count} {result.citations_count === 1 ? 'link' : 'links'}
             </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
@@ -244,7 +234,7 @@ export default function ResultDetail() {
             </div>
 
             <button
-              onClick={() => navigate(`/research?prompt=${encodeURIComponent(`Follow-up: ${result.prompt}`)}`)}
+              onClick={() => navigate(`/research?prompt=${encodeURIComponent(`Follow-up: ${result.prompt.slice(0, 500)}`)}`)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-medium text-foreground hover:bg-accent transition-colors"
             >
               <Search className="w-3.5 h-3.5" />

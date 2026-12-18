@@ -34,8 +34,10 @@ class WebSocketClient {
     this.socket = io(WS_URL, {
       transports: ['polling', 'websocket'],
       reconnection: true,
+      // Keep trying, more slowly: a restarted server should not need a page reload.
       reconnectionDelay: 1000,
-      reconnectionAttempts: 5,
+      reconnectionDelayMax: 30000,
+      reconnectionAttempts: Infinity,
       auth: token ? { token } : undefined,
     })
 

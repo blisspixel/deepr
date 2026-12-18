@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { resultsApi } from '@/api/results'
 import { cn, formatCurrency, formatRelativeTime, truncateText } from '@/lib/utils'
@@ -60,12 +60,20 @@ export default function ResultsLibrary() {
       limit: pageSize,
       offset: page * pageSize,
     }),
+    // Keep the current page on screen while the next one loads.
+    placeholderData: keepPreviousData,
     refetchInterval: 10000,
   })
 
   const results = resultsData?.results || []
   const total = resultsData?.total ?? results.length
   const totalPages = Math.ceil(total / pageSize)
+
+  // Results can be removed while a later page is open. Step back to the last
+  // page that exists instead of showing an empty list with no way out.
+  useEffect(() => {
+    if (resultsData && totalPages > 0 && page > totalPages - 1) setPage(totalPages - 1)
+  }, [resultsData, totalPages, page])
 
   if (isError) {
     return (
@@ -189,7 +197,7 @@ export default function ResultsLibrary() {
                   <span className="px-1.5 py-0.5 bg-secondary rounded text-[10px] font-medium">{result.model}</span>
                   <span>{formatCurrency(result.cost)}</span>
                   {result.citations_count > 0 && (
-                    <span>{result.citations_count} citations</span>
+                    <span>{result.citations_count} {result.citations_count === 1 ? 'link' : 'links'}</span>
                   )}
                   {result.completed_at && <span className="ml-auto">{formatRelativeTime(result.completed_at)}</span>}
                 </div>
@@ -206,14 +214,14 @@ export default function ResultsLibrary() {
               className="p-4 flex items-start gap-4 hover:bg-accent/50 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <div className="flex-1 min-w-0 space-y-1">
-                <p className="text-sm font-medium text-foreground">{result.prompt}</p>
+                <p className="text-sm font-medium text-foreground line-clamp-2 break-words">{result.prompt}</p>
                 <p className="text-xs text-muted-foreground line-clamp-1">
                   {previewText(result.content, 200)}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <span className="px-1.5 py-0.5 bg-secondary rounded text-[10px] font-medium">{result.model}</span>
                   <span>{formatCurrency(result.cost)}</span>
-                  {result.citations_count > 0 && <span>{result.citations_count} citations</span>}
+                  {result.citations_count > 0 && <span>{result.citations_count} {result.citations_count === 1 ? 'link' : 'links'}</span>}
                   {result.completed_at && <span>{formatRelativeTime(result.completed_at)}</span>}
                 </div>
               </div>
