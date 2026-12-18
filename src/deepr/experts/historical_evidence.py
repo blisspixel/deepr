@@ -199,18 +199,53 @@ def reconstruct_beliefs_as_of(
 ) -> dict[str, dict[str, Any]]:
     """Reconstruct all beliefs with retained revision evidence at or before ``as_of``."""
     cutoff = _require_iso_instant("as_of", as_of)
-    changes, truncated = _store_change_history(store)
-    grouped: dict[str, list[tuple[datetime, int, BeliefChange]]] = {}
-    for idx, change in enumerate(changes):
-        grouped.setdefault(change.belief_id, []).append((_as_utc(change.timestamp), idx, change))
+    state = _Cutoff(_History(store), cutoff)
+    return state.beliefs(include_archived=include_archived)
 
-    reconstructed: dict[str, dict[str, Any]] = {}
-    for belief_id in sorted(grouped):
-        events = sorted(grouped[belief_id], key=lambda item: (item[0], item[1]))
-        state = _reconstruct_from_events(belief_id, events, as_of=cutoff, window_truncated=truncated)
-        if state["status"] == "open" or (include_archived and state["status"] == "archived"):
-            reconstructed[belief_id] = state
-    return reconstructed
+
+class _History:
+    """One read of the event stream for all cutoffs in a single request."""
+
+    def __init__(self, store: BeliefStore):
+        changes, self.truncated = _store_change_history(store)
+        self.events: dict[str, list[tuple[datetime, int, BeliefChange]]] = {}
+        for idx, change in enumerate(changes):
+            self.events.setdefault(change.belief_id, []).append((_as_utc(change.timestamp), idx, change))
+        for group in self.events.values():
+            group.sort(key=lambda item: item[0])  # Stable sort preserves append order for equal timestamps.
+        self.edge_ids = {key for edge in store.edges.values() for key in (edge.src_id, edge.dst_id)}
+
+
+class _Cutoff:
+    """Share replay within this cutoff only. Exact lookups never require a claim scan."""
+
+    def __init__(self, history: _History, at: datetime):
+        self.history = history
+        self.at = at
+        self._cache: dict[str, dict[str, Any]] = {}
+
+    def endpoint(self, bid: str) -> dict[str, Any]:
+        if bid not in self._cache:
+            self._cache[bid] = _reconstruct_from_events(
+                bid, self.history.events.get(bid, []), as_of=self.at, window_truncated=self.history.truncated
+            )
+        return self._cache[bid]
+
+    def resolve(self, ref: str) -> str | None:
+        ref = ref.strip()
+        if not ref:
+            return None
+        if ref in self.history.events or ref in self.history.edge_ids:
+            return ref
+        return _resolve_historical_belief_id(ref, self.beliefs(include_archived=True))
+
+    def beliefs(self, *, include_archived: bool, selected: str | None = None) -> dict[str, dict[str, Any]]:
+        result = {}
+        for bid in [selected] if selected is not None else sorted(self.history.events):
+            state = self.endpoint(bid)
+            if state["status"] == "open" or (include_archived and state["status"] == "archived"):
+                result[bid] = state
+        return result
 
 
 def _context_matches(
@@ -234,13 +269,10 @@ def _context_matches(
 def _resolve_historical_belief_id(
     belief_ref: str,
     reconstructed_by_id: dict[str, dict[str, Any]],
-    all_edge_ids: set[str],
 ) -> str | None:
     ref = belief_ref.strip()
     if not ref:
         return None
-    if ref in reconstructed_by_id or ref in all_edge_ids:
-        return ref
 
     ref_words = {w.strip(_WORD_PUNCT) for w in ref.lower().split()} - {""}
     if not ref_words:
@@ -309,6 +341,15 @@ def _pack_edge(
     return row
 
 
+_EdgeKey = tuple[str, str, str]
+_EdgeMatch = tuple[Edge, list[dict[str, str]]]
+
+
+def _pack_match(match: _EdgeMatch, view: _Cutoff) -> dict[str, Any]:
+    edge, contexts = match
+    return _pack_edge(edge, contexts, source=view.endpoint(edge.src_id), target=view.endpoint(edge.dst_id))
+
+
 def _collect_matched_edges(
     store: BeliefStore,
     *,
@@ -318,12 +359,11 @@ def _collect_matched_edges(
     valid_at_dt: datetime | None,
     observed_since_dt: datetime | None,
     observed_until_dt: datetime,
-    endpoint_fn: Any,
-) -> list[dict[str, Any]]:
+) -> dict[_EdgeKey, _EdgeMatch]:
     if belief_ref.strip() and resolved_id is None:
-        return []
+        return {}
     candidate_edges = store.edges_for(resolved_id) if resolved_id is not None else list(store.edges.values())
-    matched_edges: list[dict[str, Any]] = []
+    matched_edges: dict[_EdgeKey, _EdgeMatch] = {}
     for edge in sorted(candidate_edges, key=lambda item: (item.edge_type, item.src_id, item.dst_id)):
         if clean_edge_type and edge.edge_type != clean_edge_type:
             continue
@@ -340,14 +380,7 @@ def _collect_matched_edges(
             )
         ]
         if contexts:
-            matched_edges.append(
-                _pack_edge(
-                    edge,
-                    contexts,
-                    source=endpoint_fn(edge.src_id),
-                    target=endpoint_fn(edge.dst_id),
-                )
-            )
+            matched_edges[(edge.edge_type, edge.src_id, edge.dst_id)] = (edge, contexts)
     return matched_edges
 
 
@@ -382,26 +415,9 @@ def pack_historical_evidence(
         raise ValueError(f"edge_type must be one of {', '.join(EDGE_TYPES)}")
 
     bounded_limit = max(1, min(int(limit), _MAX_LIMIT))
-    changes, window_truncated = _store_change_history(store)
-    grouped: dict[str, list[tuple[datetime, int, BeliefChange]]] = {}
-    for idx, change in enumerate(changes):
-        grouped.setdefault(change.belief_id, []).append((_as_utc(change.timestamp), idx, change))
-
-    endpoint_cache: dict[str, dict[str, Any]] = {}
-
-    def _endpoint(bid: str) -> dict[str, Any]:
-        if bid not in endpoint_cache:
-            events = sorted(grouped.get(bid, []), key=lambda item: (item[0], item[1]))
-            endpoint_cache[bid] = _reconstruct_from_events(
-                bid, events, as_of=observed_until_dt, window_truncated=window_truncated
-            )
-        return endpoint_cache[bid]
-
-    for bid in sorted(grouped):
-        _endpoint(bid)
-
-    edge_ids = {bid for edge in store.edges.values() for bid in (edge.src_id, edge.dst_id)}
-    resolved_id = _resolve_historical_belief_id(belief_ref, endpoint_cache, edge_ids) if belief_ref.strip() else None
+    history = _History(store)
+    view = _Cutoff(history, observed_until_dt)
+    resolved_id = view.resolve(belief_ref)
     matched_edges = _collect_matched_edges(
         store,
         resolved_id=resolved_id,
@@ -410,10 +426,10 @@ def pack_historical_evidence(
         valid_at_dt=valid_at_dt,
         observed_since_dt=observed_since_dt,
         observed_until_dt=observed_until_dt,
-        endpoint_fn=_endpoint,
     )
 
-    matched_belief = _endpoint(resolved_id) if resolved_id is not None else None
+    matched_belief = view.endpoint(resolved_id) if resolved_id is not None else None
+    returned = [_pack_match(matched_edges[key], view) for key in list(matched_edges)[:bounded_limit]]
     packet: dict[str, Any] = {
         "packet_boundary": "strict_historical",
         "expert_name": expert_name or store.expert_name,
@@ -427,9 +443,9 @@ def pack_historical_evidence(
         },
         "matched_belief": matched_belief,
         "total_edges": len(matched_edges),
-        "returned_edges": len(matched_edges[:bounded_limit]),
-        "edges": matched_edges[:bounded_limit],
-        "window_truncated": window_truncated,
+        "returned_edges": len(returned),
+        "edges": returned,
+        "window_truncated": history.truncated,
     }
     if ledger is not None:
         packet["positions"] = [version.to_dict() for version in ledger.as_of(observed_until_dt.isoformat())]
@@ -499,13 +515,38 @@ def _diff_belief_maps(
     }
 
 
-def _diff_edge_lists(before_edges: list[dict[str, Any]], after_edges: list[dict[str, Any]]) -> dict[str, Any]:
-    before_by_key = {(e["edge_type"], e["source_belief_id"], e["target_belief_id"]): e for e in before_edges}
-    after_by_key = {(e["edge_type"], e["source_belief_id"], e["target_belief_id"]): e for e in after_edges}
-    added = [after_by_key[k] for k in sorted(set(after_by_key) - set(before_by_key))]
-    removed = [before_by_key[k] for k in sorted(set(before_by_key) - set(after_by_key))]
-    unchanged_count = len(set(before_by_key) & set(after_by_key))
-    return {"added": added, "removed": removed, "unchanged_count": unchanged_count}
+def _diff_edges(
+    store: BeliefStore,
+    before: _Cutoff,
+    after: _Cutoff,
+    edge_type: str,
+    belief_ref: str,
+    resolved: str | None,
+) -> dict[str, Any]:
+    """Compare all matching identities before bounding the returned details."""
+
+    def matches(view: _Cutoff) -> dict[_EdgeKey, _EdgeMatch]:
+        return _collect_matched_edges(
+            store,
+            resolved_id=resolved,
+            belief_ref=belief_ref,
+            clean_edge_type=edge_type,
+            valid_at_dt=None,
+            observed_since_dt=None,
+            observed_until_dt=view.at,
+        )
+
+    left, right = matches(before), matches(after)
+    added = sorted(right.keys() - left.keys())
+    removed = sorted(left.keys() - right.keys())
+    return {
+        "added": [_pack_match(right[key], after) for key in added[:_MAX_LIMIT]],
+        "removed": [_pack_match(left[key], before) for key in removed[:_MAX_LIMIT]],
+        "total_added": len(added),
+        "total_removed": len(removed),
+        "details_truncated": max(len(added), len(removed)) > _MAX_LIMIT,
+        "unchanged_count": len(left.keys() & right.keys()),
+    }
 
 
 def _diff_positions(
@@ -545,28 +586,23 @@ def diff_historical_evidence(
     if from_dt >= to_dt:
         raise ValueError("from_as_of must be strictly earlier than to_as_of")
 
-    before_beliefs = reconstruct_beliefs_as_of(store, as_of=from_dt, include_archived=True)
-    after_beliefs = reconstruct_beliefs_as_of(store, as_of=to_dt, include_archived=True)
-    belief_diff = _diff_belief_maps(before_beliefs, after_beliefs)
-
-    before_pack = pack_historical_evidence(
-        store,
-        observed_until=from_dt,
-        edge_type=edge_type,
-        belief_ref=belief_ref,
-        limit=_MAX_LIMIT,
-        expert_name=expert_name,
-    )
-    after_pack = pack_historical_evidence(
-        store,
-        observed_until=to_dt,
-        edge_type=edge_type,
-        belief_ref=belief_ref,
-        limit=_MAX_LIMIT,
-        expert_name=expert_name,
-    )
-    edge_diff = _diff_edge_lists(before_pack["edges"], after_pack["edges"])
-    position_diff = _diff_positions(ledger, from_dt.isoformat(), to_dt.isoformat())
+    clean_type = edge_type.strip()
+    if clean_type and clean_type not in EDGE_TYPES:
+        raise ValueError(f"edge_type must be one of {', '.join(EDGE_TYPES)}")
+    history = _History(store)
+    before, after = _Cutoff(history, from_dt), _Cutoff(history, to_dt)
+    # Resolve a prefix once. A correction can change the words, but not the target ID.
+    resolved = before.resolve(belief_ref) or after.resolve(belief_ref)
+    if belief_ref.strip() and resolved is None:
+        belief_diff = _diff_belief_maps({}, {})
+    else:
+        belief_diff = _diff_belief_maps(
+            before.beliefs(include_archived=True, selected=resolved),
+            after.beliefs(include_archived=True, selected=resolved),
+        )
+    edge_diff = _diff_edges(store, before, after, clean_type, belief_ref, resolved)
+    # Positions have no belief ID. Do not include unrelated ledger entries in a scoped result.
+    position_diff = None if belief_ref.strip() else _diff_positions(ledger, from_dt.isoformat(), to_dt.isoformat())
 
     result: dict[str, Any] = {
         "schema_version": HISTORICAL_DIFF_SCHEMA_VERSION,
@@ -577,7 +613,7 @@ def diff_historical_evidence(
         "to_as_of": to_dt.isoformat(),
         "cost_usd": 0.0,
         "writes_canonical_state": False,
-        "window_truncated": bool(before_pack["window_truncated"] or after_pack["window_truncated"]),
+        "window_truncated": history.truncated,
         "beliefs": belief_diff,
         "edges": edge_diff,
         "summary": {
@@ -586,8 +622,8 @@ def diff_historical_evidence(
             "beliefs_archived": len(belief_diff["archived"]),
             "beliefs_restored": len(belief_diff["restored"]),
             "beliefs_unchanged": belief_diff["unchanged_count"],
-            "edges_added": len(edge_diff["added"]),
-            "edges_removed": len(edge_diff["removed"]),
+            "edges_added": edge_diff["total_added"],
+            "edges_removed": edge_diff["total_removed"],
             "edges_unchanged": edge_diff["unchanged_count"],
         },
     }
