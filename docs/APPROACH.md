@@ -213,6 +213,12 @@ boundary without widening runtime permissions. See
 [ADR 0008](decisions/0008-persistent-domain-agent-boundary.md) and
 [the expert design](design/persistent-expert-agent.md).
 
+For a [returning team](research/returning-expert-teams.md), keep authority
+with each expert's original records. A shared directory can say who knows
+what. A handoff can transmit a permitted passage, scope, uncertainty and
+question. Neither operation approves a belief in another expert. Compare
+the resulting advice with one focused investigation on the same budget.
+
 ---
 
 ## 9. Surface classes (how to read the tree)

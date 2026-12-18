@@ -4,6 +4,33 @@
 
 ## Next round
 
+### Returning expert teams
+
+**2026-12-17.** Make a return visit useful. Each specialist should maintain
+an individual research record, linked wiki, temporal knowledge graph,
+perspective and reviewed methods. Its chosen name, voice and optional portrait
+help people recognize it. The team needs to know whom to ask, how to challenge
+a premise and when to check a source again. The
+[research comparison](docs/research/returning-expert-teams.md) and
+[local trial](docs/validation/returning-specialists-2026-12-17.md)
+motivate these work packages under the existing [delivery gates](#persistent-expert-agent-delivery).
+They grant no additional execution or spend.
+
+| Wave | Work and owner issue | Evidence needed to move on |
+| --- | --- | --- |
+| 1. Trust the record | [#416](https://github.com/blisspixel/deepr/issues/416) Preserve support per revision. Continue S1 preparation and S2 historical controls. | Reopen after a correction. Recover the original passage, class and cap at the earlier cutoff. Keep legacy gaps explicit and unrelated advice intact. |
+| 2. Recognize the specialist | [#417](https://github.com/blisspixel/deepr/issues/417) Connect stable identity, chosen name, voice, portrait description, position history and each expert's wiki. | Restart, rebuild, resolve a name collision and switch models. Compare a real correction with an irrelevant change. Trace the reason for any substantive revision. |
+| 3. Consult the right team | [#418](https://github.com/blisspixel/deepr/issues/418) Test scoped referrals, independent readings, dissent and resumable handoffs against a focused investigator. | Recheck quoted bytes at the owner. No private crossover, duplicate corroboration or renewed allowance. Preserve missing work and measure extra effort. Keep focused as default. |
+| 4. Learn from work | [#419](https://github.com/blisspixel/deepr/issues/419) Follow an observation into a reviewed revision and a reusable method with limits. | After restart, apply the lesson to a new suitable case and decline a tempting misuse. Require independent S4 assessment against a fresh source-supplied baseline before expanding maintenance. |
+
+Carry the same decision and two specialists through these waves. Freeze new
+cases separately. Keep S1 opt-in pending independent calibration, S3 methods
+non-executable and S5 expansion gated. A Level 5 claim would require the
+[individual gates](docs/design/level-5-6-expert-maturity.md), including
+unattended operation. This plan does not qualify them.
+
+### Other current work
+
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.
 The [repaired image](https://github.com/blisspixel/deepr/actions/runs/50116520318/job/154527082640)
@@ -1193,6 +1220,12 @@ a compact orientation surface for humans and host agents, never the
 authoritative store.
 
 ## Performance and Polyglot Evolution
+
+[Track the Rust decision in #415](https://github.com/blisspixel/deepr/issues/415).
+Profile local workflows first, including cold start, evidence replay and
+wiki rebuild. Separate model wait from CPU work. Retaining Python is a valid
+outcome. Apply the existing end-to-end, memory, portability and rollback
+criteria before any adoption decision.
 
 The accepted design is [evidence-gated-polyglot-evolution.md](docs/design/evidence-gated-polyglot-evolution.md).
 Deepr stays Python-first until a production-shaped benchmark proves that one

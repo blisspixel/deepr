@@ -5,14 +5,30 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Version](https://img.shields.io/badge/version-2.51.25-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.25)
 
-**Persistent domain experts built from bounded, auditable research.**
+**Build a team of specialists you can come back to.**
 
-Deepr builds inspectable domain experts from retained research, concepts,
-reasoned positions, source-linked knowledge, and temporal history. It is for
-people and agent teams making recurring decisions in domains that keep
-changing: instead of rebuilding context on every run, you consult durable
-expert state through the CLI, web dashboard, or MCP and inspect what changed,
-what supports a position, and what remains unknown.
+Deepr helps people and agent teams make recurring decisions in changing
+domains. Each expert can keep its own sources, linked wiki, concepts,
+reasoned positions, open questions and history. Ask for advice through the
+CLI, web dashboard or MCP. Inspect what supports it, what changed and what
+remains uncertain.
+
+Imagine asking whether to retry a failed shipment. A policy specialist
+checks which rule applied at that site on that date. A reliability specialist
+asks whether the label already printed. After a test reveals duplicates,
+you want both to remember the result, revise only the affected advice and
+explain when the lesson transfers. That last step is the
+[learning goal we are testing](docs/research/returning-expert-teams.md).
+
+**Available today.** A specialist can study retained sources, choose a
+name, describe its voice and portrait, and record a change in perspective.
+You can inspect its evidence and revisit earlier decisions. A profile is
+optional. Portrait rendering is a separate operation.
+
+**In development.** A returning team should recognize who has relevant
+experience, check for changes before advising, disagree constructively
+and improve its methods through reviewed outcomes. Reliable learning across
+sessions and a benefit from adding specialists are still open questions.
 
 Deepr runs on owned local models after verifying that cloud forwarding is off.
 You can inspect plan quota, but production plan adapters cannot run yet.
@@ -140,6 +156,10 @@ See [Capacity and Cost](docs/CAPACITY.md), [Models](docs/MODELS.md), and the
 full billing and admission contract.
 
 ## Direction
+
+See the [expert team walkthrough](docs/EXPERTS.md#work-with-a-returning-specialist),
+[two-specialist trial](docs/validation/returning-specialists-2026-12-17.md)
+and [next waves](ROADMAP.md#returning-expert-teams).
 
 Deepr's goal is a persistent domain expert whose advice is earned through
 evidence rather than tone: preparing for the question, distinguishing sourced
