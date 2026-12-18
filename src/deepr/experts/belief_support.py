@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 _URL_SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
 
 
-def _canonical_url_source_key(token: str) -> str | None:
+def canonical_url_source_key(token: str) -> str | None:
     """Return one conservative source identity for an absolute URL.
 
     Source independence is host based. User information, spelling variants,
@@ -46,7 +46,7 @@ def independent_source_count(refs: list[str]) -> int:
         if token.lower().startswith(("conflicting:", "attribution:")):
             continue
         if _URL_SCHEME_RE.match(token):
-            if source := _canonical_url_source_key(token):
+            if source := canonical_url_source_key(token):
                 keys.add(source)
         else:
             keys.add(token.lower())

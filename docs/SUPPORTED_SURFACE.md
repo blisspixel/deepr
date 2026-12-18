@@ -600,7 +600,8 @@ without enough trust information returns a null effective score. A bounded
 legacy window can leave the earlier state unknown. Existing events are
 unchanged. Under the default confidence policy, a different claim that
 loses or ties cannot add support if either text contains digits or the
-source classes differ. Other similar wording can still merge. Reference counts group URL aliases by host. Two hosts can
+source classes differ. A verified same-claim report retains both sources on
+the exact checked pair. Other similar wording can still merge. Reference counts group URL aliases by host. Two hosts can
 still repeat one source. Check the actual passages before advising.
 
 The [persistent expert design](design/persistent-expert-agent.md) and

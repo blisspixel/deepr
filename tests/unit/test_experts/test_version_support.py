@@ -206,3 +206,36 @@ def test_different_wording_and_lower_confidence_cannot_upgrade_the_source_tier(t
     )
     assert change is None and retained.trust_class == "tertiary"
     assert retained.supporting_refs == [ORIGINAL]
+
+
+def test_acquire_retain_and_replay_use_one_publisher(tmp_path):
+    from deepr.cli.commands.semantic.expert_study import _default_origin_key
+    from deepr.experts.corpus_acquire import _origin_key_for
+
+    alias = "https://WWW.MANUAL.example.:443/other"
+    assert _origin_key_for(alias) == _default_origin_key(alias, tmp_path) == "url:manual.example"
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    original = _belief()
+    original.add_evidence(alias)
+    _, created = store.add_belief(original)
+    assert _packet(store, created.timestamp)["independent_source_count"] == 1
+
+
+@pytest.mark.parametrize("confidence", [0.5, 0.95])
+def test_verified_paraphrases_preserve_both_sources_on_the_exact_target(tmp_path, confidence):
+    from deepr.experts.report_absorber_commit import StagedAbsorption, commit_staged_absorptions
+
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    original, first = store.add_belief(_belief())
+    candidate = Belief(
+        claim="Upload limit equals 32 MB", confidence=confidence, trust_class="secondary", evidence_refs=[NOTICE]
+    )
+    staged = StagedAbsorption(candidate, merge_target=(original.id, original.claim))
+    result = commit_staged_absorptions(store, [staged], report_id="example")
+    assert result[0].outcome == "merged"
+    assert candidate.claim == "Upload limit equals 32 MB"
+    reopened = BeliefStore("Test", storage_dir=tmp_path, read_only=True)
+    assert _packet(reopened, first.timestamp)["evidence_refs"] == [ORIGINAL]
+    after = _packet(reopened, reopened.iter_events()[-1].timestamp)
+    assert after["claim"] == "Upload limit is 32 MB"
+    assert after["evidence_refs"] == [ORIGINAL, NOTICE]
