@@ -265,6 +265,10 @@ def _visible_supersession(entry: CorpusEntry, permitted: dict[str, CorpusEntry],
     ts = successor.fetched_at or successor.added_at
     if not ts:
         return ""
+    # The successor may have been retained before it was named as the replacement.
+    recorded, cutoff = parse_iso(entry.superseded_at), parse_iso(as_of)
+    if recorded is not None and cutoff is not None and recorded > cutoff:
+        return ""
     return entry.superseded_by if parse_iso(ts) <= parse_iso(as_of) else ""
 
 

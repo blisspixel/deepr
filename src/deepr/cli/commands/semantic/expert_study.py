@@ -233,6 +233,22 @@ def _replacement_target(store: CorpusStore, reference: str, new_text: str) -> An
     return target
 
 
+def _mark_replaced(store: CorpusStore, old_sha: str, new_sha: str) -> None:
+    """Record the replacement, or say plainly that only the retention happened."""
+    try:
+        recorded = store.replace_active(old_sha, new_sha)
+    except Exception as exc:  # the source is already retained; report the half done state
+        recorded = False
+        click.echo(f"Error: {type(exc).__name__} while recording the replacement.", err=True)
+    if not recorded:
+        click.echo(
+            f"Error: {new_sha[:12]} is retained, but {old_sha[:12]} was not marked replaced. "
+            "Both are current. Check `deepr expert corpus`, then run the same command again.",
+            err=True,
+        )
+        sys.exit(1)
+
+
 @expert.command(name="retain")
 @click.argument("name")
 @click.argument("source", type=click.Path(exists=True, dir_okay=False, path_type=str))
@@ -313,11 +329,11 @@ def expert_retain(
             kind=kind,
             trust_class=trust_class,
         )
-        if replaced is not None:
-            store.supersede(replaced.sha256, entry.sha256)
     except ValueError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
+    if replaced is not None:
+        _mark_replaced(store, replaced.sha256, entry.sha256)
 
     replaced_sha = replaced.sha256 if replaced is not None else ""
     if as_json:
@@ -327,7 +343,8 @@ def expert_retain(
     if was_new:
         print_success(f"Retained {entry.sha256[:12]} ({entry.byte_len} bytes) as {entry.trust_class}")
     else:
-        console.print(f"[muted]Already retained ({entry.sha256[:12]}); nothing written.[/muted]")
+        note = "" if replaced_sha else "; nothing written"
+        console.print(f"[muted]Already retained ({entry.sha256[:12]}){note}.[/muted]")
     if replaced_sha:
         console.print(f"Replaced {replaced_sha[:12]}. Its text is kept and is no longer read as current.")
     print_key_value("Origin", entry.origin_key)

@@ -510,6 +510,57 @@ class TestRetainReplaces:
         assert store.entries[second["sha256"]].is_active
         assert store.entries[first["sha256"]].superseded_by == second["sha256"]
 
+    def test_naming_an_already_retained_correction_records_when_it_was_named(self, retain):
+        """The correction was retained first. An earlier cutoff must not see the replacement."""
+        from datetime import UTC, datetime, timedelta
+
+        from deepr.experts.brief_freshness import _is_superseded_by_visible
+
+        first = json.loads(retain("First reading.", "--json").output)
+        second = json.loads(retain("Second reading.", "--json").output)
+        before_naming = datetime.now(UTC).isoformat()
+        result = retain("Second reading.", "--replaces", first["sha256"])
+
+        assert result.exit_code == 0, result.output
+        assert "nothing written" not in result.output
+        assert f"Replaced {first['sha256'][:12]}" in result.output
+        store = self._store()
+        old = store.entries[first["sha256"]]
+        assert old.superseded_by == second["sha256"]
+        assert old.superseded_at >= before_naming
+        later = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+        assert _is_superseded_by_visible(old, store.entries, before_naming) == (False, 1)
+        assert _is_superseded_by_visible(old, store.entries, later) == (True, 0)
+        assert _is_superseded_by_visible(old, store.entries, None) == (True, 0)
+
+    def test_a_replacement_that_cannot_be_recorded_says_both_are_current(self, retain, monkeypatch):
+        from deepr.experts.corpus_store import CorpusStore
+
+        old = json.loads(retain("Old reading.", "--json").output)
+
+        def _fail(self, old_sha, new_sha):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(CorpusStore, "replace_active", _fail)
+        result = retain("New reading.", "--replaces", old["sha256"], "--json")
+
+        assert result.exit_code == 1
+        assert "was not marked replaced" in result.output
+        assert "Both are current" in result.output
+        assert "Traceback" not in result.output
+        assert all(entry.is_active for entry in self._store().entries.values())
+
+    def test_two_corrections_of_one_source_cannot_both_be_recorded(self, retain):
+        old = json.loads(retain("Old reading.", "--json").output)
+        first = json.loads(retain("First correction.", "--json").output)
+        second = json.loads(retain("Second correction.", "--json").output)
+        store = self._store()
+
+        assert store.replace_active(old["sha256"], first["sha256"]) is True
+        assert store.replace_active(old["sha256"], second["sha256"]) is False
+        assert store.replace_active(old["sha256"], first["sha256"]) is True
+        assert self._store().entries[old["sha256"]].superseded_by == first["sha256"]
+
 
 class TestRetainRefusesNonUtf8:
     def test_latin1_source_is_not_hashed_as_replacement_text(self, tmp_path, monkeypatch):

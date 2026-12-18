@@ -76,6 +76,8 @@ class CorpusEntry:
     added_at: str = ""
     superseded_by: str = ""
     """sha256 of a later revision of the same source, when one arrives."""
+    superseded_at: str = ""
+    """When the replacement was recorded. The successor may have been retained earlier."""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -289,14 +291,38 @@ class CorpusStore:
             old = self.entries.get(old_sha)
             if old is None or new_sha not in self.entries:
                 return False
-            previous = old.superseded_by
-            old.superseded_by = new_sha
-            try:
-                self._save()
-            except BaseException:
-                old.superseded_by = previous
-                raise
+            return self._record_replacement(old, new_sha)
+
+    def _record_replacement(self, old: CorpusEntry, new_sha: str) -> bool:
+        """Write the replacement under the caller's index lock."""
+        if old.superseded_by == new_sha:
             return True
+        previous = (old.superseded_by, old.superseded_at)
+        old.superseded_by, old.superseded_at = new_sha, _utc_now_iso()
+        try:
+            self._save()
+        except BaseException:
+            old.superseded_by, old.superseded_at = previous
+            raise
+        return True
+
+    def replace_active(self, old_sha: str, new_sha: str) -> bool:
+        """Mark a current entry replaced by another current one.
+
+        Returns False when either entry is missing or was replaced by a
+        different source since the caller looked, so two corrections of one
+        source cannot both succeed.
+        """
+        if not old_sha or not new_sha or old_sha == new_sha:
+            return False
+        with self._index_lock():
+            self._load()
+            old, new = self.entries.get(old_sha), self.entries.get(new_sha)
+            if old is None or new is None or not new.is_active:
+                return False
+            if not old.is_active and old.superseded_by != new_sha:
+                return False
+            return self._record_replacement(old, new_sha)
 
     # -- reads ----------------------------------------------------------- #
 
