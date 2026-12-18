@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Profile refresh keeps an established name and appearance, checks new
   names for collisions and requires a reason tied to the prior standpoint
   before saving a change. Unreadable history stops a refresh (#417).
+- Prevent a filed-name change from separating an expert from its saved
+  history and reviewed methods. A registration with no separate records
+  can still be renamed (#417).
 - Research handoffs recheck source metadata and retain earlier effort
   when retrying unfinished work in the same corpus. When a host supplies
   the original assignments, retries check the same source list (#418).

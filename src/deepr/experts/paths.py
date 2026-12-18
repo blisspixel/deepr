@@ -16,7 +16,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from filelock import FileLock
+
 from deepr.utils.security import InvalidInputError, reserved_windows_device_stem, sanitize_name, validate_path
+
+
+def expert_names_lock(root: Path) -> FileLock:
+    """Serialize filed-name changes and display-name allocation across the fleet."""
+    return FileLock(str(root / ".profile-names.lock"), timeout=10)
 
 
 def expert_slug(name: str) -> str:

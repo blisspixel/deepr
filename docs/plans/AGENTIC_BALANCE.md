@@ -137,6 +137,11 @@ inferring decision equivalence, superseding advice or better judgment. Review
 prompts remain unreviewed; there is no model dispatch or canonical write. See
 [decision review](../design/decision-review.md).
 
+Models may propose display names. The store serializes name allocation
+and refuses to move an expert with retained work to a different owner key.
+The existence of separate records is enough to stop a directory move.
+No model judges whether those records are safe to discard or reassign.
+
 Generated review and currentness pages project file existence and canonical
 study/brief bindings. Exact note deduplication removes repeated bytes without
 interpreting whether a failure is resolved; old or unbound brief history stays

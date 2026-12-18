@@ -140,6 +140,76 @@ A reviewer still needs to check that the answer changes the recommendation
 only when justified and qualifies the affected claim on withdrawal.
 A transcript identity and speaker check needs its own upstream sample.
 
+## Can a different model use the correction?
+
+**Keep the focused default. Filter records by observation time before
+asking for a historical answer.** All six final answers to the earliest
+question used later knowledge when given a packet covering multiple dates.
+The fresh reader got that question right when the later material was absent.
+One corrected answer leaves a great deal untested.
+
+The [model switch record](artifacts/returning-specialists-2026-12-17/model-switch.json)
+contains the plan, expected fields, prompts, hashes, outputs and usage.
+On `72769fc7`, local `gemma4:26b` received the two October 10 prompts
+from the Qwen recheck unchanged. Both replies proposed the earlier names,
+Hazel and Silas. Both kept the prior standpoint. The parser retained both
+appearances. This component check did not call the CLI or render art.
+
+After the switch we fixed five cases and the expected decision pairs
+before collecting decisions. Each required a parcel and a retry decision,
+including an explicit skip for an unasked field. An amended Oak retry
+instruction and separate Pine permission made the site boundary testable.
+We tried the same five cases twice. In the second pass we reversed source
+order within each topic and across topics, swapped the display names on
+the two readings and reversed the order of conditions. These changes are
+confounded. Each score below counts exact pairs across both passes. The
+repeated cases are dependent. Reasons were excluded from the count.
+
+| Condition | Exact pairs | Calls | Input tokens | Output tokens | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Source text alone | 5/10 | 2 | 1,114 | 384 | 60.1 |
+| Focused reader with procedure | 7/10 | 2 | 1,270 | 354 | 40.6 |
+| Two specialist readings then synthesis | 6/10 | 6 | 3,775 | 474 | 142.4 |
+
+The harness staged and approved a synthetic procedure in an isolated
+playbook store and reopened it in another process. It passed the same
+scope, date checks and counterexamples to the focused reader, both
+specialists and synthesis. The source-only reader received no procedure.
+Each specialist received only its topic's source rows, its general
+standpoint, the shared questions, procedure and a private test code.
+Neither code appeared in an answer. The coordinator received both readings
+and the original sources. This does not test general confidentiality,
+automatic referrals, production packing, or real independent review.
+
+Every condition had a maximum of 896 generated tokens per pass. The
+specialists each had 224 and synthesis had 448. Every request used a
+4,096-token context, temperature zero, seed 17, JSON mode and thinking off.
+Input costs differed. Timings include local request overhead and possible
+model loading. The two initial profile calls added 2,786 input and 919
+output tokens in 74.6 seconds. The earlier Qwen work is accounted for
+separately above. No human effort comparison was made.
+
+The procedure conditions handled Pine and the missing same-kiosk
+permission in both passes. The team skipped the staffed parcel check
+twice. One final answer even described the same-kiosk test as absent
+despite R1. Correct decision fields can conceal an unsupported explanation.
+
+**Five follow-ups after seeing the errors.** We split the cases and
+reused the source-only question. With all records, case A still used the
+amendment before receipt. With just the two records admitted to the
+October 7 assignment, it allowed the 12 kg parcel and marked retry
+permission unknown. Case B, the same service date reassessed on October 15,
+correctly refused both with all records. Cases D and E still failed.
+The reader applied the guest limit to staffed service and contradicted
+its own retry decision. Test each exception separately before expanding.
+
+The five follow-ups used 2,014 input and 507 output tokens in 102.4 seconds.
+The local ledger matched all 17 calls to 51 request, dispatch and return
+events, 10,959 input tokens, 2,638 output tokens and $0.00 in API charges.
+The [offline replay](../../tests/unit/test_experts/test_returning_specialists.py)
+checks the original profile prompts, hashes, exact pair totals and the
+assigned records. Keep these development cases out of future qualification.
+
 ## Recheck and next experiment
 
 Run `python -m pytest tests/unit/test_experts/test_returning_specialists.py -q`

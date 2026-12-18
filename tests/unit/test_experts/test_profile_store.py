@@ -296,6 +296,68 @@ class TestExpertStore:
         with pytest.raises(ValueError, match="not found"):
             store.rename("nonexistent", "new-name")
 
+    @pytest.mark.parametrize("relative", ["self.json", "knowledge/INDEX.md", "beliefs/events.jsonl", "future.json"])
+    def test_retained_files_cannot_be_reassigned_by_rename(self, store, sample_profile, relative):
+        store.save(sample_profile)
+        source = store._get_profile_path(sample_profile.name)
+        original = source.read_bytes()
+        record = source.parent / relative
+        record.write_bytes(b"retained")
+        with pytest.raises(ValueError, match="retained work"):
+            store.rename(sample_profile.name, "moved")
+        assert source.read_bytes() == original and record.read_bytes() == b"retained"
+        assert not store._get_expert_dir("moved").exists()
+
+    def test_rename_cannot_orphan_a_reviewed_procedure(self, store, sample_profile):
+        from deepr.experts.playbooks import PlaybookStore
+
+        store.save(sample_profile)
+        name = sample_profile.name
+        books = PlaybookStore(name, directory=store._get_expert_dir(name))
+        draft = books.propose(title="Retry", applicability="Oak", steps=["Read receipt", "Compare with log"])
+        accepted = books.approve(draft.playbook_id, review_note="Checked for Oak only")
+        with pytest.raises(ValueError, match="retained work"):
+            store.rename(name, "moved")
+        reopened = PlaybookStore(name, directory=store._get_expert_dir(name))
+        assert reopened.get(draft.playbook_id) == accepted
+        assert not store.exists("moved")
+
+    def test_rename_preserves_an_older_registration_until_migration(self, store, sample_profile):
+        store.save(sample_profile)
+        source = store._get_profile_path(sample_profile.name)
+        legacy = json.loads(source.read_bytes())
+        legacy.update(schema_version=4, extra_data={"note": "keep"})
+        legacy.pop("roster_tier", None)
+        source.write_text(json.dumps(legacy), encoding="utf-8")
+        assert store.rename(sample_profile.name, "renamed")
+        current = json.loads(store._get_profile_path("renamed").read_bytes())
+        assert current == {**legacy, "name": "renamed", "updated_at": current["updated_at"]}
+        assert store.load("renamed").roster_tier == "standard"
+
+    def test_rename_fails_before_move_on_incompatible_schema(self, store, sample_profile):
+        store.save(sample_profile)
+        path = store._get_profile_path(sample_profile.name)
+        data = json.loads(path.read_bytes())
+        data["schema_version"] = PROFILE_SCHEMA_VERSION + 1
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(ValueError):
+            store.rename(sample_profile.name, "moved")
+        assert json.loads(path.read_bytes()) == data
+        assert not store.exists("moved")
+
+    def test_failed_rename_restores_original_profile(self, store, sample_profile, monkeypatch):
+        store.save(sample_profile)
+        path = store._get_profile_path(sample_profile.name)
+        before = path.read_bytes()
+
+        def fail_write(*args, **kwargs):
+            raise OSError("No space")
+
+        monkeypatch.setattr("deepr.utils.atomic_io.atomic_write_json", fail_write)
+        with pytest.raises(OSError, match="No space"):
+            store.rename(sample_profile.name, "moved")
+        assert path.read_bytes() == before and not store._get_expert_dir("moved").exists()
+
     def test_rename_existing_target_raises(self, store, sample_profile):
         """Test rename raises if target exists."""
         store.save(sample_profile)
