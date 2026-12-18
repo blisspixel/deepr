@@ -24,12 +24,18 @@ def client():
 
 @pytest.fixture
 def fleet(tmp_path, monkeypatch):
-    monkeypatch.setattr(expert_paths, "canonical_expert_dir", lambda name, base_path=None: tmp_path / name)
+    """Point the expert root at a temporary folder, keeping the real name-to-folder rule."""
+    real = expert_paths.canonical_expert_dir
+    monkeypatch.setattr(expert_paths, "canonical_expert_dir", lambda name, base_path=None: real(name, tmp_path))
     return tmp_path
 
 
+def _folder(fleet, name: str):
+    return expert_paths.canonical_expert_dir(name)
+
+
 def test_history_lists_recorded_changes_newest_first(client, fleet) -> None:
-    store = BeliefStore("Atlas", storage_dir=fleet / "Atlas" / "beliefs")
+    store = BeliefStore("Atlas", storage_dir=_folder(fleet, "Atlas") / "beliefs")
     first, _ = store.add_belief(Belief(claim="The gateway retries uploads", confidence=0.7), dedup=False)
     store.add_belief(Belief(claim="Quorum size is three", confidence=0.8), dedup=False)
     store.archive_belief(first.id, reason="Superseded")
@@ -45,7 +51,7 @@ def test_history_lists_recorded_changes_newest_first(client, fleet) -> None:
 
 
 def test_history_is_empty_for_an_expert_with_no_recorded_claims(client, fleet) -> None:
-    (fleet / "Atlas").mkdir()
+    _folder(fleet, "Atlas").mkdir()
 
     response = client.get("/api/experts/Atlas/history")
 
