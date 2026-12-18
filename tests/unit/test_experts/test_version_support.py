@@ -283,3 +283,13 @@ def test_verified_paraphrases_preserve_both_sources_on_the_exact_target(tmp_path
     after = _packet(reopened, reopened.iter_events()[-1].timestamp)
     assert after["claim"] == "Upload limit is 32 MB"
     assert after["evidence_refs"] == [ORIGINAL, NOTICE]
+
+
+def test_same_form_ignores_case_punctuation_and_articles_only():
+    from deepr.experts.belief_support import same_claim_form
+
+    assert same_claim_form("Python is a popular language.", "python is popular language")
+    assert not same_claim_form("Retries failed uploads", "Retries failed downloads")
+    assert not same_claim_form("Supports v2.1", "Supports v2.2")
+    assert not same_claim_form("The API is stable", "The API is not stable")
+    assert not same_claim_form("", "")
