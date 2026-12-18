@@ -266,3 +266,41 @@ def test_rebuild_refuses_hardlinked_or_unindexed_excerpts(tmp_path, knowledge):
     linked.unlink()
     corpus.index_path.unlink()
     assert write_knowledge_view(tmp_path, **knowledge) == index
+
+
+@pytest.mark.parametrize("mechanism", ["line one.\r\nline two.", "line one.\rline two.", "line one.\nline two."])
+def test_carriage_returns_do_not_make_an_unchanged_view_conflict(tmp_path, knowledge, mechanism):
+    """A page was written as bytes and reread as text, so it never equalled itself."""
+    knowledge["study"].outcomes[0].findings[0].payload = {"mechanism": mechanism}
+
+    index = write_knowledge_view(tmp_path, **knowledge)
+
+    assert write_knowledge_view(tmp_path, **knowledge) == index
+    _identity, pages = build_knowledge_view(**knowledge)
+    assert "\r" not in "".join(pages.values())
+    assert "line one.\nline two." in "\n".join(pages.values())
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Real title\n\n## Sources\n\n- Injected heading and list",
+        "Real title\nForged\n======",
+        "Real title\r\n# Top level",
+    ],
+)
+def test_recorded_text_cannot_add_headings_to_a_page(knowledge, title):
+    baseline_identity, baseline = build_knowledge_view(**knowledge)
+    knowledge["study"].outcomes[0].findings[0].title = title
+
+    _identity, pages = build_knowledge_view(**knowledge)
+
+    def headings(rendered: dict[str, str]) -> list[int]:
+        return sorted(
+            sum(1 for line in text.split("\n") if re.match(r" {0,3}(#{1,6}\s|=+\s*$|-+\s*$)", line))
+            for name, text in rendered.items()
+            if name.endswith(".md")
+        )
+
+    assert headings(pages) == headings(baseline)
+    assert baseline_identity

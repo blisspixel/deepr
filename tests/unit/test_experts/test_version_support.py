@@ -208,6 +208,50 @@ def test_different_wording_and_lower_confidence_cannot_upgrade_the_source_tier(t
     assert retained.supporting_refs == [ORIGINAL]
 
 
+def test_same_tier_near_match_without_numbers_cannot_lift_the_retained_ceiling(tmp_path):
+    """Uploads and downloads differ by one word. A second source for one is not a second source for the other."""
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    kept, _ = store.add_belief(
+        Belief(
+            claim="The gateway retries failed uploads automatically after a timeout",
+            confidence=0.9,
+            decay_rate=0,
+            evidence_refs=["https://vendor-a.example/doc"],
+        )
+    )
+    assert kept.get_current_confidence() == 0.60
+
+    retained, change = store.add_belief(
+        Belief(
+            claim="The gateway retries failed downloads automatically after a timeout",
+            confidence=0.5,
+            decay_rate=0,
+            evidence_refs=["https://forum-b.example/post"],
+        )
+    )
+
+    assert retained.id == kept.id and change is None
+    assert retained.claim.count("uploads") == 1
+    assert retained.supporting_refs == ["https://vendor-a.example/doc"]
+    assert retained.get_current_confidence() == 0.60
+
+
+def test_identical_wording_still_gains_a_second_source(tmp_path):
+    store = BeliefStore("Test", storage_dir=tmp_path)
+    claim = "The gateway retries failed uploads automatically after a timeout"
+    store.add_belief(Belief(claim=claim, confidence=0.9, decay_rate=0, evidence_refs=["https://vendor-a.example/doc"]))
+
+    retained, change = store.add_belief(
+        Belief(
+            claim=f"  {claim.upper()}  ", confidence=0.5, decay_rate=0, evidence_refs=["https://forum-b.example/post"]
+        )
+    )
+
+    assert change is not None
+    assert retained.supporting_refs == ["https://vendor-a.example/doc", "https://forum-b.example/post"]
+    assert retained.get_current_confidence() == 0.80
+
+
 def test_acquire_retain_and_replay_use_one_publisher(tmp_path):
     from deepr.cli.commands.semantic.expert_study import _default_origin_key
     from deepr.experts.corpus_acquire import _origin_key_for
@@ -239,3 +283,13 @@ def test_verified_paraphrases_preserve_both_sources_on_the_exact_target(tmp_path
     after = _packet(reopened, reopened.iter_events()[-1].timestamp)
     assert after["claim"] == "Upload limit is 32 MB"
     assert after["evidence_refs"] == [ORIGINAL, NOTICE]
+
+
+def test_same_form_ignores_case_punctuation_and_articles_only():
+    from deepr.experts.belief_support import same_claim_form
+
+    assert same_claim_form("Python is a popular language.", "python is popular language")
+    assert not same_claim_form("Retries failed uploads", "Retries failed downloads")
+    assert not same_claim_form("Supports v2.1", "Supports v2.2")
+    assert not same_claim_form("The API is stable", "The API is not stable")
+    assert not same_claim_form("", "")

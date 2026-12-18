@@ -65,6 +65,9 @@ def create_local_expert_request(data, experts_dir, validate_name):
         with expert_names_lock(root):
             if store.exists(name):
                 return jsonify({"error": "Expert already exists"}), 409
+            if other := store.name_collision(name):
+                # A differently named expert already owns the folder this name maps to.
+                return jsonify({"error": f"Name is too close to the existing expert '{other}'"}), 409
             store.save(profile)
         if not profile_only:
             start_formation(profile)

@@ -87,3 +87,23 @@ def event_support(after: dict[str, Any], before: dict[str, Any] | None) -> dict[
     if before is not None:
         result["prior_trust_ceiling"] = recorded_ceiling(before)
     return result
+
+
+_ARTICLES = frozenset({"a", "an", "the"})
+_FORM_TOKEN_RE = re.compile(r"[^\W_]+(?:[.'\-/][^\W_]+)*", re.UNICODE)
+
+
+def same_claim_form(first: str, second: str) -> bool:
+    """Whether two claims are the same words, apart from case, punctuation and articles.
+
+    This compares form only. It makes no judgment about meaning: "uploads" and
+    "downloads" differ by one word and are different claims, so a source for one
+    is never counted as a second source for the other. Deciding that two
+    differently worded claims agree belongs to a semantic check, not this one.
+    """
+
+    def form(text: str) -> list[str]:
+        return [word for word in _FORM_TOKEN_RE.findall(text.casefold()) if word not in _ARTICLES]
+
+    left = form(first)
+    return bool(left) and left == form(second)

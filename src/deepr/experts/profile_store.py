@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import shutil
+import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,7 +31,7 @@ from filelock import FileLock
 from deepr.experts.metered_mutation_gate import require_metered_expert_mutation
 from deepr.experts.paths import expert_names_lock, expert_slug
 from deepr.utils.paths import is_junction
-from deepr.utils.security import is_contained_path
+from deepr.utils.security import InvalidInputError, is_contained_path
 
 if TYPE_CHECKING:
     from deepr.experts.profile import ExpertProfile
@@ -186,6 +188,45 @@ def _profile_schema_version(data: dict[str, Any]) -> int:
 # =============================================================================
 
 
+class ExpertNameCollision(ValueError):
+    """A new name maps to the directory of an expert filed under another name."""
+
+    def __init__(self, requested: str, filed: str):
+        super().__init__(
+            f"Expert name {requested!r} is too close to the existing expert {filed!r}. "
+            "They would share one directory. Choose a more distinct name."
+        )
+        self.requested = requested
+        self.filed = filed
+
+
+_NAME_SEPARATORS = re.compile(r"[\s_\-]+")
+
+
+def _name_key(name: str) -> str:
+    return _NAME_SEPARATORS.sub(" ", unicodedata.normalize("NFKC", name).casefold()).strip()
+
+
+def same_expert_name(requested: str, filed: str) -> bool:
+    """Whether ``requested`` refers to the expert filed as ``filed``.
+
+    Case, spacing, hyphens and underscores are not identity, so the directory
+    form of a plain name still finds its expert. Other characters are: the
+    directory name drops them, which is why "C# Expert" and "C++ Expert" can
+    land in one directory while being different experts. The exact directory
+    name of the filed expert is always accepted, because interfaces address
+    an expert by it.
+    """
+    if not isinstance(requested, str) or not isinstance(filed, str):
+        return False
+    if _name_key(requested) == _name_key(filed):
+        return True
+    try:
+        return requested.strip().lower() == expert_slug(filed)
+    except InvalidInputError:
+        return False
+
+
 class ExpertStore:
     """Storage layer for expert profiles.
 
@@ -308,6 +349,23 @@ class ExpertStore:
     # CRUD operations
     # =========================================================================
 
+    def filed_name(self, name: str) -> str | None:
+        """The name recorded in the directory ``name`` maps to, if one is readable."""
+        directory = self.find_existing_dir(name)
+        if directory is None:
+            return None
+        try:
+            with open(directory / "profile.json", encoding="utf-8") as handle:
+                stored = json.load(handle).get("name")
+        except (OSError, ValueError, AttributeError):
+            return None
+        return stored if isinstance(stored, str) and stored.strip() else None
+
+    def _other_owner(self, name: str) -> str | None:
+        """Return the filed name when ``name`` maps to a different expert's directory."""
+        stored = self.filed_name(name)
+        return stored if stored is not None and not same_expert_name(name, stored) else None
+
     def save(self, profile: ExpertProfile) -> None:
         """Save expert profile to disk.
 
@@ -316,8 +374,16 @@ class ExpertStore:
 
         Args:
             profile: ExpertProfile instance to save
+
+        Raises:
+            ExpertNameCollision: another expert is already filed in the
+                directory this name maps to.
         """
-        # Import here to avoid circular import
+        # A write is held to the name itself. The directory form is a lookup
+        # convenience and must not let a new "Caf" replace a filed "Café".
+        filed = self.filed_name(profile.name)
+        if filed is not None and _name_key(filed) != _name_key(profile.name):
+            raise ExpertNameCollision(profile.name, filed)
 
         profile.updated_at = datetime.now(UTC)
 
@@ -375,6 +441,12 @@ class ExpertStore:
 
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
+
+        # Different names can map to one directory. Answering a request for
+        # one expert with another expert's record is worse than not found.
+        stored_name = data.get("name") if isinstance(data, dict) else None
+        if isinstance(stored_name, str) and stored_name.strip() and not same_expert_name(name, stored_name):
+            return None
 
         # Apply migrations if needed
         if migrate:
@@ -488,9 +560,17 @@ class ExpertStore:
             name: Expert name
 
         Returns:
-            True if expert profile exists
+            True if a profile for this expert exists. A different expert
+            filed in the directory this name maps to does not count.
         """
-        return self._get_profile_path(name).exists()
+        directory = self.find_existing_dir(name)
+        if directory is None or not (directory / "profile.json").exists():
+            return False
+        return self._other_owner(name) is None
+
+    def name_collision(self, name: str) -> str | None:
+        """The filed name of a different expert that already occupies this name's directory."""
+        return self._other_owner(name)
 
     @staticmethod
     def _require_profile_only(directory: Path) -> None:

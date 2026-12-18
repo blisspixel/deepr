@@ -38,8 +38,8 @@ def _write(path, payload: str) -> None:
     path.write_text(payload, encoding="utf-8")
 
 
-def _study() -> StudyResult:
-    result = StudyResult(expert_name="Round Trip Expert")
+def _study(expert_name: str = "Round Trip Expert") -> StudyResult:
+    result = StudyResult(expert_name=expert_name)
     result.limitations = ["one source was skipped"]
     result.outcomes = [
         LensOutcome(
@@ -231,7 +231,7 @@ class TestBriefRefusesEmptyResult:
             ),
             encoding="utf-8",
         )
-        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study().to_dict()))
+        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study("Subject").to_dict()))
 
         async def empty_brief(**_kwargs):
             return ExpertBrief(expert_name="Subject", limitations=["synthesis timed out"])
@@ -305,7 +305,7 @@ class TestBriefRefusesEmptyResult:
             ),
             encoding="utf-8",
         )
-        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study().to_dict()))
+        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study("Subject").to_dict()))
 
         async def uncited_brief(**_kwargs):
             brief = ExpertBrief(expert_name="Subject")
@@ -357,7 +357,7 @@ class TestBriefRefusesEmptyResult:
         history = home / "Subject" / "hold" / "history.json"
         history.parent.mkdir(parents=True)
         history.write_text("{not json", encoding="utf-8")
-        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study().to_dict()))
+        _write(home / "Subject" / "noticed" / "current.json", json.dumps(_study("Subject").to_dict()))
 
         called: list[object] = []
         monkeypatch.setattr(
@@ -435,3 +435,26 @@ class TestRetainRefusesNonUtf8:
         assert result.exit_code == 2
         assert "UTF-8" in result.output
         assert added == []
+
+    def test_another_experts_study_is_refused(self, profile, tmp_path, capsys):
+        """A peer's reading must not become this expert's brief and positions."""
+        foreign = _study().to_dict()
+        foreign["expert"] = "Peer Specialist"
+        elsewhere = tmp_path / "peer.json"
+        _write(elsewhere, json.dumps(foreign))
+
+        with pytest.raises(SystemExit) as exit_info:
+            _load_study_result(profile, str(elsewhere))
+
+        assert exit_info.value.code == 2
+        err = capsys.readouterr().err
+        assert 'belongs to "Peer Specialist", not "Round Trip Expert"' in err
+        assert 'deepr expert study "Round Trip Expert"' in err
+
+    def test_the_directory_form_of_the_owner_is_still_the_owner(self, profile, tmp_path):
+        same = _study().to_dict()
+        same["expert"] = "round_trip_expert"
+        elsewhere = tmp_path / "same.json"
+        _write(elsewhere, json.dumps(same))
+
+        assert _load_study_result(profile, str(elsewhere)).findings

@@ -27,6 +27,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name has no usable letters or numbers is refused, and two simultaneous
   requests for one name can no longer both succeed.
 - The average cost per job is computed from the jobs' own recorded costs.
+- A history view now includes a relationship only if the expert had
+  recorded it by the cutoff. A relationship written later with an earlier
+  observation date no longer appears in the past.
+- A history comparison reports a claim that was added and archived
+  between the two cutoffs, instead of leaving it out.
+- A new expert whose name maps to the folder of a differently named
+  expert is refused, in the CLI and the dashboard, instead of replacing
+  that expert's profile.
+- A study result is applied only to the expert it was written for.
+- A second source raises a claim's support ceiling only when it backs
+  the same wording. A near match such as "uploads" against "downloads"
+  no longer counts.
+- Several revisions of one document count as one origin in research
+  team results.
+- A reviewed playbook cannot lose the record of what was reviewed, and
+  its revisions must be in the order they were written.
+- The linked knowledge view regenerates when its text contains carriage
+  returns, and recorded titles can no longer add headings to a page. The
+  view format moved to a new version, so existing views are kept and a
+  new one is written beside them.
+- Saving a profile card after a long standpoint no longer reports a
+  change of standpoint that did not happen.
+- The MCP `deepr_expert_absorb` tool refuses metered work outright, as
+  documented, including dry runs.
+- Error text returned to MCP clients and written to logs no longer
+  carries Google, GitHub or unprefixed `sk-` keys, bearer values, or the
+  account name inside a home folder path.
 
 ## [2.51.26] - 2026-12-17
 

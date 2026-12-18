@@ -356,3 +356,21 @@ def test_request_body_helpers_are_strict() -> None:
     assert request_body.page_window({"limit": "-1", "offset": "-9"}, default_limit=20, max_limit=50) == (1, 0)
     assert request_body.page_window({}, default_limit=20, max_limit=50) == (20, 0)
     assert request_body.page_window({"limit": "999"}, default_limit=20, max_limit=50) == (50, 0)
+
+
+def test_a_name_that_maps_to_another_experts_folder_is_a_conflict(client, tmp_path, monkeypatch) -> None:
+    from deepr.experts.paths import expert_slug
+
+    first, second = "Kiosk Risk", "Kiosk (Risk)"
+    assert expert_slug(first) == expert_slug(second)
+    monkeypatch.setattr(web_app, "_experts_dir", tmp_path / "experts")
+    assert client.post("/api/experts", json={"name": first, "profile_only": True}).status_code == 201
+    profile = next((tmp_path / "experts").glob("*/profile.json"))
+    before = profile.read_bytes()
+
+    response = client.post("/api/experts", json={"name": second, "profile_only": True})
+
+    assert response.status_code == 409
+    assert first in response.get_json()["error"]
+    assert profile.read_bytes() == before
+    assert client.post("/api/experts", json={"name": first, "profile_only": True}).status_code == 409

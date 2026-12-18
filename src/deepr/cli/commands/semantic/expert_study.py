@@ -816,7 +816,20 @@ def _load_study_result(profile: Any, from_study: str | None) -> Any:
         sys.exit(2)
 
     payload = json.loads(path.read_text(encoding="utf-8"))
-    return StudyResult.from_dict(payload, expert_name=profile.name)
+    result = StudyResult.from_dict(payload, expert_name=profile.name)
+    # A study keeps the name of the expert that read the sources. Building one
+    # expert's brief and positions from another's reading would file a peer's
+    # findings under the wrong owner.
+    from deepr.experts.profile_store import same_expert_name
+
+    if not same_expert_name(result.expert_name, profile.name):
+        click.echo(
+            f'Error: the study at {path} belongs to "{result.expert_name}", not "{profile.name}". '
+            f'Next: deepr expert study "{profile.name}"',
+            err=True,
+        )
+        sys.exit(2)
+    return result
 
 
 @expert.command(name="notebook")

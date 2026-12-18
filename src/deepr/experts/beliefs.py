@@ -17,7 +17,7 @@ from deepr.experts.belief_edges import EDGE_TYPES, Edge
 from deepr.experts.belief_snapshot import BeliefStoreConflictError as BeliefStoreConflictError
 from deepr.experts.belief_snapshot import BeliefStoreError as BeliefStoreError
 from deepr.experts.belief_snapshot import SnapshotGuard, load_snapshot, save_snapshot, transactional
-from deepr.experts.belief_support import event_support, independent_source_count, trust_ceiling
+from deepr.experts.belief_support import event_support, independent_source_count, same_claim_form, trust_ceiling
 from deepr.experts.maker_checker import strongest_grounding_event
 from deepr.utils.atomic_io import append_jsonl_durable
 
@@ -1165,12 +1165,11 @@ class BeliefStore:
             return self.beliefs[existing.id], change
 
         if self.conflict_resolution == ConflictResolution.HIGHER_CONFIDENCE:
-            # Defer ambiguous versions and quantities. This guard makes no
-            # judgment on whether the alternative contradicts the retained text.
+            # A near match in wording routed the pair here. Only the same form of
+            # words lets a weaker claim's sources count toward the retained one.
             new_wins = new.get_current_confidence() > existing.get_current_confidence()
-            if not new_wins and new.claim != existing.claim:
-                if any(ch.isdecimal() for ch in new.claim + existing.claim) or new.trust_class != existing.trust_class:
-                    return existing, None
+            if not new_wins and not same_claim_form(new.claim, existing.claim):
+                return existing, None
             change = self._corroborate_belief(
                 existing,
                 new,

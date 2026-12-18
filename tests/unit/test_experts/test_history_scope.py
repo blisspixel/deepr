@@ -14,7 +14,7 @@ LATE = datetime(2026, 10, 10, tzinfo=UTC)
 
 
 def _edge(store, source, when):
-    edge = Edge(source, "target", "supports", temporal_contexts=[{"observed_at": when.isoformat()}])
+    edge = Edge(source, "target", "supports", temporal_contexts=[{"observed_at": when.isoformat()}], created_at=when)
     store.edges[edge.key()] = edge
 
 

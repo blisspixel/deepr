@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from deepr.experts.study_contracts import StudyResult
 from deepr.utils.atomic_io import atomic_write_text
 
 MARKER = "<!-- deepr:knowledge-view-v1 -->"
-RENDERER_VERSION = "deepr-knowledge-reader-v3"
+RENDERER_VERSION = "deepr-knowledge-reader-v4"
 
 
 def _json(value: Any) -> str:
@@ -32,8 +33,20 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+_FORGED_HEADING = re.compile(r"^([ \t]{0,3})(#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)", re.MULTILINE)
+
+
 def _text(value: Any) -> str:
-    return html.escape(str(value)).replace("[", "\\[").replace("]", "\\]")
+    """Render recorded or model-authored text as inert Markdown.
+
+    Links cannot be formed because brackets are escaped. Line endings are
+    normalized so a carriage return in a source never makes a page differ
+    from itself, and a line that would start a heading is escaped so text
+    cannot add sections to a page.
+    """
+    text = html.escape(str(value)).replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("[", "\\[").replace("]", "\\]")
+    return _FORGED_HEADING.sub(lambda match: f"{match.group(1)}\\{match.group(2)}", text)
 
 
 def _page(kind: str, identity: str) -> str:
@@ -41,7 +54,7 @@ def _page(kind: str, identity: str) -> str:
 
 
 def _document(title: str, lines: list[str]) -> str:
-    return "\n".join([MARKER, f"# {_text(title)}", "", *lines, ""])
+    return "\n".join([MARKER, f"# {' '.join(_text(title).split())}", "", *lines, ""])
 
 
 def _recorded_limits(study: StudyResult, brief: ExpertBrief, binding: str) -> list[str]:
@@ -508,7 +521,9 @@ def write_knowledge_view(
         path = target / relative
         if path.resolve() != directory.resolve() / path.relative_to(directory):
             raise ValueError("Knowledge output escapes the expert directory")
-        if path.exists() and path.read_text(encoding="utf-8") != text:
+        # Compare bytes. Reading as text translates line endings, which made
+        # an unchanged page look edited.
+        if path.exists() and path.read_bytes() != text.encode("utf-8"):
             raise ValueError(f"Knowledge view changed or has conflicting content: {path}")
     for relative, text in pages.items():
         path = target / relative

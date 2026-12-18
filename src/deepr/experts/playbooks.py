@@ -208,11 +208,21 @@ def _validate_lifecycle(item: ProceduralPlaybook) -> None:
         (STATUS_REVIEWED, "deprecated"): STATUS_DEPRECATED,
     }
     status: str | None = None
+    bound = False
+    previous_at = ""
     for event in item.revision_history:
         if event.from_status != status or transitions.get((status, event.event_type)) != event.to_status:
             raise PlaybookError("Invalid playbook revision sequence.")
         if event.content_sha256 and event.content_sha256 != _procedure_digest(item):
             raise PlaybookError("Procedure differs from the recorded revision.")
+        # A record written before digests existed has none. Once one event binds
+        # the procedure, a later event without one means the binding was removed.
+        if bound and not event.content_sha256:
+            raise PlaybookError("A later revision dropped the recorded procedure digest.")
+        bound = bound or bool(event.content_sha256)
+        if previous_at and event.at and event.at < previous_at:
+            raise PlaybookError("Playbook revisions are not in the order they were recorded.")
+        previous_at = event.at or previous_at
         if event.event_type == "approved" and event.note != item.review_note:
             raise PlaybookError("Review note differs from the approval.")
         if event.event_type == "deprecated" and (not event.note or event.note != item.deprecation_reason):

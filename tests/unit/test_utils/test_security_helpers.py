@@ -335,3 +335,44 @@ class TestSanitizeUrlForLogging:
         assert sanitize_url_for_logging("") == "<invalid-url>"
         assert sanitize_url_for_logging("   ") == "<invalid-url>"
         assert sanitize_url_for_logging(":::not-a-url:::") == "<invalid-url>"
+
+
+class TestSecretShapesLeaveErrorText:
+    """Error text crosses the MCP boundary, so a secret shape in it must not."""
+
+    @staticmethod
+    def _clean(text: str) -> str:
+        from deepr.utils.security import sanitize_log_message
+
+        return sanitize_log_message(text)
+
+    def test_credentials_are_removed_whatever_the_vendor(self):
+        body = "A1b2C3d4" * 4
+        for secret in (
+            "sk-" + body,
+            "sk-or-v1-" + body,
+            "AIza" + body,
+            "ghp_" + body,
+            "github_pat_" + body,
+        ):
+            cleaned = self._clean(f"request failed for {secret} at endpoint")
+            assert body not in cleaned
+            assert "request failed for" in cleaned and "at endpoint" in cleaned
+
+    def test_authorization_values_are_removed(self):
+        value = "A1b2C3d4" * 3
+        cleaned = self._clean(f"header Authorization: Bearer {value} was rejected")
+        assert value not in cleaned
+        assert "Bearer [REDACTED]" in cleaned
+
+    def test_the_account_name_is_removed_from_paths(self):
+        windows = self._clean(r"cannot open C:\Users\jordan\.deepr\experts\x\profile.json")
+        posix = self._clean("cannot open /home/jordan/.deepr/experts/x/profile.json")
+        mac = self._clean("cannot open /Users/jordan/.deepr/experts/x/profile.json")
+        for cleaned in (windows, posix, mac):
+            assert "jordan" not in cleaned
+            assert "profile.json" in cleaned
+
+    def test_ordinary_text_is_left_alone(self):
+        text = "Expert 'Kiosk risk' not found; ask-me and risk-based words stay."
+        assert self._clean(text) == text

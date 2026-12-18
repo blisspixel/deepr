@@ -195,6 +195,72 @@ class TestTheShiftHistory:
         assert "An earlier reading." in completion.prompt
 
 
+class TestALongEstablishedStandpoint:
+    """A standpoint written before the 900 character bound must stay usable.
+
+    The prompt shows a bounded excerpt and the model can only return bounded
+    text, so the full prior can never come back verbatim. Seven of twenty
+    five working cards were longer than the bound and could not be refreshed.
+    """
+
+    LONG = "Policy applies per site and per date. " * 30
+
+    def _seed(self, expert_home):
+        _write_brief(expert_home, "Subject")
+        directory = expert_home / "Subject"
+        (directory / "self.json").write_text(
+            json.dumps({"expert_name": "Subject", "chosen_name": "Keel", "standpoint": self.LONG}),
+            encoding="utf-8",
+        )
+        return directory
+
+    def test_keeping_the_shown_standpoint_preserves_the_full_original(self, profile, expert_home, monkeypatch):
+        directory = self._seed(expert_home)
+        assert len(self.LONG) > 900
+        shown = " ".join(self.LONG[:900].split())
+        _stub_backend(monkeypatch, _reply(standpoint=shown, shift_from_prior="", shift_because=""))
+
+        result = CliRunner().invoke(expert, ["profile", "Subject"])
+
+        assert result.exit_code == 0, result.output
+        written = json.loads((directory / "self.json").read_text(encoding="utf-8"))
+        assert written["standpoint"] == self.LONG
+        assert written["shifts"] == []
+
+    def test_a_reasoned_change_from_the_shown_standpoint_is_recorded(self, profile, expert_home, monkeypatch):
+        directory = self._seed(expert_home)
+        shown = " ".join(self.LONG[:900].split())
+        _stub_backend(
+            monkeypatch,
+            _reply(
+                standpoint="Policy also depends on the carrier.",
+                shift_from_prior=shown,
+                shift_because="The carrier addendum.",
+            ),
+        )
+
+        result = CliRunner().invoke(expert, ["profile", "Subject"])
+
+        assert result.exit_code == 0, result.output
+        written = json.loads((directory / "self.json").read_text(encoding="utf-8"))
+        assert written["standpoint"] == "Policy also depends on the carrier."
+        (shift,) = written["shifts"]
+        # The history keeps the whole earlier view, not the excerpt shown.
+        assert shift["was"].split() == self.LONG.split()
+        assert len(shift["was"]) > 900
+        assert shift["because"] == "The carrier addendum."
+
+    def test_an_unexplained_change_is_still_refused(self, profile, expert_home, monkeypatch):
+        directory = self._seed(expert_home)
+        before = (directory / "self.json").read_bytes()
+        _stub_backend(monkeypatch, _reply(standpoint="Something else entirely.", shift_from_prior="", shift_because=""))
+
+        result = CliRunner().invoke(expert, ["profile", "Subject"])
+
+        assert result.exit_code != 0
+        assert (directory / "self.json").read_bytes() == before
+
+
 class TestRefusalsBeforeWriting:
     def test_an_unusable_reply_does_not_destroy_the_shift_history(self, profile, expert_home, monkeypatch):
         """The history is the only unrecomputable thing in the directory."""

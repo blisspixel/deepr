@@ -207,3 +207,58 @@ def test_reread_on_synthesis_rejects_fabricated_or_missing_passages_and_tracks_i
     assert final.mcp_task_status == "completed"
     assert final.take_state == "ready_for_review"
     assert final.expert_updated is False
+
+
+def _claim_on(entry, passage: str) -> LaneEvidenceClaim:
+    return LaneEvidenceClaim(
+        claim=passage,
+        supporting_passage=passage,
+        locator="body",
+        source_sha256=entry.sha256,
+        source_url=entry.url,
+        source_origin=entry.origin_key,
+        observed_at=entry.fetched_at,
+    )
+
+
+def test_two_revisions_of_one_origin_are_one_independent_source(tmp_path: Path):
+    """The same publisher saying a thing twice does not corroborate it."""
+    corpus = CorpusStore("Revisions", storage_dir=tmp_path / "corpus")
+    when = "2026-05-01T00:00:00+00:00"
+    first, _ = corpus.add(
+        "Limit is 32 kg. rev1", origin_key="url:vendor.example", url="https://vendor.example/a", fetched_at=when
+    )
+    second, _ = corpus.add(
+        "Limit is 32 kg. rev2", origin_key="url:vendor.example", url="https://vendor.example/a", fetched_at=when
+    )
+    other, _ = corpus.add(
+        "Limit is 32 kg per the regulator.",
+        origin_key="url:regulator.example",
+        url="https://regulator.example/r",
+        fetched_at=when,
+    )
+
+    def synthesize(*entries):
+        packet = ResearchLanePacket(
+            lane_id="one",
+            role="focused",
+            status="completed",
+            claims=tuple(_claim_on(entry, "Limit is 32 kg") for entry in entries),
+        )
+        return synthesize_research_handle(
+            handle_id="take_revisions", mode="focused", question="What is the limit?", packets=[packet], corpus=corpus
+        )
+
+    same_origin = synthesize(first, second)
+    assert len(same_origin.verified_claims) == 2
+    assert same_origin.metrics["independent_origin_count"] == 1
+    assert same_origin.metrics["same_origin_revisions"] == 1
+    assert len(corpus.distinct_origins()) == 2
+
+    two_origins = synthesize(first, second, other)
+    assert two_origins.metrics["independent_origin_count"] == 2
+    assert two_origins.metrics["same_origin_revisions"] == 1
+
+    single = synthesize(first)
+    assert single.metrics["independent_origin_count"] == 1
+    assert single.metrics["same_origin_revisions"] == 0

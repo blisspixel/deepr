@@ -364,6 +364,29 @@ def _reread_verify_claims(
     return verified, rejected, aliases, reread_count
 
 
+def _independent_origin_count(verified: Sequence[VerifiedEvidenceClaim]) -> int:
+    """Count origins behind the verified claims, not copies of them.
+
+    Identical bytes under two addresses are one source. Two retained
+    revisions of one origin are also one source: the same publisher saying
+    a thing twice does not corroborate it.
+    """
+    parent: dict[tuple[str, str], tuple[str, str]] = {}
+
+    def find(node: tuple[str, str]) -> tuple[str, str]:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for claim in verified:
+        content = ("content", claim.canonical_content_hash)
+        origin = ("origin", claim.source_origin or claim.source_url or claim.source_sha256)
+        parent[find(content)] = find(origin)
+    return len({find(("content", claim.canonical_content_hash)) for claim in verified})
+
+
 def _collect_unresolved(packets: Sequence[ResearchLanePacket], question: str) -> tuple[list[str], list[str], list[str]]:
     completed_ids: list[str] = []
     incomplete_ids: list[str] = []
@@ -507,7 +530,8 @@ def synthesize_research_handle(
         "total_cost_usd": total_cost,
         "verified_claim_count": len(verified),
         "rejected_claim_count": len(rejected),
-        "independent_origin_count": len(urls_by_hash),
+        "independent_origin_count": (origin_count := _independent_origin_count(verified)),
+        "same_origin_revisions": len(urls_by_hash) - origin_count,
         "collapsed_syndicated_copies": sum(len(v) - 1 for v in collapsed.values()),
     }
 

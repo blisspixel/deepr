@@ -39,6 +39,7 @@ from deepr.mcp.security.scoped_keys import _FIXED_TOOL_COST_ESTIMATES_USD, _TOOL
 from deepr.mcp.security.tool_allowlist import ResearchMode, ToolAllowlist, ToolCategory
 from deepr.web.expert_v2_api import register_expert_v2_api
 from tests.unit.conversation_fixtures import CompletingExecutor, expert_snapshot
+from tests.unit.test_experts.history_support import record_edges_when_observed
 
 
 class _EmptyExpertStore:
@@ -138,6 +139,7 @@ def _seed_historical_expert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nam
         temporal_contexts=[{"observed_at": "2026-01-10T12:00:00+00:00"}],
     )
     belief_store.edges[dangling.key] = dangling
+    record_edges_when_observed(belief_store)
 
     # Post-cutoff revision (2026-03-01) that must NOT leak into as_of=2026-02-01
     b1.claim = "Protocol v2 raised quorum size to 4"

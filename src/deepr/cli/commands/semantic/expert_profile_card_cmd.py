@@ -42,6 +42,7 @@ from deepr.experts.expert_profile_card import (
     ExpertProfile,
     build_profile_prompt,
     parse_profile,
+    shown_prior_standpoint,
 )
 from deepr.experts.model_provenance import record as provenance_record
 from deepr.experts.paths import canonical_expert_dir, expert_names_lock
@@ -121,7 +122,7 @@ def _save_card(
     if not profile.has_standpoint:
         raise ValueError("The model returned no usable standpoint.")
     if prior and prior.has_standpoint and len(profile.shifts) == len(prior.shifts):
-        if " ".join(prior.standpoint.split()) != profile.standpoint:
+        if shown_prior_standpoint(prior) != profile.standpoint:
             raise ValueError("The proposed standpoint changed without a reason.")
         profile.standpoint = prior.standpoint
     directory = canonical_expert_dir(profile.expert_name)

@@ -13,6 +13,9 @@ Invariants:
   retained revision evidence (for example, a legacy belief without an event
   log), its historical status is marked ``"unknown"`` and live store fields are
   never copied into the strict packet.
+- A relationship is included only if this store had recorded it at or before
+  the cutoff. The observation time inside a temporal context is supplied by
+  the writer and may be earlier than the write, so it cannot place a record.
 - Existing ``temporal_edges`` qualifier APIs remain untouched.
 """
 
@@ -311,8 +314,11 @@ def _pack_edge(
     *,
     source: dict[str, Any],
     target: dict[str, Any],
+    recorded_until: datetime,
 ) -> dict[str, Any]:
-    provenance, unattributed = filter_edge_provenance_for_contexts(edge, contexts, filters_active=True)
+    provenance, unattributed = filter_edge_provenance_for_contexts(
+        edge, contexts, filters_active=True, recorded_until=recorded_until
+    )
     sorted_contexts = sorted(
         (dict(ctx) for ctx in contexts),
         key=lambda ctx: (
@@ -347,7 +353,13 @@ _EdgeMatch = tuple[Edge, list[dict[str, str]]]
 
 def _pack_match(match: _EdgeMatch, view: _Cutoff) -> dict[str, Any]:
     edge, contexts = match
-    return _pack_edge(edge, contexts, source=view.endpoint(edge.src_id), target=view.endpoint(edge.dst_id))
+    return _pack_edge(
+        edge,
+        contexts,
+        source=view.endpoint(edge.src_id),
+        target=view.endpoint(edge.dst_id),
+        recorded_until=view.at,
+    )
 
 
 def _collect_matched_edges(
@@ -372,7 +384,8 @@ def _collect_matched_edges(
         contexts = [
             dict(ctx)
             for ctx in edge.temporal_contexts
-            if _context_matches(
+            if edge.context_recorded_by(ctx, observed_until_dt)
+            and _context_matches(
                 ctx,
                 valid_at=valid_at_dt,
                 observed_since=observed_since_dt,
@@ -470,6 +483,7 @@ def _diff_belief_maps(
     revised: list[dict[str, Any]] = []
     archived: list[dict[str, Any]] = []
     restored: list[dict[str, Any]] = []
+    added_then_archived: list[dict[str, Any]] = []
     unchanged_count = 0
 
     for bid in sorted(set(before_map) | set(after_map)):
@@ -479,6 +493,9 @@ def _diff_belief_maps(
         a_status = after["status"] if after is not None else None
         if b_status is None and a_status == "open" and after is not None:
             added.append(after)
+        elif b_status is None and a_status == "archived" and after is not None:
+            # Created and withdrawn inside the window: absent at both ends, but it happened.
+            added_then_archived.append(after)
         elif b_status == "open" and a_status == "archived" and before is not None and after is not None:
             archived.append({"belief_id": bid, "before": before, "after": after})
         elif b_status == "archived" and a_status == "open" and before is not None and after is not None:
@@ -511,6 +528,7 @@ def _diff_belief_maps(
         "revised": revised,
         "archived": archived,
         "restored": restored,
+        "added_then_archived": added_then_archived,
         "unchanged_count": unchanged_count,
     }
 
@@ -621,6 +639,7 @@ def diff_historical_evidence(
             "beliefs_revised": len(belief_diff["revised"]),
             "beliefs_archived": len(belief_diff["archived"]),
             "beliefs_restored": len(belief_diff["restored"]),
+            "beliefs_added_then_archived": len(belief_diff["added_then_archived"]),
             "beliefs_unchanged": belief_diff["unchanged_count"],
             "edges_added": edge_diff["total_added"],
             "edges_removed": edge_diff["total_removed"],
