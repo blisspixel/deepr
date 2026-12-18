@@ -263,7 +263,10 @@ export default function Settings() {
                     </Label>
                   </div>
                 </div>
-                <div className="flex justify-end">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs text-muted-foreground">
+                    These defaults apply to new research requests and last until the server restarts.
+                  </p>
                   <Button onClick={handleSave} loading={updateMutation.isPending}>
                     Save
                   </Button>

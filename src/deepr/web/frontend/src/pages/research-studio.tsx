@@ -102,6 +102,17 @@ export default function ResearchStudio() {
     }
   }, [config?.default_model, initialDraft.draft])
 
+  // The defaults saved in Settings apply to a new request. A restored draft keeps its own choices.
+  const defaultPriority = PRIORITIES.some((candidate) => candidate.value === config?.default_priority)
+    ? (config?.default_priority as number)
+    : 1
+  const defaultWebSearch = config?.enable_web_search === true
+  useEffect(() => {
+    if (initialDraft.draft || !config) return
+    setPriority(defaultPriority)
+    setEnableWebSearch(defaultWebSearch)
+  }, [config, defaultPriority, defaultWebSearch, initialDraft.draft])
+
   useEffect(() => {
     if (!prompt.trim()) {
       if (!invalidPrefill
@@ -262,8 +273,8 @@ export default function ResearchStudio() {
         ? config.default_model
         : DEFAULT_MODEL
     )
-    setPriority(1)
-    setEnableWebSearch(false)
+    setPriority(defaultPriority)
+    setEnableWebSearch(defaultWebSearch)
     setConfirmMeteredCost(false)
     setUploadedFiles([])
     setUploadedFileContents([])
