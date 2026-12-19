@@ -90,10 +90,13 @@ out-of-assignment sources on retry. Still needed are an independently
 checked upstream sample, permissioned referrals across two owners and a
 held-out decision after reviewed transfer (#419). No unattended expansion.
 
-**Installer verification.** The release publishes `SHA256SUMS`, and the
-install scripts and `deepr upgrade` do not yet check the wheel against it.
-The README no longer calls the download verified. Add the comparison with
-offline tests on Windows, Linux and macOS before saying so again.
+**Installer verification.** The install scripts and `deepr upgrade` now hash
+the wheel against the release's `SHA256SUMS` before any change. uv installs
+the checked file, since `uv tool install` ignores a hash in a URL. pipx and
+pip get the URL with the digest and check again. Offline tests cover
+PowerShell and Bash. This is an
+integrity check, not proof of publisher: signed provenance for release assets
+is still open. The first public install after the next tag is the live check.
 
 **Dashboard follow-ups.** Settings defaults are held in server memory. The
 batch route queues jobs that nothing dispatches. Both need a decision

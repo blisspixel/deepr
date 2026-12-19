@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- The install scripts and `deepr upgrade` check the release wheel against
+  the SHA-256 published in that release's `SHA256SUMS`. The scripts
+  download and hash the wheel before any install, repair or uninstall, so
+  a wheel whose bytes differ leaves the existing installation untouched.
+  uv installs the checked file, because `uv tool install` does not check
+  a hash in a URL. pipx and pip receive the URL with the digest and check
+  it themselves. A release with a missing, malformed or conflicting
+  digest for its wheel is refused. This detects a damaged or substituted
+  download. It does not prove who published the release.
+
 ## [2.51.27] - 2026-12-18
 
 ### Fixed

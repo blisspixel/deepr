@@ -200,14 +200,75 @@ if (-not $releaseVersion -or -not $asset) {
 $wheelUrl = [string]$asset.browser_download_url
 Write-Step "Resolved $releaseTag from GitHub Releases."
 
+# --- Check the wheel against the digest the release publishes --------------
+# The wheel is downloaded and hashed here, before anything is installed or
+# removed. This catches a damaged or substituted download. It does not prove
+# who published the release: both files come from the same release.
+$sumsAsset = @($release.assets | Where-Object {
+    $_.name -ceq "SHA256SUMS" -and
+    $_.browser_download_url -is [string] -and
+    $_.browser_download_url.StartsWith($ReleaseAssetPrefix, [System.StringComparison]::Ordinal)
+}) | Select-Object -First 1
+$wheelDigests = @()
+if ($sumsAsset) {
+    try {
+        $sumsResponse = Invoke-WebRequest -Uri ([string]$sumsAsset.browser_download_url) -Headers @{ "User-Agent" = "deepr-installer" } -UseBasicParsing -TimeoutSec 30
+        $sumsText = $sumsResponse.Content
+        if ($sumsText -is [byte[]]) { $sumsText = [System.Text.Encoding]::ASCII.GetString($sumsText) }
+        # One line form only: 64 hex characters, two spaces (or a space and "*"), the file name.
+        $wheelDigests = @(([string]$sumsText) -split "\r?\n" | ForEach-Object {
+            if ($_ -cmatch '^([0-9a-f]{64})(?:  | \*)(.+)$' -and $Matches[2] -ceq $expectedAsset) { $Matches[1] }
+        } | Select-Object -Unique)
+    } catch { $wheelDigests = @() }
+}
+if ($wheelDigests.Count -ne 1) {
+    Write-Err "Error: release $releaseTag publishes no readable SHA-256 checksum for its wheel."
+    Write-Err "No installation changes were made. Retry later, or report the release."
+    exit 1
+}
+$wheelSha256 = [string]$wheelDigests[0]
+$wheelDir = Join-Path ([System.IO.Path]::GetTempPath()) ("deepr-install-" + [guid]::NewGuid().ToString("N"))
+$wheelFile = Join-Path $wheelDir $expectedAsset
+function Remove-WheelDownload { Remove-Item -LiteralPath $wheelDir -Recurse -Force -ErrorAction SilentlyContinue }
+$actualSha256 = ""
+$downloadFailure = ""
+try {
+    [System.IO.Directory]::CreateDirectory($wheelDir) | Out-Null
+    Invoke-WebRequest -Uri $wheelUrl -Headers @{ "User-Agent" = "deepr-installer" } -OutFile $wheelFile -UseBasicParsing -TimeoutSec 900
+    # .NET hashing: no module needs to load, so it works in constrained and non-interactive hosts.
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($wheelFile)
+    try { $hashBytes = $hasher.ComputeHash($stream) } finally { $stream.Dispose(); $hasher.Dispose() }
+    $actualSha256 = -join ($hashBytes | ForEach-Object { $_.ToString("x2") })
+} catch { $actualSha256 = ""; $downloadFailure = $_.Exception.Message }
+if (-not $actualSha256) {
+    Remove-WheelDownload
+    Write-Err "Error: could not download the $releaseTag wheel. No installation changes were made."
+    if ($downloadFailure) { Write-Err "  $downloadFailure" }
+    exit 1
+}
+if ($actualSha256 -cne $wheelSha256) {
+    Remove-WheelDownload
+    Write-Err "Error: the downloaded $releaseTag wheel does not match its published SHA-256."
+    Write-Err "  published: $wheelSha256"
+    Write-Err "  download:  $actualSha256"
+    Write-Err "No installation changes were made. Retry later, or report the release."
+    exit 1
+}
+Write-Step "Wheel matches its published SHA-256 $($wheelSha256.Substring(0, 12))..."
+# uv tool install does not check a hash in a URL, so uv installs the checked
+# file. pipx checks the hash itself, and keeps a source it can reinstall from.
+$wheelSource = if ($manager -eq "uv") { $wheelFile } else { "$wheelUrl#sha256=$wheelSha256" }
+function Exit-Installer($code) { Remove-WheelDownload; exit $code }
+
 function Invoke-ManagedInstall([switch]$Force) {
     $forceArgs = @()
     if ($Force) { $forceArgs = @("--force") }
     $hadLibyamlSetting = Test-Path Env:PYYAML_FORCE_LIBYAML
     try {
         if (-not $hadLibyamlSetting) { $env:PYYAML_FORCE_LIBYAML = "0" }
-        if ($manager -eq "uv") { & uv tool install --python 3.15.2 --managed-python @forceArgs $wheelUrl }
-        else { Invoke-Pipx install --python $pipxPython @forceArgs $wheelUrl }
+        if ($manager -eq "uv") { & uv tool install --python 3.15.2 --managed-python @forceArgs $wheelSource }
+        else { Invoke-Pipx install --python $pipxPython @forceArgs $wheelSource }
     } finally {
         if (-not $hadLibyamlSetting) { Remove-Item Env:PYYAML_FORCE_LIBYAML -ErrorAction SilentlyContinue }
     }
@@ -218,7 +279,7 @@ function Remove-ManagedInstall {
 }
 if ($manager -eq "uv") {
     & uv python install 3.15.2
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE -ne 0) { Exit-Installer $LASTEXITCODE }
 }
 function Test-DeeprWorks {
     if (-not (Get-Command $Cli -ErrorAction SilentlyContinue)) { return $false }
@@ -230,18 +291,19 @@ if ($LASTEXITCODE -ne 0) {
     Write-Warn "Install failed; repairing with the same manager and interpreter ..."
     Remove-ManagedInstall
     Invoke-ManagedInstall
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE -ne 0) { Exit-Installer $LASTEXITCODE }
 }
 if (-not (Test-DeeprWorks)) {
     Write-Warn "$Cli did not run cleanly; attempting one clean reinstall via $manager ..."
     Remove-ManagedInstall
     Invoke-ManagedInstall
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($LASTEXITCODE -ne 0) { Exit-Installer $LASTEXITCODE }
 }
 if (-not (Test-DeeprWorks)) {
     Write-Err "Install completed but '$Cli' still does not run. Check PATH or rerun this installer to repair via $manager."
-    exit 1
+    Exit-Installer 1
 }
+Remove-WheelDownload
 & $Cli --version
 $shownVersion = $true
 
