@@ -388,19 +388,28 @@ def test_batch_submit_rejects_non_openai_model_family(client, monkeypatch):
     queue.enqueue.assert_not_awaited()
 
 
-def test_batch_submit_reports_enqueue_value_error_as_server_failure(client, monkeypatch):
-    queue = MagicMock()
-    queue.enqueue = AsyncMock(side_effect=ValueError("secret queue detail"))
+def test_valid_consented_batch_is_refused_instead_of_left_queued(client, monkeypatch):
+    """Nothing consumes queued jobs, so a batch must not be reported as queued."""
+    queue = MagicMock(enqueue=AsyncMock(return_value=True))
+    coordinator = MagicMock()
+    provider_factory = MagicMock(side_effect=AssertionError("provider must not be constructed"))
     monkeypatch.setattr(web_app, "queue", queue)
+    monkeypatch.setattr(web_app, "research_costs", coordinator)
+    monkeypatch.setattr(web_app, "_default_openai_provider", provider_factory)
 
     response = client.post(
         "/api/jobs/batch",
-        json=_paid_request(jobs=[{"prompt": "Safe item"}]),
+        json=_paid_request(jobs=[{"prompt": "First item"}, {"prompt": "Second item"}]),
     )
 
-    assert response.status_code == 500
-    assert response.get_json() == {"error": "Internal server error"}
-    assert b"secret queue detail" not in response.data
+    assert response.status_code == 501
+    body = response.get_json()
+    assert body["error_code"] == "BATCH_DISPATCH_UNAVAILABLE"
+    assert "not available" in body["error"]
+    assert "jobs" not in body
+    queue.enqueue.assert_not_awaited()
+    coordinator.reserve.assert_not_called()
+    provider_factory.assert_not_called()
 
 
 def test_web_job_responses_redact_provider_lifecycle_metadata(client, monkeypatch):

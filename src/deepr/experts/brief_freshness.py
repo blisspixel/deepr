@@ -277,6 +277,10 @@ def _is_superseded_by_visible(
     ts = _entry_timestamp(successor)
     if ts and parse_iso(ts) > parse_iso(as_of):
         return False, 1
+    # The successor may have been retained before it was named as the replacement.
+    recorded, cutoff = parse_iso(entry.superseded_at), parse_iso(as_of)
+    if recorded is not None and cutoff is not None and recorded > cutoff:
+        return False, 1
     return True, 0
 
 

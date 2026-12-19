@@ -1,5 +1,8 @@
 """Shared HTTP authentication policy tests."""
 
+import pytest
+
+from deepr.security import http_auth
 from deepr.security.http_auth import (
     SharedSecretDecision,
     check_shared_secret,
@@ -103,3 +106,47 @@ def test_env_flag_requires_explicit_truthy_value(monkeypatch) -> None:
     assert env_flag("DEEPR_TEST_FLAG") is True
     monkeypatch.setenv("DEEPR_TEST_FLAG", "enabled")
     assert env_flag("DEEPR_TEST_FLAG") is False
+
+
+@pytest.mark.parametrize("host", [None, "localhost", "LOCALHOST:8080", "127.0.0.1:8765", "[::1]:9000", "127.0.0.2"])
+def test_absent_or_loopback_host_header_stays_local(host) -> None:
+    assert http_auth.host_header_stays_local(host) is True
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "",
+        "attacker.example.com",
+        "attacker.example.com:8765",
+        "192.168.1.20",
+        "localhost.attacker.example.com",
+        "0.0.0.0",
+        "a b",
+    ],
+)
+def test_other_host_headers_do_not_stay_local(host) -> None:
+    assert http_auth.host_header_stays_local(host) is False
+
+
+def test_agent_source_check_refuses_a_foreign_origin_even_behind_a_secret() -> None:
+    assert (
+        http_auth.local_agent_source_error(
+            host_header="agents.example:8443", origin="https://evil.example.com", open_loopback=False
+        )
+        == "Origin not allowed"
+    )
+
+
+def test_agent_source_check_applies_the_host_rule_only_to_an_open_loopback_listener() -> None:
+    rebound = {"host_header": "attacker.example.com:8080", "origin": None}
+
+    assert http_auth.local_agent_source_error(**rebound, open_loopback=True) == "Host not allowed"
+    assert http_auth.local_agent_source_error(**rebound, open_loopback=False) is None
+    assert http_auth.local_agent_source_error(host_header=None, origin=None, open_loopback=True) is None
+    assert (
+        http_auth.local_agent_source_error(
+            host_header="localhost:8080", origin="http://localhost:8080", open_loopback=True
+        )
+        is None
+    )

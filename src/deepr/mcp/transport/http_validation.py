@@ -36,6 +36,8 @@ from deepr.mcp.protocol_modern import (
     JsonRpcProtocolError,
     unsupported_protocol_version_error,
 )
+from deepr.security.http_auth import host_header_stays_local
+from deepr.utils.security import is_loopback_bind_host
 
 PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
 METHOD_HEADER = "Mcp-Method"
@@ -176,6 +178,22 @@ def allowed_origins_from_env() -> frozenset[str]:
     return frozenset(origin.strip() for origin in raw.split(",") if origin.strip())
 
 
+def request_source_rejection(
+    headers: Mapping[str, str], extra_allowed: frozenset[str], bind_host: str, *, secured: bool
+) -> str | None:
+    """Return why a request's Origin or Host is refused, or None when both are acceptable.
+
+    The Host check applies only to a loopback listener that admits callers
+    without a secret. There a browser page whose name was rebound to this
+    machine sends no Origin on a same-origin GET, so Origin alone is not enough.
+    """
+    if not origin_is_allowed(headers.get("Origin"), extra_allowed=extra_allowed):
+        return "Origin not allowed"
+    if not secured and is_loopback_bind_host(bind_host) and not host_header_stays_local(headers.get("Host")):
+        return "Host not allowed"
+    return None
+
+
 def origin_is_allowed(origin: str | None, *, extra_allowed: frozenset[str] = frozenset()) -> bool:
     """DNS-rebinding defense: accept absent Origin (non-browser clients),
     loopback origins, and explicitly allowlisted origins; reject the rest.
@@ -207,5 +225,6 @@ __all__ = [
     "allowed_origins_from_env",
     "decode_header_value",
     "origin_is_allowed",
+    "request_source_rejection",
     "validate_streamable_http_request",
 ]

@@ -92,6 +92,31 @@ def extract_host_hostname(host_header: str | None) -> str:
     return (parsed.hostname or "").strip().lower()
 
 
+def host_header_stays_local(host_header: str | None) -> bool:
+    """True when a ``Host`` header is absent or names this machine's loopback interface.
+
+    Browsers always send ``Host``, so a present non-loopback value on a
+    loopback listener is a name that was rebound to this machine.
+    """
+    if host_header is None:
+        return True
+    return is_loopback_bind_host(extract_host_hostname(host_header))
+
+
+def local_agent_source_error(*, host_header: str | None, origin: str | None, open_loopback: bool) -> str | None:
+    """Return why a request to a local agent server looks browser-borne, or None.
+
+    Agent clients send no ``Origin``. A present one that is not loopback is a
+    web page from elsewhere. ``open_loopback`` marks a loopback listener that
+    admits callers without a secret, where a rebound ``Host`` is refused too.
+    """
+    if origin is not None and ("\\" in origin or "@" in origin or not is_loopback_origin(origin)):
+        return "Origin not allowed"
+    if open_loopback and not host_header_stays_local(host_header):
+        return "Host not allowed"
+    return None
+
+
 def is_loopback_origin(origin: str) -> bool:
     """True when ``origin`` is an explicit http(s) loopback origin."""
     try:

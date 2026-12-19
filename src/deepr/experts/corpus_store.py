@@ -76,6 +76,8 @@ class CorpusEntry:
     added_at: str = ""
     superseded_by: str = ""
     """sha256 of a later revision of the same source, when one arrives."""
+    superseded_at: str = ""
+    """When the replacement was recorded. The successor may have been retained earlier."""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -289,16 +291,58 @@ class CorpusStore:
             old = self.entries.get(old_sha)
             if old is None or new_sha not in self.entries:
                 return False
-            previous = old.superseded_by
-            old.superseded_by = new_sha
-            try:
-                self._save()
-            except BaseException:
-                old.superseded_by = previous
-                raise
+            return self._record_replacement(old, new_sha)
+
+    def _record_replacement(self, old: CorpusEntry, new_sha: str) -> bool:
+        """Write the replacement under the caller's index lock."""
+        if old.superseded_by == new_sha:
             return True
+        previous = (old.superseded_by, old.superseded_at)
+        old.superseded_by, old.superseded_at = new_sha, _utc_now_iso()
+        try:
+            self._save()
+        except BaseException:
+            old.superseded_by, old.superseded_at = previous
+            raise
+        return True
+
+    def replace_active(self, old_sha: str, new_sha: str) -> bool:
+        """Mark a current entry replaced by another current one.
+
+        Returns False when either entry is missing or was replaced by a
+        different source since the caller looked, so two corrections of one
+        source cannot both succeed.
+        """
+        if not old_sha or not new_sha or old_sha == new_sha:
+            return False
+        with self._index_lock():
+            self._load()
+            old, new = self.entries.get(old_sha), self.entries.get(new_sha)
+            if old is None or new is None or not new.is_active:
+                return False
+            if not old.is_active and old.superseded_by != new_sha:
+                return False
+            return self._record_replacement(old, new_sha)
 
     # -- reads ----------------------------------------------------------- #
+
+    def active_entry_for_reference(self, reference: str) -> CorpusEntry:
+        """Resolve a full hash, or a unique prefix of 8 or more hex characters, to one active entry."""
+        ref = reference.strip().lower()
+        if len(ref) < 8 or any(ch not in "0123456789abcdef" for ch in ref):
+            raise ValueError("name the source by its sha256, or at least the first 8 characters of it")
+        matches = [entry for sha, entry in self.entries.items() if sha.startswith(ref)]
+        if not matches:
+            raise ValueError(f"no retained source starts with {ref}")
+        if len(matches) > 1:
+            raise ValueError(f"{ref} matches {len(matches)} retained sources; give more characters")
+        entry = matches[0]
+        if not entry.is_active:
+            raise ValueError(
+                f"source {entry.sha256[:12]} was already replaced by {entry.superseded_by[:12]}; "
+                "replace that one instead"
+            )
+        return entry
 
     def read(self, sha: str) -> str | None:
         if not re.fullmatch("[0-9a-f]{64}", sha):

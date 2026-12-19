@@ -10,6 +10,7 @@ from deepr.mcp.protocol_compat import HttpMessage
 from deepr.mcp.transport.http_validation import (
     decode_header_value,
     origin_is_allowed,
+    request_source_rejection,
     validate_streamable_http_request,
 )
 
@@ -158,3 +159,29 @@ class TestOrigin:
             "https://dashboard.example.com",
             extra_allowed=frozenset({"https://dashboard.example.com"}),
         )
+
+
+class TestRequestSource:
+    NONE: frozenset[str] = frozenset()
+
+    def test_foreign_origin_is_refused_on_any_listener(self):
+        headers = {"Origin": "https://evil.example.com", "Host": "127.0.0.1:8765"}
+
+        assert request_source_rejection(headers, self.NONE, "127.0.0.1", secured=True) == "Origin not allowed"
+        assert request_source_rejection(headers, self.NONE, "0.0.0.0", secured=False) == "Origin not allowed"
+
+    @pytest.mark.parametrize("host", ["attacker.example.com:8765", "192.168.1.20:8765", ""])
+    def test_open_loopback_listener_refuses_a_rebound_host(self, host):
+        assert request_source_rejection({"Host": host}, self.NONE, "127.0.0.1", secured=False) == "Host not allowed"
+
+    @pytest.mark.parametrize(
+        "headers", [{}, {"Host": "localhost:8765"}, {"Host": "127.0.0.1:8765"}, {"Host": "[::1]:8765"}]
+    )
+    def test_open_loopback_listener_serves_local_names(self, headers):
+        assert request_source_rejection(headers, self.NONE, "127.0.0.1", secured=False) is None
+
+    @pytest.mark.parametrize(("bind_host", "secured"), [("127.0.0.1", True), ("0.0.0.0", True), ("0.0.0.0", False)])
+    def test_host_rule_does_not_apply_to_secured_or_public_listeners(self, bind_host, secured):
+        headers = {"Host": "mcp.internal.example:8765"}
+
+        assert request_source_rejection(headers, self.NONE, bind_host, secured=secured) is None

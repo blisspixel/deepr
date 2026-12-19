@@ -87,6 +87,12 @@ def retryable_dispatch_payload(error: Exception, job_id: str) -> dict[str, Any] 
     }
 
 
+BATCH_DISPATCH_UNAVAILABLE = {
+    "error": "Batch submission is not available. Submit each job on its own.",
+    "error_code": "BATCH_DISPATCH_UNAVAILABLE",
+}
+
+
 def prepare_web_batch_jobs(
     value: object,
     *,

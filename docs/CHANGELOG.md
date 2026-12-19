@@ -18,6 +18,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it themselves. A release with a missing, malformed or conflicting
   digest for its wheel is refused. This detects a damaged or substituted
   download. It does not prove who published the release.
+- The MCP HTTP server and the A2A server refuse a request whose `Origin`
+  is not a loopback address or an allowed origin. When either listens on
+  loopback without a token or scoped keys, it also refuses a request
+  whose `Host` names another machine, which is how a web page that
+  re-points its own name at `127.0.0.1` would arrive. A repeated `Host`
+  or `Origin` header on the A2A server is refused.
+
+### Added
+
+- `deepr expert retain --replaces SHA` marks an earlier retained source as
+  replaced by the one being retained. The earlier text is kept. The brief
+  freshness check, the perspective guard and the linter already treated a
+  replaced source as no longer current, but no command recorded one. The
+  time of replacement is stored, so a view as of an earlier date still
+  sees the earlier source as current. If the new source is retained and
+  the mark fails, the command exits nonzero and says both are current.
+
+### Fixed
+
+- The dashboard batch route accepted jobs and queued them where nothing
+  runs them. It now validates the request and answers 501 with
+  `BATCH_DISPATCH_UNAVAILABLE`, and queues nothing.
+- `deepr expert corpus` counts only current sources per origin and shows
+  how many were replaced.
+
+### Known limits
+
+- Passages from a replaced source can still reach a consult until the
+  expert is studied again, and a brief without a freshness receipt skips
+  the guard. A stored belief that cites a replaced source stays current
+  until it is re-verified; the linter reports it.
 
 ## [2.51.27] - 2026-12-18
 

@@ -169,6 +169,26 @@ class TestOriginEnforcement:
         assert resp.status == 200
 
     @pytest.mark.asyncio
+    async def test_open_loopback_rejects_a_rebound_host_before_the_handler(self):
+        t = StreamingHttpTransport(host="127.0.0.1")
+        handler = AsyncMock(return_value=HttpMessage(id="1", result={}))
+        t.on_message(handler)
+        resp = await t._handle_post(
+            _request(_modern_body(), {**_modern_headers(), "Host": "attacker.example.com:8765"})
+        )
+        assert resp.status == 403
+        assert json.loads(resp.text)["error"]["message"] == "Host not allowed"
+        handler.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_token_protected_loopback_accepts_a_proxied_host(self):
+        t = StreamingHttpTransport(host="127.0.0.1", auth_token="secret-token")
+        t.on_message(AsyncMock(return_value=HttpMessage(id="1", result={})))
+        headers = {**_modern_headers(), "Host": "mcp.internal.example", "Authorization": "Bearer secret-token"}
+        resp = await t._handle_post(_request(_modern_body(), headers))
+        assert resp.status == 200
+
+    @pytest.mark.asyncio
     async def test_health_rejects_bad_origin(self):
         t = StreamingHttpTransport(host="127.0.0.1")
         resp = await t._handle_health(MagicMock(headers={"Origin": "https://evil.example.com"}))

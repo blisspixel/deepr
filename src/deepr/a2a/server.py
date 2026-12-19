@@ -29,7 +29,13 @@ from deepr.a2a.task_manager import (
     TaskManager,
     TaskNotFoundError,
 )
-from deepr.security.http_auth import SharedSecretDecision, check_shared_secret, env_flag, presented_http_secret
+from deepr.security.http_auth import (
+    SharedSecretDecision,
+    check_shared_secret,
+    env_flag,
+    local_agent_source_error,
+    presented_http_secret,
+)
 from deepr.utils.security import is_loopback_bind_host
 
 logger = logging.getLogger(__name__)
@@ -350,8 +356,10 @@ class A2AServer:
         reader: asyncio.StreamReader,
         writer: asyncio.StreamWriter,
         deadline: float | None = None,
-    ) -> tuple[int, str] | None:
+    ) -> tuple[int, str, dict[str, str]] | None:
         """Read the bounded headers used by the minimal A2A transport.
+
+        The third value holds the ``host`` and ``origin`` headers when present.
 
         Returns None after a response has been written (or attempted) so the
         caller does not double-send. Timeouts and malformed lengths fail closed
@@ -359,6 +367,7 @@ class A2AServer:
         """
         content_length = 0
         auth_header = ""
+        source: dict[str, str] = {}
         header_count = 0
         total_header_bytes = 0
         loop = asyncio.get_running_loop()
@@ -382,7 +391,7 @@ class A2AServer:
                 )
                 return None
             if line in (b"\r\n", b"\n", b""):
-                return content_length, auth_header
+                return content_length, auth_header, source
 
             header_count += 1
             total_header_bytes += len(line)
@@ -411,6 +420,16 @@ class A2AServer:
                     return None
             elif header_lower.startswith("authorization:"):
                 auth_header = raw.split(":", 1)[1].strip()
+            else:
+                self._note_source_header(source, raw)
+
+    @staticmethod
+    def _note_source_header(source: dict[str, str], raw: str) -> None:
+        """Keep the Host and Origin headers. A repeated one is ambiguous, so no check accepts it."""
+        name, _, value = raw.partition(":")
+        key = name.strip().lower()
+        if key in {"host", "origin"}:
+            source[key] = "invalid repeated header" if key in source else value.strip()
 
     @staticmethod
     async def _read_body(reader: asyncio.StreamReader, content_length: int) -> str | None:
@@ -462,7 +481,15 @@ class A2AServer:
                 if headers is None:
                     # Header path may already have sent 400/413/431; otherwise bail.
                     return
-                content_length, auth_header = headers
+                content_length, auth_header, source = headers
+                source_error = local_agent_source_error(
+                    host_header=source.get("host"),
+                    origin=source.get("origin"),
+                    open_loopback=not self._auth_token,
+                )
+                if source_error is not None:
+                    await self._send_simple(writer, 403, {"error": source_error})
+                    return
                 body = await self._read_body(reader, content_length)
                 if body is None:
                     await self._send_simple(
