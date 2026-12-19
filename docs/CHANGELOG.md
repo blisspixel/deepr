@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BATCH_DISPATCH_UNAVAILABLE`, and queues nothing.
 - `deepr expert corpus` counts only current sources per origin and shows
   how many were replaced.
+- The knowledge view named a replaced source cited by a finding as a
+  missing retained source. It now says the source was replaced, that its
+  text is kept, and links the current source when one is recorded.
+- When a replacement is itself replaced, the perspective guard now
+  prefers the source at the end of the chain instead of the middle one.
 
 ### Known limits
 

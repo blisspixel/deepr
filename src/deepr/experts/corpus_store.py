@@ -370,6 +370,28 @@ class CorpusStore:
     def active_entries(self) -> list[CorpusEntry]:
         return [e for e in self.entries.values() if e.is_active]
 
+    def current_successor(self, sha: str) -> str:
+        """The current source at the end of this source's replacement chain.
+
+        Empty when the source is unknown, is itself current, or its chain ends
+        at a missing entry or loops. A replacement can itself be replaced, so a
+        reader that wants what is current now has to follow the whole chain.
+        """
+        entry = self.entries.get(sha)
+        if entry is None or entry.is_active:
+            return ""
+        seen = {sha}
+        while entry is not None and not entry.is_active:
+            if entry.superseded_by in seen:
+                return ""
+            seen.add(entry.superseded_by)
+            entry = self.entries.get(entry.superseded_by)
+        return entry.sha256 if entry is not None else ""
+
+    def replaced_sources(self) -> dict[str, str]:
+        """Each replaced source mapped to its current successor, or to ``""``."""
+        return {sha: self.current_successor(sha) for sha, entry in sorted(self.entries.items()) if not entry.is_active}
+
     def entries_for_origin(self, origin_key: str) -> list[CorpusEntry]:
         return [e for e in self.entries.values() if e.origin_key == origin_key]
 

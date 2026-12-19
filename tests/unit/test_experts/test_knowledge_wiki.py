@@ -304,3 +304,33 @@ def test_recorded_text_cannot_add_headings_to_a_page(knowledge, title):
 
     assert headings(pages) == headings(baseline)
     assert baseline_identity
+
+
+def test_replaced_source_is_named_as_replaced_with_its_current_successor(tmp_path, knowledge):
+    corpus = CorpusStore("Runtime", storage_dir=tmp_path / "corpus")
+    old = knowledge["entries"][0]
+    new, _ = corpus.add("A compound operation needs a transaction.", origin_key="docs.example", title="Transactions")
+    assert corpus.supersede(old.sha256, new.sha256)
+    baseline, _ = build_knowledge_view(**{**knowledge, "entries": corpus.active_entries()})
+    knowledge["entries"] = corpus.active_entries()
+    identity, pages = build_knowledge_view(**knowledge, replaced=corpus.replaced_sources())
+    finding_page = next(value for key, value in pages.items() if key.startswith("findings/"))
+    assert f"Replaced source, text kept: `{old.sha256}`." in finding_page
+    link = re.search(r"Current source: \[Transactions\]\(\.\./(sources/[0-9a-f]{16}\.md)\)\.", finding_page)
+    assert link and "Transactions" in pages[link.group(1)]
+    assert "This finding was read from the replaced text." in finding_page
+    assert "Missing retained source" not in finding_page
+    assert identity != baseline
+
+    _, pages = build_knowledge_view(**knowledge, replaced={old.sha256: ""})
+    finding_page = next(value for key, value in pages.items() if key.startswith("findings/"))
+    assert "No current successor is recorded." in finding_page
+
+    _, pages = build_knowledge_view(**knowledge)
+    finding_page = next(value for key, value in pages.items() if key.startswith("findings/"))
+    assert f"Missing retained source: `{old.sha256}`" in finding_page
+
+
+def test_a_current_source_listed_as_replaced_does_not_change_the_view(knowledge):
+    sha = knowledge["entries"][0].sha256
+    assert build_knowledge_view(**knowledge) == build_knowledge_view(**knowledge, replaced={sha: ""})

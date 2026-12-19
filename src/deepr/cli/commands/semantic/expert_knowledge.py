@@ -35,13 +35,15 @@ def render_expert_knowledge(name: str):
         raise ValueError("The saved study belongs to another expert.")
     history = load_ledger(part_in(directory, "hold_history"), expert_name=study.expert_name)
     playbooks = [pb.to_dict() for pb in load_playbooks(name, directory=directory)]
+    store = CorpusStore(name)
     return write_knowledge_view(
         directory,
         study=study,
         brief=brief,
-        entries=CorpusStore(name).active_entries(),
+        entries=store.active_entries(),
         history=history.to_dict(),
         playbooks=playbooks or None,
+        replaced=store.replaced_sources(),
     )
 
 

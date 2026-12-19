@@ -58,7 +58,7 @@ def _freshness_fallback_blocks(
         )
     ]
     if receipt is not None:
-        successors = {corpus.entries[sha].superseded_by for sha in verdict.superseded_sources}
+        successors = {corpus.current_successor(sha) for sha in verdict.superseded_sources}
         additions = set(verdict.added_in_scope_sources)
         active_in_scope = sorted(
             (e for e in corpus.active_entries() if entry_in_scope(e, receipt.resolved_scope)),

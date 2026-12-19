@@ -6,7 +6,7 @@ import hashlib
 import html
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -170,8 +170,28 @@ def _anchor_lines(finding: Any, source_texts: dict[str, str]) -> list[str]:
     return lines
 
 
+def _finding_source_line(sha: str, sources: dict[str, CorpusEntry], replaced: Mapping[str, str]) -> str:
+    """Name a cited source as current, replaced, or absent. Replaced text is kept, not missing."""
+    if sha in sources:
+        return f"- [{_text(sources[sha].title or sha)}](../{_page('sources', sha)})"
+    if sha not in replaced:
+        return f"- Missing retained source: `{_text(sha)}`"
+    successor = replaced[sha]
+    current = (
+        f" Current source: [{_text(sources[successor].title or successor)}](../{_page('sources', successor)})."
+        if successor in sources
+        else " No current successor is recorded."
+    )
+    return f"- Replaced source, text kept: `{_text(sha)}`.{current} This finding was read from the replaced text."
+
+
 def _finding_page(
-    finding: Any, brief: ExpertBrief, sources: dict[str, CorpusEntry], source_texts: dict[str, str], binding: str
+    finding: Any,
+    brief: ExpertBrief,
+    sources: dict[str, CorpusEntry],
+    source_texts: dict[str, str],
+    binding: str,
+    replaced: Mapping[str, str],
 ) -> str:
     fid = finding.finding_id
     lines = [
@@ -188,12 +208,7 @@ def _finding_page(
         "## Sources",
         "",
     ]
-    for sha in finding.corpus_shas:
-        lines.append(
-            f"- [{_text(sources[sha].title or sha)}](../{_page('sources', sha)})"
-            if sha in sources
-            else f"- Missing retained source: `{_text(sha)}`"
-        )
+    lines += [_finding_source_line(sha, sources, replaced) for sha in finding.corpus_shas]
     lines += ["", "## Used in guidance", ""]
     if binding != "matched":
         lines.append(f"Guidance links unresolved: brief study binding is {binding}.")
@@ -353,6 +368,7 @@ def _input_hashes(
     history: dict[str, Any] | None,
     source_texts: dict[str, str],
     normalized_playbooks: list[dict[str, Any]],
+    replaced: Mapping[str, str],
 ) -> dict[str, str]:
     """Change the view identity only when a rendering input changes."""
     inputs: dict[str, Any] = {
@@ -367,6 +383,8 @@ def _input_hashes(
         inputs["history_renderer"] = "position-history-v1"
     if normalized_playbooks:
         inputs["playbooks"] = normalized_playbooks
+    if replaced:
+        inputs["replaced_sources"] = dict(sorted(replaced.items()))
     return {name: _hash(_json(value)) for name, value in inputs.items()}
 
 
@@ -378,6 +396,7 @@ def build_knowledge_view(
     history: dict[str, Any] | None = None,
     source_texts: dict[str, str] | None = None,
     playbooks: Sequence[dict[str, Any]] | None = None,
+    replaced: Mapping[str, str] | None = None,
 ) -> tuple[str, dict[str, str]]:
     """Project recorded links and content; infer no new relationships or verdicts."""
     _validate_owners(study.expert_name, brief.expert_name, history)
@@ -392,7 +411,8 @@ def build_knowledge_view(
         (dict(pb) for pb in (playbooks or ())),
         key=lambda pb: str(pb.get("playbook_id") or ""),
     )
-    hashes = _input_hashes(study, brief, entries, history, source_texts, normalized_playbooks)
+    replaced = {sha: successor for sha, successor in (replaced or {}).items() if sha not in known_sources}
+    hashes = _input_hashes(study, brief, entries, history, source_texts, normalized_playbooks, replaced)
     identity = _hash(_json(hashes))
     graph = build_graph(
         expert_name=study.expert_name, study=study, brief=brief, corpus_entries=entries, at=study.started_at
@@ -435,7 +455,7 @@ def build_knowledge_view(
     for fid, finding in findings.items():
         target = _page("findings", fid)
         index.append(f"- {_text(finding.lens)}: [{_text(finding.title)}]({target})")
-        pages[target] = _finding_page(finding, brief, sources, source_texts, binding)
+        pages[target] = _finding_page(finding, brief, sources, source_texts, binding, replaced)
     index += ["", "## Source library", ""]
     for sha, entry in sources.items():
         target = _page("sources", sha)
@@ -499,6 +519,7 @@ def write_knowledge_view(
     entries: list[CorpusEntry],
     history: dict[str, Any] | None = None,
     playbooks: Sequence[dict[str, Any]] | None = None,
+    replaced: Mapping[str, str] | None = None,
 ) -> Path:
     """Keep immutable views and an index pointer, preserving authored content."""
     source_texts = _retained_source_texts(directory, study.expert_name, entries)
@@ -509,6 +530,7 @@ def write_knowledge_view(
         history=history,
         source_texts=source_texts,
         playbooks=playbooks,
+        replaced=replaced,
     )
     root = directory / "knowledge"
     pointer = root / "INDEX.md"
