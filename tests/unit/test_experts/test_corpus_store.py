@@ -263,3 +263,29 @@ def test_hardlinked_retained_bytes_are_refused(store, tmp_path):
     path = store._source_path(entry.sha256)
     (tmp_path / "second.md").hardlink_to(path)
     assert store.read_verified(entry.sha256) is None
+
+
+class TestCurrentSuccessor:
+    def _three(self, store):
+        return [store.add(f"revision {n}", origin_key="docs.example")[0].sha256 for n in (1, 2, 3)]
+
+    def test_chain_resolves_to_the_source_that_is_current_now(self, store):
+        first, second, third = self._three(store)
+        assert store.supersede(first, second) and store.supersede(second, third)
+        assert store.current_successor(first) == third
+        assert store.current_successor(second) == third
+        assert store.replaced_sources() == dict(sorted({first: third, second: third}.items()))
+
+    def test_current_and_unknown_sources_have_no_successor(self, store):
+        first, _, _ = self._three(store)
+        assert store.current_successor(first) == ""
+        assert store.current_successor("0" * 64) == ""
+        assert store.replaced_sources() == {}
+
+    def test_loop_or_missing_end_is_reported_as_no_successor(self, store):
+        first, second, third = self._three(store)
+        store.entries[first].superseded_by = second
+        store.entries[second].superseded_by = first
+        assert store.current_successor(first) == ""
+        store.entries[third].superseded_by = "f" * 64
+        assert store.current_successor(third) == ""

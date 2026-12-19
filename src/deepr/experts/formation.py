@@ -474,7 +474,14 @@ def _publish_foundation(run: FormationRun, corpus: CorpusStore, study: Any, brie
     graph = build_graph(expert_name=run.profile.name, study=study, brief=brief, corpus_entries=entries, at=_now())
     if not graph.is_formed:
         raise ValueError("No position reaches a retained source; foundation remains unformed")
-    knowledge = write_knowledge_view(run.directory, study=study, brief=brief, entries=entries, history=ledger.to_dict())
+    knowledge = write_knowledge_view(
+        run.directory,
+        study=study,
+        brief=brief,
+        entries=entries,
+        history=ledger.to_dict(),
+        replaced=corpus.replaced_sources(),
+    )
     atomic_write_json(part_in(run.directory, "hold_history"), ledger.to_dict(), fsync=True)
     atomic_write_json(part_in(run.directory, "noticed"), study.to_dict(), fsync=True)
     atomic_write_text(part_in(run.directory, "hold_rendered"), render_brief(brief))

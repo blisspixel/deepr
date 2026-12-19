@@ -108,9 +108,9 @@ to a path the reader does not look in; wire it or remove it.
 source replaces an earlier one. Still open: consult can deliver passages
 from a replaced source until the next study, a brief without a freshness
 receipt skips the guard, beliefs citing a replaced source stay current
-until re-verified, the wiki labels a replaced source as missing, and a
-chain of replacements does not resolve to the latest. A local trial with
-a seeded false claim decides the order.
+until re-verified. The knowledge view now names a replaced source as
+replaced, and a chain of replacements resolves to its latest source. A
+local trial with a seeded false claim decides the order of the rest.
 
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.
