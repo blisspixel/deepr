@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.27 current main, 2026-12-18. This document defines what users and host
+Status: v2.51.28 current main, 2026-12-18. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,15 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.28 highlights.** The install scripts and `deepr upgrade` check the
+release wheel against the published SHA-256 before any change. The MCP HTTP
+and A2A servers refuse cross-site requests and, on an open loopback
+listener, requests whose `Host` names another machine. `expert retain
+--replaces` records that a source replaces an earlier one, and the
+knowledge view names a replaced source as replaced. The dashboard batch
+route refuses instead of queueing jobs nothing runs. See the
+[changelog](CHANGELOG.md).
 
 **v2.51.27 highlights.** A history view includes a relationship only if
 the expert had recorded it by the cutoff. A new expert name that maps to
