@@ -163,8 +163,9 @@ support for a particular statement remain distinct. [Walkthrough](QUICK_START.md
 **Replacing a retained source.** `expert retain FILE --replaces SHA` retains
 the file and marks the named earlier source as replaced by it. The earlier
 text stays in the corpus and is no longer read as current by the brief
-freshness check, the perspective guard, or the linter. Passages from the
-earlier source can still reach a consult until the expert is studied again.
+freshness check, the perspective guard, or the linter. A consult withholds
+passages from the earlier source, warns that findings read from it may be
+out of date, and supplies the current source.
 
 **Distillr handoffs in v2.51.17.** The in-memory parser distinguishes search
 previews, supplied source material and operation metadata. It preserves declared

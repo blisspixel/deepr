@@ -38,8 +38,12 @@ def confidence_for_coverage(coverage: str) -> float:
 def _freshness_fallback_blocks(
     brief: Any, study: Any, corpus: Any, question: str
 ) -> tuple[dict[str, Any] | None, list[Any]]:
-    """Evaluate brief freshness when a receipt exists and build source fallback blocks if stale."""
-    if not getattr(brief, "freshness_receipt", None) or corpus is None:
+    """Evaluate brief freshness and build source fallback blocks unless the brief is current.
+
+    A brief with no receipt cannot show that its evidence is unchanged, so it
+    gets the guard notice and current sources from the whole corpus.
+    """
+    if brief is None or corpus is None:
         return None, []
     from deepr.experts.brief_freshness import BriefFreshnessReceipt, entry_in_scope, evaluate_brief_freshness
     from deepr.experts.consult_context import reference_window
@@ -57,11 +61,11 @@ def _freshness_fallback_blocks(
             key="freshness:notice",
         )
     ]
-    if receipt is not None:
+    if receipt is not None or corpus.active_entries():
         successors = {corpus.current_successor(sha) for sha in verdict.superseded_sources}
         additions = set(verdict.added_in_scope_sources)
         active_in_scope = sorted(
-            (e for e in corpus.active_entries() if entry_in_scope(e, receipt.resolved_scope)),
+            (e for e in corpus.active_entries() if receipt is None or entry_in_scope(e, receipt.resolved_scope)),
             key=lambda e: (e.sha256 in successors, e.sha256 in additions, e.fetched_at or e.added_at, e.sha256),
             reverse=True,
         )

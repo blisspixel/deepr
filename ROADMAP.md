@@ -105,12 +105,13 @@ Trace Explorer page has no route to it, and the one trace writer saves
 to a path the reader does not look in; wire it or remove it.
 
 **Corrections.** `expert retain --replaces` records that a retained
-source replaces an earlier one. Still open: consult can deliver passages
-from a replaced source until the next study, a brief without a freshness
-receipt skips the guard, beliefs citing a replaced source stay current
-until re-verified. The knowledge view now names a replaced source as
-replaced, and a chain of replacements resolves to its latest source. A
-local trial with a seeded false claim decides the order of the rest.
+source replaces an earlier one. The knowledge view names it as replaced,
+a chain of replacements resolves to its latest source, a consult withholds
+the replaced passage and supplies the current one, and a brief with no
+freshness receipt goes through the guard. Still open: a stored belief that
+cites a replaced source stays current until re-verified. Beliefs reach a
+consult only for an expert with no brief, and the linter reports them. The
+seeded false claim trial is prepared and has not run.
 
 **Optional stdio image (#412).** The [v2.51.24 entry point check](https://github.com/blisspixel/deepr/actions/runs/50115592623/job/154523766931)
 failed before initialization because the runtime user had no writable home.

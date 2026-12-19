@@ -273,3 +273,33 @@ def test_briefed_perspective_and_cli_surface_stale_fallback(tmp_path, monkeypatc
     assert hist_payload["status"] == "historical_valid"
     assert hist_payload["usable_for_as_of"] is True
     assert hist_payload["post_cutoff_changes_isolated"] >= 1
+
+
+def test_a_brief_without_a_receipt_gets_the_guard_and_current_sources(tmp_path):
+    from deepr.experts.briefed_perspective import _freshness_fallback_blocks
+
+    corpus = CorpusStore("Tern Guard", storage_dir=tmp_path / "corpus")
+    old, _ = corpus.add("Tern v1: idempotency keys ON by default.", origin_key="docs.tern.example")
+    new, _ = corpus.add("Tern v3: idempotency keys OFF by default.", origin_key="docs.tern.example")
+    assert corpus.supersede(old.sha256, new.sha256)
+    brief = ExpertBrief(expert_name="Tern Guard", orientation="Retries.")
+    assert not brief.freshness_receipt
+
+    verdict, blocks = _freshness_fallback_blocks(brief, None, corpus, "Are idempotency keys on by default?")
+
+    assert verdict is not None and verdict["status"] == "unbound_missing_receipt"
+    keys = [block.key for block in blocks]
+    assert keys[0] == "freshness:notice"
+    assert keys[1:] == [f"freshness_fallback:{new.sha256[:12]}"]
+    assert "OFF by default" in blocks[1].text and "ON by default" not in blocks[1].text
+
+
+def test_the_guard_needs_a_brief_and_a_corpus(tmp_path):
+    from deepr.experts.briefed_perspective import _freshness_fallback_blocks
+
+    corpus = CorpusStore("Tern Guard", storage_dir=tmp_path / "corpus")
+    assert _freshness_fallback_blocks(None, None, corpus, "q") == (None, [])
+    assert _freshness_fallback_blocks(ExpertBrief(expert_name="Tern Guard", orientation="x"), None, None, "q") == (
+        None,
+        [],
+    )

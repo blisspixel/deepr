@@ -303,8 +303,10 @@ def gather_sources(findings: list[StudyFinding], corpus: CorpusStore) -> list[tu
         if len(seen) >= _MAX_SOURCES:
             break
         entry = corpus.entries.get(sha)
+        if entry is None or not entry.is_active:
+            continue
         text = corpus.read_verified(sha)
-        if entry is None or not text:
+        if not text:
             continue
         seen.append((sha, entry.origin_key, _source_passage(text, anchors, _SOURCE_SPAN_CHARS)))
     return seen
@@ -348,6 +350,8 @@ def gather_source_bundles(context: ConsultContext, corpus: CorpusStore) -> dict[
             if sha in seen:
                 continue
             seen.add(sha)
+            if sha in corpus.entries and not corpus.entries[sha].is_active:
+                continue
             if not _source_readable(corpus, sha):
                 missing.append(sha)
             elif sha in selected:
@@ -381,6 +385,57 @@ def gather_reference_passages(question: str, corpus: CorpusStore) -> list[tuple[
             candidates.append((score, entry.sha256, entry.origin_key, passage))
     candidates.sort(key=lambda item: (-item[0], item[1]))
     return [(sha, origin, passage) for _, sha, origin, passage in candidates[:4]]
+
+
+def replaced_citations(findings: list[StudyFinding], corpus: CorpusStore) -> dict[str, str]:
+    """Cited sources that were replaced, each mapped to its current successor or ``""``."""
+    cited = sorted({sha for finding in findings for sha in finding.corpus_shas})
+    return {
+        sha: corpus.current_successor(sha)
+        for sha in cited
+        if sha in corpus.entries and not corpus.entries[sha].is_active
+    }
+
+
+def _with_successor_passages(
+    question: str, replaced: dict[str, str], corpus: CorpusStore, passages: list[tuple[str, str, str]]
+) -> list[tuple[str, str, str]]:
+    """Label each current replacement, adding its text when the overlap lookup did not select it.
+
+    A withheld passage should not leave its correction unsaid, and a reader
+    should see which passage replaces which.
+    """
+    olds_by_successor: dict[str, list[str]] = {}
+    for old, successor in replaced.items():
+        if successor:
+            olds_by_successor.setdefault(successor, []).append(old)
+
+    def label(successor: str) -> str:
+        replaced_ids = ", ".join(f"[{old[:12]}]" for old in olds_by_successor[successor])
+        return f"Current source; it replaces retained source {replaced_ids}.\n"
+
+    out = [(sha, origin, label(sha) + text if sha in olds_by_successor else text) for sha, origin, text in passages]
+    present = {sha for sha, _, _ in passages}
+    for successor in sorted(olds_by_successor):
+        text = corpus.read_verified(successor)
+        if successor in present or not text:
+            continue
+        _, _, window = reference_window(question, text[:240_000])
+        out.append((successor, corpus.entries[successor].origin_key, label(successor) + window))
+    return out
+
+
+def _replacement_warning(findings: list[StudyFinding], replaced: dict[str, str]) -> str:
+    ids = sorted({f.finding_id for f in findings if f.finding_id and set(f.corpus_shas) & set(replaced)})
+    pairs = "; ".join(
+        f"[{old[:12]}] by [{new[:12]}]" if new else f"[{old[:12]}] with no current source recorded"
+        for old, new in replaced.items()
+    )
+    return (
+        f"Findings {', '.join(ids) or '(unnamed)'} were read from retained sources that have since been replaced "
+        f"({pairs}). Their interpretations may be out of date. Passages from the replaced sources are withheld; "
+        "where a current source is recorded it is supplied as a reference passage. Prefer it."
+    )
 
 
 def gather_source_observations(
@@ -519,6 +574,12 @@ def build_consult_context(
             context.source_bundles = gather_source_bundles(context, corpus)
     if corpus is not None:
         context.reference_passages = gather_reference_passages(question, corpus)
+        replaced = replaced_citations(context.findings, corpus)
+        if replaced:
+            context.reference_passages = _with_successor_passages(
+                question, replaced, corpus, context.reference_passages
+            )
+            context.integrity_warnings.append(_replacement_warning(context.findings, replaced))
         context.source_observed = gather_source_observations(context, corpus)
         context.limitations.append(
             "Local reference lookup searched at most 240,000 retained characters and selected at most four passages by text overlap; this is not a relevance or currentness verdict."
