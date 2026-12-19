@@ -18,8 +18,15 @@ from deepr.mcp.security.scoped_keys import (
 )
 
 # Non-tool methods that still consume scoped-key rate limit and audit budget.
+# Discovery and prompt methods are included so a key with a per-minute limit
+# cannot call them without bound. ``initialize`` and ``ping`` stay outside it:
+# a client must be able to open and check a session after it is throttled.
 SCOPED_RESOURCE_METHODS = frozenset(
     {
+        "tools/list",
+        "prompts/list",
+        "prompts/get",
+        "server/discover",
         "skills/list",
         "skills/get",
         "tasks/get",
