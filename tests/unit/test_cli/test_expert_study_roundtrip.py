@@ -510,6 +510,19 @@ class TestRetainReplaces:
         assert store.entries[second["sha256"]].is_active
         assert store.entries[first["sha256"]].superseded_by == second["sha256"]
 
+    def test_corpus_view_counts_current_sources_and_says_how_many_were_replaced(self, retain, tmp_path):
+        from click.testing import CliRunner
+
+        from deepr.cli.main import cli
+
+        old = json.loads(retain("Old reading.", "--url", "https://one.example/a", "--json").output)
+        retain("New reading.", "--url", "https://one.example/a", "--replaces", old["sha256"], "--json")
+        output = CliRunner().invoke(cli, ["expert", "corpus", "Subject"]).output
+
+        assert "Sources retained" in output and "Replaced, text kept" in output
+        assert "(1 source(s))" in output
+        assert "(2 source(s))" not in output
+
     def test_naming_an_already_retained_correction_records_when_it_was_named(self, retain):
         """The correction was retained first. An earlier cutoff must not see the replacement."""
         from datetime import UTC, datetime, timedelta

@@ -461,6 +461,8 @@ def expert_corpus(name: str, as_json: bool) -> None:
 
     print_header(f"Corpus: {profile.name}")
     print_key_value("Sources retained", str(stats.active_count))
+    if stats.entry_count > stats.active_count:
+        print_key_value("Replaced, text kept", str(stats.entry_count - stats.active_count))
     print_key_value("Distinct origins", str(stats.distinct_origins))
     print_key_value("Total bytes", f"{stats.total_bytes:,}")
     print_key_value("Trust mix", str(stats.trust_mix) if stats.trust_mix else "-")
@@ -477,7 +479,7 @@ def expert_corpus(name: str, as_json: bool) -> None:
         print_warning(concern)
     console.print("\n[bold]Origins[/bold]")
     for origin in sorted(store.distinct_origins()):
-        count = len(store.entries_for_origin(origin))
+        count = sum(entry.is_active for entry in store.entries_for_origin(origin))
         console.print(f"  {origin}  ({count} source(s))")
 
 
