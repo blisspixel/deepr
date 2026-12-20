@@ -31,6 +31,35 @@ class StudyBackendError(ValueError):
     """Setup failure that must exit non-zero before any model call."""
 
 
+class StudyOutputBoundError(StudyBackendError):
+    """A response stopped at its context or output bound.
+
+    The message is composed only from Deepr's own text and token counts, so
+    it is safe to record where the failure is reported to the operator.
+    """
+
+    operator_detail = True
+
+
+BRIEF_OUTPUT_RESERVE_TOKENS = 6000
+"""Context a local brief keeps free for its answer.
+
+Measured on qwen3.6:27b at a 16,384-token context: a 56,497-character brief
+prompt took 14,202 tokens, and the answer stopped at the context edge after
+2,182 tokens, so no brief was produced.
+"""
+_BRIEF_CHARS_PER_TOKEN = 3.5
+"""Below the 3.98 characters per token measured on that prompt, for margin."""
+
+
+def brief_prompt_allowance(context_tokens: int) -> int:
+    """Brief prompt characters that fit this context with the output reserve kept free."""
+    from deepr.experts.brief_selection import MAX_BRIEF_PROMPT_CHARS
+
+    usable = max(0, context_tokens - BRIEF_OUTPUT_RESERVE_TOKENS)
+    return max(1, min(MAX_BRIEF_PROMPT_CHARS, int(usable * _BRIEF_CHARS_PER_TOKEN)))
+
+
 _LOCAL_CHUNK_CHARS = 14_000
 """Corpus chars per call on a local model.
 
@@ -72,6 +101,8 @@ class StudyBackend:
     model_contract: Callable[[], dict[str, Any]] | None = None
     max_output_tokens: int | None = None
     """The dispatched output ceiling, or unknown for a legacy/custom callable."""
+    brief_prompt_chars: int | None = None
+    """Brief prompt allowance that leaves room for the answer, or None for the default."""
 
 
 def _completion_from_chat_client(client: Any, model: str, *, max_tokens: int) -> StudyCompletion:
@@ -94,7 +125,7 @@ def _completion_from_chat_client(client: Any, model: str, *, max_tokens: int) ->
             # truncation, not a model that cannot follow the format. Saying
             # "no JSON object in response" sends the reader after the wrong
             # problem; the actual fix is a larger budget or fewer sources.
-            raise StudyBackendError(
+            raise StudyOutputBoundError(
                 f"response hit the {max_tokens}-token output limit and was cut off "
                 "mid-structure. Lower --max-corpus-chars so each call has less to "
                 "report on, or run fewer lenses per pass."
@@ -131,11 +162,16 @@ def _completion_from_native_ollama(
                     "num_ctx": context_tokens,
                     "response_format": {"type": "json_object"},
                     "temperature": 0.2,
+                    # Omitting think leaves a reasoning model on its own default,
+                    # which for qwen3.6 is to think. Measured on a 7,886-token brief
+                    # prompt: thinking spent 8,498 tokens and never answered; with
+                    # think off the same prompt answered in 2,902 tokens and 70 s.
+                    "think": False,
                 },
             )
         )
         if result.stop_reason == "length":
-            raise StudyBackendError(
+            raise StudyOutputBoundError(
                 f"response reached its context or output bound ({context_tokens}-token context, "
                 f"{max_tokens}-token output ceiling; observed "
                 f"{getattr(result.usage, 'prompt_tokens', 'unknown')} input and "
@@ -276,7 +312,13 @@ def _build_local_backend(
             "protocol": "ollama-native-study-v1",
             "model": local_model,
             "digest": backend.pinned_digest,
-            "options": {"num_ctx": context_tokens, "num_predict": max_tokens, "temperature": 0.2, "format": "json"},
+            "options": {
+                "num_ctx": context_tokens,
+                "num_predict": max_tokens,
+                "temperature": 0.2,
+                "format": "json",
+                "think": False,
+            },
         }
 
     return StudyBackend(
@@ -292,6 +334,7 @@ def _build_local_backend(
         model_contract=model_contract,
         cost_note=f"$0 (local model {local_model} @ {context_tokens} ctx){fit_note}",
         max_output_tokens=max_tokens,
+        brief_prompt_chars=brief_prompt_allowance(context_tokens),
     )
 
 

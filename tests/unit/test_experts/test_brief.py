@@ -538,6 +538,30 @@ class TestBuildBrief:
         assert "PRIVATE_EXCEPTION_DETAIL" not in json.dumps(brief.to_dict())
 
     @pytest.mark.asyncio
+    async def test_an_output_bound_failure_says_why_and_what_to_change(self, corpus):
+        from deepr.cli.commands.semantic.study_backend import StudyBackendError, StudyOutputBoundError
+
+        async def _bound(_prompt):
+            raise StudyOutputBoundError(
+                "response reached its context or output bound (16384-token context, "
+                "16000-token output ceiling). Reduce the material per call."
+            )
+
+        async def _other(_prompt):
+            raise StudyBackendError("no plan-quota backend available: PRIVATE_ADAPTER_TEXT")
+
+        bound = await build_brief(expert_name="E", result=_result([_finding("F1")]), corpus=corpus, completion=_bound)
+        other = await build_brief(expert_name="E", result=_result([_finding("F1")]), corpus=corpus, completion=_other)
+
+        assert bound.limitations == [
+            "Synthesis call failed (StudyOutputBoundError): response reached its context or output bound "
+            "(16384-token context, 16000-token output ceiling). Reduce the material per call.; "
+            "no brief was produced."
+        ]
+        assert other.limitations == ["Synthesis call failed (StudyBackendError); no brief was produced."]
+        assert "PRIVATE_ADAPTER_TEXT" not in json.dumps(other.to_dict())
+
+    @pytest.mark.asyncio
     async def test_unparseable_synthesis_reports_what_came_back(self, corpus):
         async def _completion(_prompt):
             return "I think the main themes are..."

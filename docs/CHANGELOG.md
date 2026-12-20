@@ -19,6 +19,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a brief's synthesis call stopped at its context or output limit,
+  the brief recorded only "Synthesis call failed (StudyBackendError)", which
+  did not say what failed or what to change. It now records the limit, the
+  token counts and the suggested change. Other failures still record only
+  their type, so private exception text stays out of the brief.
+- A local brief could fill its whole context with the prompt. Measured on
+  qwen3.6:27b at 16,384 tokens, 36 findings made a 14,202-token prompt and the
+  answer stopped after 2,182 tokens, so no brief was produced. A local backend
+  now gives the brief a prompt allowance that keeps 6,000 tokens free for the
+  answer, and the build and `expert brief` both use it. Findings that do not
+  fit are left out and recorded by the existing selection.
+- Local study and brief calls left `think` unset, so a reasoning model such as
+  qwen3.6 thought by default and spent the answer's budget. A brief that
+  failed after 8,498 generated tokens now completes: the same prompt answers
+  in 2,902 tokens and about 70 seconds, and `deepr expert brief` on the trial
+  expert produced four cited positions. Thinking is now off explicitly and is
+  recorded in the model contract, so a study checkpoint made with the old
+  settings is not resumed under the new ones.
 - The dashboard Trace Explorer could not show any trace Deepr saves. It
   looked for a file name no writer used and expected a different format.
   It now finds the saved trace under each name a writer has used and maps
