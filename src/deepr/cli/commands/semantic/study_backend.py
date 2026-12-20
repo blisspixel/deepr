@@ -31,6 +31,16 @@ class StudyBackendError(ValueError):
     """Setup failure that must exit non-zero before any model call."""
 
 
+class StudyOutputBoundError(StudyBackendError):
+    """A response stopped at its context or output bound.
+
+    The message is composed only from Deepr's own text and token counts, so
+    it is safe to record where the failure is reported to the operator.
+    """
+
+    operator_detail = True
+
+
 _LOCAL_CHUNK_CHARS = 14_000
 """Corpus chars per call on a local model.
 
@@ -94,7 +104,7 @@ def _completion_from_chat_client(client: Any, model: str, *, max_tokens: int) ->
             # truncation, not a model that cannot follow the format. Saying
             # "no JSON object in response" sends the reader after the wrong
             # problem; the actual fix is a larger budget or fewer sources.
-            raise StudyBackendError(
+            raise StudyOutputBoundError(
                 f"response hit the {max_tokens}-token output limit and was cut off "
                 "mid-structure. Lower --max-corpus-chars so each call has less to "
                 "report on, or run fewer lenses per pass."
@@ -135,7 +145,7 @@ def _completion_from_native_ollama(
             )
         )
         if result.stop_reason == "length":
-            raise StudyBackendError(
+            raise StudyOutputBoundError(
                 f"response reached its context or output bound ({context_tokens}-token context, "
                 f"{max_tokens}-token output ceiling; observed "
                 f"{getattr(result.usage, 'prompt_tokens', 'unknown')} input and "

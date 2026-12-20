@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a brief's synthesis call stopped at its context or output limit,
+  the brief recorded only "Synthesis call failed (StudyBackendError)", which
+  did not say what failed or what to change. It now records the limit, the
+  token counts and the suggested change. Other failures still record only
+  their type, so private exception text stays out of the brief.
 - The dashboard Trace Explorer could not show any trace Deepr saves. It
   looked for a file name no writer used and expected a different format.
   It now finds the saved trace under each name a writer has used and maps
