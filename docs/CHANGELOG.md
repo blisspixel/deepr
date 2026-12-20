@@ -29,9 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer stopped after 2,182 tokens, so no brief was produced. A local backend
   now gives the brief a prompt allowance that keeps 6,000 tokens free for the
   answer, and the build and `expert brief` both use it. Findings that do not
-  fit are left out and recorded by the existing selection. On the same expert
-  the answer still ran past 8,000 tokens without finishing; that is tracked
-  separately.
+  fit are left out and recorded by the existing selection.
+- Local study and brief calls left `think` unset, so a reasoning model such as
+  qwen3.6 thought by default and spent the answer's budget. A brief that
+  failed after 8,498 generated tokens now completes: the same prompt answers
+  in 2,902 tokens and about 70 seconds, and `deepr expert brief` on the trial
+  expert produced four cited positions. Thinking is now off explicitly and is
+  recorded in the model contract, so a study checkpoint made with the old
+  settings is not resumed under the new ones.
 - The dashboard Trace Explorer could not show any trace Deepr saves. It
   looked for a file name no writer used and expected a different format.
   It now finds the saved trace under each name a writer has used and maps

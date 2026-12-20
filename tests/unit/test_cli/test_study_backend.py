@@ -148,6 +148,7 @@ async def test_native_local_completion_binds_context_and_output_limit():
         "num_ctx": 16_384,
         "response_format": {"type": "json_object"},
         "temperature": 0.2,
+        "think": False,
     }
 
 
@@ -342,3 +343,36 @@ def test_the_brief_command_passes_a_stated_allowance_only():
     assert _brief_allowance(SimpleNamespace(brief_prompt_chars=36344)) == {"max_prompt_chars": 36344}
     assert _brief_allowance(SimpleNamespace(brief_prompt_chars=None)) == {}
     assert _brief_allowance(object()) == {}
+
+
+def test_study_calls_reach_ollama_with_thinking_off():
+    from deepr.experts.investigation.ollama_backend import _generation_fields
+
+    fields = _generation_fields(
+        {
+            "max_tokens": 16000,
+            "num_ctx": 16384,
+            "response_format": {"type": "json_object"},
+            "temperature": 0.2,
+            "think": False,
+        }
+    )
+
+    assert fields["think"] is False
+    assert fields["format"] == "json"
+
+
+def test_the_local_model_contract_records_thinking_off(monkeypatch, profile):
+    class NativeBackend:
+        pinned_digest = "sha256:fixture"
+
+        def __init__(self, **kwargs):
+            pass
+
+    monkeypatch.setattr(
+        "deepr.backends.local.resolve_local_maintenance_model", lambda profile, explicit_model: explicit_model
+    )
+    monkeypatch.setattr("deepr.experts.investigation.ollama_backend.NativeOllamaInvestigationBackend", NativeBackend)
+    backend = study_backend._build_local_backend(profile=profile, model="fixture", max_tokens=3072)
+
+    assert backend.model_contract()["options"]["think"] is False

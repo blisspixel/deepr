@@ -162,6 +162,11 @@ def _completion_from_native_ollama(
                     "num_ctx": context_tokens,
                     "response_format": {"type": "json_object"},
                     "temperature": 0.2,
+                    # Omitting think leaves a reasoning model on its own default,
+                    # which for qwen3.6 is to think. Measured on a 7,886-token brief
+                    # prompt: thinking spent 8,498 tokens and never answered; with
+                    # think off the same prompt answered in 2,902 tokens and 70 s.
+                    "think": False,
                 },
             )
         )
@@ -307,7 +312,13 @@ def _build_local_backend(
             "protocol": "ollama-native-study-v1",
             "model": local_model,
             "digest": backend.pinned_digest,
-            "options": {"num_ctx": context_tokens, "num_predict": max_tokens, "temperature": 0.2, "format": "json"},
+            "options": {
+                "num_ctx": context_tokens,
+                "num_predict": max_tokens,
+                "temperature": 0.2,
+                "format": "json",
+                "think": False,
+            },
         }
 
     return StudyBackend(
