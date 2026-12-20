@@ -54,6 +54,7 @@ _TOOL_EXPERT_ARG_KEYS: dict[str, tuple[str, ...]] = {
     "deepr_explain_belief": ("expert_name",),
     "deepr_temporal_edges": ("expert_name",),
     "deepr_lint_expert": ("expert_name",),
+    "deepr_search_expert_conversations": ("expert_name",),
     "deepr_expert_history_pack": ("expert_name",),
     "deepr_expert_history_diff": ("expert_name",),
     "deepr_list_expert_playbooks": ("expert_name",),
@@ -98,6 +99,7 @@ _FIXED_TOOL_COST_ESTIMATES_USD = {
     "deepr_propose_expert_playbook": 0.0,
     "deepr_propose_expert_take": 0.0,
     "deepr_reflect": 0.02,
+    "deepr_search_expert_conversations": 0.0,
     "deepr_start_expert_conversation": 0.0,
 }
 
