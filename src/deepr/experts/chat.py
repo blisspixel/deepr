@@ -61,7 +61,7 @@ from deepr.experts.temporal_knowledge import TemporalKnowledgeTracker
 from deepr.experts.thought_stream import ThoughtStream, ThoughtType
 
 # Observability infrastructure
-from deepr.observability.metadata import MetadataEmitter
+from deepr.observability import MetadataEmitter, TraceContext
 
 logger = logging.getLogger(__name__)
 
@@ -168,8 +168,8 @@ class ExpertChatSession:
         # LazyGraphRAG for hybrid retrieval
         self.lazy_graph_rag = LazyGraphRAG(expert_name=expert.name)
 
-        # Observability: MetadataEmitter for span tracking
-        self._emitter = MetadataEmitter()
+        # Own trace per session: a shared context trace grew without bound in long-running servers.
+        self._emitter = MetadataEmitter(TraceContext())
 
         # Skills system
         from deepr.experts.skills import SkillManager

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The dashboard Trace Explorer could not show any trace Deepr saves. It
+  looked for a file name no writer used and expected a different format.
+  It now finds the saved trace under each name a writer has used and maps
+  spans, tokens, prompt, model and findings into the page's form. An
+  inference is shown as a hypothesis, never as a fact.
+- `deepr run --full-trace` wrote to `data/traces` under the current
+  directory. It now writes to the configured data folder.
+- Every expert chat session in one process shared a single trace, so in a
+  long-running MCP server spans grew without bound and unrelated sessions
+  reported the same trace id. Each session now keeps its own.
 ### Security
 
 - A scoped MCP key with a per-minute limit could call `tools/list`,

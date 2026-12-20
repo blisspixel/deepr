@@ -6,7 +6,6 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
-from pathlib import Path
 
 import click
 
@@ -228,7 +227,9 @@ def _show_trace_timeline(emitter) -> None:
 
 def _save_and_show_full_trace(emitter, job_id: str) -> None:
     """Save full trace to disk and print path."""
-    trace_path = Path(f"data/traces/{job_id[:12]}_trace.json")
+    from deepr.config import runtime_data_path
+
+    trace_path = runtime_data_path("traces") / f"{job_id[:12]}_trace.json"
     emitter.save_trace(trace_path)
     console.print(f"\n[muted]Full trace saved to {trace_path}[/muted]")
     console.print(f"[muted]  {len(emitter.tasks)} tasks, {len(emitter.trace_context.spans)} spans[/muted]")
