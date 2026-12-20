@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from deepr.experts.beliefs import BeliefStore
+from deepr.experts.conversation_search import search_conversations
 from deepr.experts.expert_layout import part_in
 from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
@@ -39,6 +40,26 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
                 "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert to lint"},
             },
             "required": ["expert_name"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_search_expert_conversations",
+        description=(
+            "Find past turns in an expert's saved conversations. Every query word must appear in a "
+            "turn; results are the raw turns, newest session first, with session id, turn index, "
+            "role and dates. Lexical location, not a relevance or correctness verdict. Read-only and $0."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert"},
+                "query": {"type": "string", "minLength": 1, "maxLength": 500, "description": "Words to find"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
+            },
+            "required": ["expert_name", "query"],
         },
         category="experts",
         cost_tier="free",
@@ -220,6 +241,35 @@ async def get_expert_lint(store: ExpertStore, *, expert_name: str = "") -> dict[
     except (OSError, ValueError, KeyError) as exc:
         logger.warning("Knowledge lint failed for %s: %s", name, exc)
         return _error("LINT_EXPERT_FAILED", "Knowledge lint failed safely.")
+
+
+async def search_expert_conversations(
+    store: ExpertStore, *, expert_name: str = "", query: str = "", limit: int = 20
+) -> dict[str, Any]:
+    """Return saved conversation turns that contain every query word."""
+    name = str(expert_name or "").strip()
+    text = str(query or "").strip()
+    if not name or not text:
+        return _error("INVALID_REQUEST", "expert_name and query are required", category="validation")
+    try:
+        parsed_limit = int(limit)
+    except (TypeError, ValueError):
+        return _error("INVALID_REQUEST", "limit must be an integer", category="validation")
+    if not 1 <= parsed_limit <= 200 or len(text) > 500:
+        return _error("INVALID_REQUEST", "limit must be 1-200 and query at most 500 characters", category="validation")
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        found = search_conversations(store.get_conversations_dir(expert.name), text, limit=parsed_limit)
+        return {"expert_name": expert.name, **found.to_dict()}
+
+    try:
+        return await asyncio.to_thread(_run)
+    except (OSError, ValueError) as exc:
+        logger.warning("Conversation search failed for %s: %s", name, exc)
+        return _error("SEARCH_CONVERSATIONS_FAILED", "Conversation search failed safely.")
 
 
 async def get_expert_history_pack(
@@ -432,6 +482,7 @@ def knowledge_tool_dispatch(
     """Build tool-name dispatch entries for knowledge and S3 playbook tools."""
     return {
         "deepr_lint_expert": lambda args: get_expert_lint(store, **args),
+        "deepr_search_expert_conversations": lambda args: search_expert_conversations(store, **args),
         "deepr_expert_history_pack": lambda args: get_expert_history_pack(store, **args),
         "deepr_expert_history_diff": lambda args: get_expert_history_diff(store, **args),
         "deepr_list_expert_playbooks": lambda args: list_expert_playbooks(store, **args),
@@ -448,4 +499,5 @@ __all__ = [
     "list_expert_playbooks",
     "propose_expert_playbook",
     "register_knowledge_tools",
+    "search_expert_conversations",
 ]

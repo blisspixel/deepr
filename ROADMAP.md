@@ -3048,7 +3048,7 @@ These features work but APIs or behavior may change:
 - **Native Recon instrument** (v2.11.0): auto-discovery and the structured `deepr-recon-evidence-handoff-v1` contract are available when `recon-tool` is installed. Metered agentic-chat invocation is gated; evidence ingestion remains subject to the explicit local or owned-capacity workflow and belief-write verification gates.
 - **Native Distillr instrument** (v2.12): discovery and free `find_insights` corpus search remain available when `distill-mcp` is installed. Paid ingestion through metered expert chat is gated.
 - **Native Primr instrument** (v2.12): discovery and free `quick_lookup` context remain available when `primr-mcp` is installed. Paid deep-dives through metered expert chat are gated.
-- **MCP server**: Functional with 47 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. Deepr does not claim background Tasks support (no `extensions` capability), and the deprecated sampling/roots/logging features remain unadvertised.
+- **MCP server**: Functional with 48 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. Deepr does not claim background Tasks support (no `extensions` capability), and the deprecated sampling/roots/logging features remain unadvertised.
 - **Agentic expert chat**: metered dispatch is gated pending the P1
   per-call lifecycle, output-ceiling, parent-budget, and session-serialization
   contract. Local and explicit plan MCP query remains available as a read-only
@@ -3070,7 +3070,7 @@ These features work but APIs or behavior may change:
 - Read-only and derived expert surfaces: stored beliefs, gaps, contradictions, loop status, memory cards, handoffs, health audits, validation, exports, and local/plan consultation. Metered learning, chat, unsafe lifecycle mutation, and paid portraits remain gated; local portrait generation works.
 - Expert skill inventory and scaffolding: 7 built-in skills with Python and MCP metadata and three-tier storage. Skill execution remains quarantined.
 - Conversations API for browsing stored sessions. Resuming with a new metered turn remains gated.
-- MCP server with 47 tools, persistence, security, multi-runtime configs
+- MCP server with 48 tools, persistence, security, multi-runtime configs
 - Web dashboard (12 pages: overview, research studio, research live, results library, result detail, expert hub, expert profile, cost intelligence, models & benchmarks, trace explorer, help, settings). Protected launches gate the application shell on a read-only authenticated probe, keep the shared HTTP and Socket.IO token within the browser session, and distinguish rejected credentials, missing server authentication, and an unreachable server.
 - CLI trace flags (`--explain`, `--timeline`, `--full-trace`)
 - Output modes (`--verbose`, `--json`, `--quiet`)

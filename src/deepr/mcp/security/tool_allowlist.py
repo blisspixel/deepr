@@ -302,6 +302,13 @@ class ToolAllowlist:
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),
+        "deepr_search_expert_conversations": ToolConfig(
+            name="deepr_search_expert_conversations",
+            category=ToolCategory.SENSITIVE,
+            description="Find past turns in an expert's saved conversations ($0, read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
         "deepr_expert_history_pack": ToolConfig(
             name="deepr_expert_history_pack",
             category=ToolCategory.SENSITIVE,

@@ -274,6 +274,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_explain_belief` | Why the expert believes something (evidence, history, support chains) | Free |
 | `deepr_temporal_edges` | Temporal edge qualifiers filtered by valid or observed time | Free |
 | `deepr_lint_expert` | Read-only `$0` structural, temporal, and provenance lint checks with reviewable diff pack | Free |
+| `deepr_search_expert_conversations` | Find past turns in an expert's saved conversations; every query word must appear; raw turns with dates | Free |
 | `deepr_expert_history_pack` | Strict S2 point-in-time historical evidence packet reconstructed strictly from retained history at or before `observed_until` | Free |
 | `deepr_expert_history_diff` | Strict S2 historical diff between two ISO 8601 cutoffs (`from_as_of` -> `to_as_of`) reconstructed strictly from retained history | Free |
 | `deepr_list_expert_playbooks` | List S3 review-gated non-executable procedural playbooks for an expert | Free |
@@ -528,6 +529,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 47 (3 system + 5 research + 33 expert + 4 task management + 2 skills)
+**Tools:** 48 (3 system + 5 research + 34 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

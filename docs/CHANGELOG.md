@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `deepr expert search-conversations NAME QUERY` and the MCP tool
+  `deepr_search_expert_conversations` find past turns in an expert's saved
+  chats. Every query word must appear in a turn. Results are the turns as
+  recorded, newest session first, with session id, turn index, role and
+  dates. Unreadable files are counted and left alone. Read-only and $0. The
+  MCP tool is blocked in read-only mode like the other sensitive expert
+  reads, and a scoped key must cover the expert.
+
 ### Fixed
 
 - The dashboard Trace Explorer could not show any trace Deepr saves. It
