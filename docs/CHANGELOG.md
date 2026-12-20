@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   did not say what failed or what to change. It now records the limit, the
   token counts and the suggested change. Other failures still record only
   their type, so private exception text stays out of the brief.
+- A local brief could fill its whole context with the prompt. Measured on
+  qwen3.6:27b at 16,384 tokens, 36 findings made a 14,202-token prompt and the
+  answer stopped after 2,182 tokens, so no brief was produced. A local backend
+  now gives the brief a prompt allowance that keeps 6,000 tokens free for the
+  answer, and the build and `expert brief` both use it. Findings that do not
+  fit are left out and recorded by the existing selection. On the same expert
+  the answer still ran past 8,000 tokens without finishing; that is tracked
+  separately.
 - The dashboard Trace Explorer could not show any trace Deepr saves. It
   looked for a file name no writer used and expected a different format.
   It now finds the saved trace under each name a writer has used and maps

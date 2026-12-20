@@ -310,3 +310,35 @@ def test_plan_pool_does_not_promote_requested_budget_to_ceiling(monkeypatch, pro
     backend = study_backend._build_pooled_backend(profile=profile, plans=["first", "second"], max_tokens=6144)
 
     assert backend.max_output_tokens is None
+
+
+@pytest.mark.parametrize(
+    ("context_tokens", "allowance"),
+    [(16384, 36344), (8192, 7672), (32768, 60000), (6000, 1), (1000, 1)],
+)
+def test_brief_prompt_allowance_keeps_the_output_reserve_free(context_tokens, allowance):
+    assert study_backend.brief_prompt_allowance(context_tokens) == allowance
+
+
+def test_a_local_backend_states_a_brief_allowance_that_fits_its_context(monkeypatch, profile):
+    class NativeBackend:
+        def __init__(self, **kwargs):
+            pass
+
+    monkeypatch.setattr(
+        "deepr.backends.local.resolve_local_maintenance_model", lambda profile, explicit_model: explicit_model
+    )
+    monkeypatch.setattr("deepr.experts.investigation.ollama_backend.NativeOllamaInvestigationBackend", NativeBackend)
+    backend = study_backend._build_local_backend(profile=profile, model="fixture", max_tokens=3072)
+
+    assert backend.brief_prompt_chars == study_backend.brief_prompt_allowance(16384)
+    assert backend.brief_prompt_chars / 3.98 + study_backend.BRIEF_OUTPUT_RESERVE_TOKENS < 16384
+    assert study_backend.StudyBackend(completion=None, capacity_source="x", cost_note="x").brief_prompt_chars is None
+
+
+def test_the_brief_command_passes_a_stated_allowance_only():
+    from deepr.cli.commands.semantic.expert_study import _brief_allowance
+
+    assert _brief_allowance(SimpleNamespace(brief_prompt_chars=36344)) == {"max_prompt_chars": 36344}
+    assert _brief_allowance(SimpleNamespace(brief_prompt_chars=None)) == {}
+    assert _brief_allowance(object()) == {}

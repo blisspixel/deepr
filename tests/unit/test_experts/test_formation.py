@@ -314,3 +314,20 @@ async def test_formation_passes_only_known_backend_output_budget(environment, mo
 
     assert result["status"] == "research_complete", result
     assert study.call_args.kwargs["max_output_tokens"] == (5120 if metadata == "known" else None)
+
+
+@pytest.mark.asyncio
+async def test_formation_briefs_within_the_backend_allowance(environment, monkeypatch):
+    _directory, profile, backend = environment
+    seen = []
+    original = formation.build_brief
+
+    async def capture(**kwargs):
+        seen.append(kwargs.get("max_prompt_chars"))
+        return await original(**kwargs)
+
+    backend.brief_prompt_chars = 36344
+    monkeypatch.setattr(formation, "build_brief", capture)
+    await formation.form_expert(profile, backend)
+
+    assert seen == [36344]

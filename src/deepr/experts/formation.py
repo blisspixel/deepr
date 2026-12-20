@@ -450,8 +450,14 @@ async def _study_and_brief(run: FormationRun, corpus: CorpusStore) -> tuple[Any,
         raise ValueError("Study is incomplete; candidate evidence was saved without replacing current knowledge")
     run.state["limitations"].extend(study.limitations)
     run.stage("perspective")
+    allowance = getattr(run.backend, "brief_prompt_chars", None)
     brief = await build_brief(
-        expert_name=run.profile.name, result=study, corpus=corpus, completion=run.complete, domain=run.state["mission"]
+        expert_name=run.profile.name,
+        result=study,
+        corpus=corpus,
+        completion=run.complete,
+        domain=run.state["mission"],
+        **({"max_prompt_chars": allowance} if isinstance(allowance, int) else {}),
     )
     run.artifact("brief.json", brief.to_dict())
     _require_stage(STAGE_BRIEF, brief.to_dict())

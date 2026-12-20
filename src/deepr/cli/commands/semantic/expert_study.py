@@ -804,6 +804,7 @@ def expert_brief(
             completion=backend.completion,
             domain=getattr(profile, "domain", "") or "",
             prior_positions=prior_positions,
+            **_brief_allowance(backend),
         )
     )
 
@@ -869,6 +870,12 @@ def expert_brief(
     print_success(f"Brief: {target}")
     for warning in brief.integrity_warnings():
         print_warning(warning)
+
+
+def _brief_allowance(backend: Any) -> dict[str, int]:
+    """Pass the backend's brief prompt allowance when it states one."""
+    allowance = getattr(backend, "brief_prompt_chars", None)
+    return {"max_prompt_chars": allowance} if isinstance(allowance, int) else {}
 
 
 def _load_study_result(profile: Any, from_study: str | None) -> Any:

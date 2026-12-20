@@ -41,6 +41,25 @@ class StudyOutputBoundError(StudyBackendError):
     operator_detail = True
 
 
+BRIEF_OUTPUT_RESERVE_TOKENS = 6000
+"""Context a local brief keeps free for its answer.
+
+Measured on qwen3.6:27b at a 16,384-token context: a 56,497-character brief
+prompt took 14,202 tokens, and the answer stopped at the context edge after
+2,182 tokens, so no brief was produced.
+"""
+_BRIEF_CHARS_PER_TOKEN = 3.5
+"""Below the 3.98 characters per token measured on that prompt, for margin."""
+
+
+def brief_prompt_allowance(context_tokens: int) -> int:
+    """Brief prompt characters that fit this context with the output reserve kept free."""
+    from deepr.experts.brief_selection import MAX_BRIEF_PROMPT_CHARS
+
+    usable = max(0, context_tokens - BRIEF_OUTPUT_RESERVE_TOKENS)
+    return max(1, min(MAX_BRIEF_PROMPT_CHARS, int(usable * _BRIEF_CHARS_PER_TOKEN)))
+
+
 _LOCAL_CHUNK_CHARS = 14_000
 """Corpus chars per call on a local model.
 
@@ -82,6 +101,8 @@ class StudyBackend:
     model_contract: Callable[[], dict[str, Any]] | None = None
     max_output_tokens: int | None = None
     """The dispatched output ceiling, or unknown for a legacy/custom callable."""
+    brief_prompt_chars: int | None = None
+    """Brief prompt allowance that leaves room for the answer, or None for the default."""
 
 
 def _completion_from_chat_client(client: Any, model: str, *, max_tokens: int) -> StudyCompletion:
@@ -302,6 +323,7 @@ def _build_local_backend(
         model_contract=model_contract,
         cost_note=f"$0 (local model {local_model} @ {context_tokens} ctx){fit_note}",
         max_output_tokens=max_tokens,
+        brief_prompt_chars=brief_prompt_allowance(context_tokens),
     )
 
 
