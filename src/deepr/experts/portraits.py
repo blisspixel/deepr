@@ -427,8 +427,24 @@ async def generate_and_save_portrait(
         metadata={"outcome": "completed"},
     )
     profile.portrait_url = portrait_url  # type: ignore[attr-defined]
-    store.save(profile)  # type: ignore[attr-defined]
+    store.save(_profile_to_save(profile, store, expert_name, portrait_url))  # type: ignore[attr-defined]
     return portrait_url
+
+
+def _profile_to_save(profile: object, store: object, expert_name: str, portrait_url: str) -> object:
+    """Reload the stored profile so a change made during generation is kept.
+
+    Generation can take minutes. Saving the copy loaded before it would
+    overwrite anything written in between, so only the portrait is set on a
+    fresh read. A store without ``load``, or a missing profile, keeps the
+    caller's copy.
+    """
+    load = getattr(store, "load", None)
+    current = load(expert_name) if callable(load) else None
+    if not isinstance(current, type(profile)):
+        return profile
+    current.portrait_url = portrait_url  # type: ignore[attr-defined]
+    return current
 
 
 # ---------------------------------------------------------------------------

@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Generating an expert portrait saved the profile copy loaded before
+  generation, which can take minutes, so a change written in between was
+  lost. The profile is now read again just before the portrait is attached.
 - A consult no longer quotes a source that was replaced. Before the next
   study, a finding read from a replaced source still reached the answer
   with the old passage. The old passage is now withheld, the finding is
