@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- A scoped MCP key with a per-minute limit could call `tools/list`,
+  `prompts/list`, `prompts/get` and `server/discover` without bound. These
+  now count against the key's limit and are written to the remote audit
+  log. `initialize` and `ping` stay outside it so a throttled client can
+  still open and check a session. Keys without a limit are unaffected.
+- `deepr mcp serve --http --auth-token` now warns on stderr that the token
+  is visible to other processes on the machine, and its help points to
+  `DEEPR_MCP_AUTH_TOKEN`, which the server already read.
+
 ### Fixed
 
 - A consult no longer quotes a source that was replaced. Before the next

@@ -113,6 +113,19 @@ def test_mcp_serve_http_uses_http_runner(tmp_path):
     assert "http://127.0.0.1:18888/x" in result.stdout
     assert "Starting Deepr MCP HTTP Server" in result.stdout
     assert "Press Ctrl+C to stop" in result.stdout
+    assert "--auth-token is visible to other processes" in result.stderr
+    assert "visible to other processes" not in result.stdout
+
+
+def test_mcp_serve_http_without_a_command_line_token_does_not_warn():
+    with (
+        patch("deepr.mcp.http_server.run_http_server", new=lambda **kwargs: "http-coro"),
+        patch("deepr.cli.commands.mcp.run_async_command"),
+    ):
+        result = CliRunner().invoke(mcp, ["serve", "--http"], env={"DEEPR_MCP_AUTH_TOKEN": "from-env"})
+
+    assert result.exit_code == 0, result.output
+    assert "visible to other processes" not in result.stderr
 
 
 def test_mcp_smoke_http_outputs_json_success():

@@ -605,6 +605,52 @@ class TestStreamingHttpScopedKeys:
         assert [event.tool for event in events] == ["resources/list", "resources/read"]
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("method", ["tools/list", "prompts/list", "prompts/get", "server/discover"])
+    async def test_discovery_and_prompt_methods_consume_the_key_rate_limit(self, tmp_path, method):
+        store = ScopedMCPKeyStore(tmp_path / "keys.json")
+        secret, _record = store.create_key(
+            "agent", mode=ResearchMode.READ_ONLY, rate_limit_per_minute=1, secret="secret"
+        )
+        audit = RemoteMCPAuditLog(tmp_path / "audit.jsonl")
+        transport = StreamingHttpTransport(scoped_key_store=store, audit_log=audit)
+        handler = AsyncMock(return_value=HttpMessage(id="1", result={"ok": True}))
+        transport.on_message(handler)
+        params = {"name": "deepr-research"} if method == "prompts/get" else {}
+
+        first = await transport._handle_post(
+            _request({"jsonrpc": "2.0", "id": "1", "method": method, "params": params}, secret)
+        )
+        second = await transport._handle_post(
+            _request({"jsonrpc": "2.0", "id": "2", "method": method, "params": params}, secret)
+        )
+
+        assert json.loads(first.text)["result"] == {"ok": True}
+        assert json.loads(second.text)["error"]["data"]["error_code"] == "KEY_RATE_LIMIT_EXCEEDED"
+        assert handler.await_count == 1
+        assert [event.tool for event in audit.read_recent()] == [method, method]
+
+    @pytest.mark.asyncio
+    async def test_ping_stays_available_to_a_throttled_key(self, tmp_path):
+        store = ScopedMCPKeyStore(tmp_path / "keys.json")
+        secret, _record = store.create_key(
+            "agent", mode=ResearchMode.READ_ONLY, rate_limit_per_minute=1, secret="secret"
+        )
+        transport = StreamingHttpTransport(
+            scoped_key_store=store, audit_log=RemoteMCPAuditLog(tmp_path / "audit.jsonl")
+        )
+        handler = AsyncMock(return_value=HttpMessage(id="1", result={}))
+        transport.on_message(handler)
+
+        await transport._handle_post(
+            _request({"jsonrpc": "2.0", "id": "1", "method": "tools/list", "params": {}}, secret)
+        )
+        for n in range(3):
+            response = await transport._handle_post(
+                _request({"jsonrpc": "2.0", "id": f"p{n}", "method": "ping", "params": {}}, secret)
+            )
+            assert "error" not in json.loads(response.text)
+
+    @pytest.mark.asyncio
     async def test_scoped_notification_does_not_consume_request_admission(self, tmp_path):
         store = ScopedMCPKeyStore(tmp_path / "keys.json")
         secret, _record = store.create_key("agent", rate_limit_per_minute=1, secret="secret")

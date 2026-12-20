@@ -590,7 +590,13 @@ def agent_guide(
 @click.option("--host", default="127.0.0.1", show_default=True, help="HTTP host to bind when --http is set.")
 @click.option("--port", default=8765, show_default=True, type=click.IntRange(min=1, max=65535), help="HTTP port.")
 @click.option("--path", "http_path", default="/mcp", show_default=True, help="HTTP MCP path.")
-@click.option("--auth-token", help="Shared HTTP auth token. Scoped keys are preferred for production.")
+@click.option(
+    "--auth-token",
+    help=(
+        "Shared HTTP auth token. Other local processes can read a command line, so prefer "
+        "DEEPR_MCP_AUTH_TOKEN in the environment. Scoped keys are preferred for production."
+    ),
+)
 @click.option(
     "--keys-path", type=click.Path(dir_okay=False, path_type=str), help="Scoped-key store path for HTTP auth."
 )
@@ -653,6 +659,12 @@ def serve(
         if use_http:
             from deepr.mcp.http_server import run_http_server
 
+            if auth_token:
+                click.echo(
+                    "Warning: --auth-token is visible to other processes on this machine. "
+                    "Set DEEPR_MCP_AUTH_TOKEN in the environment instead.",
+                    err=True,
+                )
             click.echo(f"Starting Deepr MCP HTTP Server at http://{host}:{port}{http_path}")
             click.echo("Press Ctrl+C to stop")
             click.echo("")
