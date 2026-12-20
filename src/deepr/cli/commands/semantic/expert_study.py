@@ -249,6 +249,15 @@ def _mark_replaced(store: CorpusStore, old_sha: str, new_sha: str) -> None:
         sys.exit(1)
 
 
+def _warn_directives(directives: list[str]) -> None:
+    """Say so when a retained source holds text that reads as instructions to a model."""
+    if directives:
+        console.print(
+            f"[warning]Warning:[/warning] this source contains text that reads as instructions to a model "
+            f"({', '.join(directives)}). It is kept as data, and consults will label it."
+        )
+
+
 @expert.command(name="retain")
 @click.argument("name")
 @click.argument("source", type=click.Path(exists=True, dir_okay=False, path_type=str))
@@ -343,11 +352,7 @@ def expert_retain(
         payload = {**entry.to_dict(), "was_new": was_new, "replaced": replaced_sha, "directives": directives}
         click.echo(json.dumps({**payload, "cost_usd": 0.0}, indent=2))
         return
-    if directives:
-        console.print(
-            f"[warning]Warning:[/warning] this source contains text that reads as instructions to a model "
-            f"({', '.join(directives)}). It is kept as data, and consults will label it."
-        )
+    _warn_directives(directives)
     if was_new:
         print_success(f"Retained {entry.sha256[:12]} ({entry.byte_len} bytes) as {entry.trust_class}")
     else:
