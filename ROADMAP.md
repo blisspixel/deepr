@@ -103,6 +103,12 @@ in the order they are being taken:
    file with source hashes for a host to load at session start. It is a
    derived view, regenerated from the brief.
 
+The [correction and context trials](docs/validation/correction-and-context-trials-2026-12-19.md)
+found that a retained correction reached the answer before a restudy, that two
+retained passages answered 13 of 14 questions at a seventeenth of the tokens of
+extracted claims, and that a revision pointer on a handoff note proves freshness,
+not correctness. Their first run also exposed the local brief failure fixed in #439.
+
 Declined: a skill marketplace, automatic skill installation and unreviewed
 self-written memory. The first two are an attack surface. The third has no
 independent evidence of benefit.

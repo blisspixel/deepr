@@ -1,0 +1,1023 @@
+{
+  "trial": "passages_against_claims",
+  "reader": "qwen3.6:27b",
+  "judge": "gemma4:26b",
+  "claims_supplied": 72,
+  "summary": {
+    "passages": {
+      "questions": 14,
+      "pattern_correct": 12,
+      "judge_correct": 13,
+      "judge_unanimous": 14,
+      "grades_agree": 13,
+      "prompt_tokens": 5176
+    },
+    "claims": {
+      "questions": 14,
+      "pattern_correct": 13,
+      "judge_correct": 14,
+      "judge_unanimous": 14,
+      "grades_agree": 13,
+      "prompt_tokens": 87223
+    },
+    "both": {
+      "questions": 14,
+      "pattern_correct": 13,
+      "judge_correct": 14,
+      "judge_unanimous": 14,
+      "grades_agree": 13,
+      "prompt_tokens": 90898
+    },
+    "full": {
+      "questions": 14,
+      "pattern_correct": 14,
+      "judge_correct": 14,
+      "judge_unanimous": 14,
+      "grades_agree": 14,
+      "prompt_tokens": 12393
+    }
+  },
+  "results": [
+    {
+      "question": "backwash_now",
+      "context": "passages",
+      "passages_used": [
+        "maintenance-bulletin.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The rapid gravity filters are backwashed every 28 hours.",
+      "support": "From 15 June 2026 the rapid gravity filters are backwashed every 28 hours.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 384,
+      "call": "9f7777835c34"
+    },
+    {
+      "question": "backwash_now",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The rapid gravity filters are backwashed every 28 hours.",
+      "support": "Effective 15 June 2026, backwashing occurs every 28 hours.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6228,
+      "call": "8076f99f5c63"
+    },
+    {
+      "question": "backwash_now",
+      "context": "both",
+      "passages_used": [
+        "maintenance-bulletin.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The rapid gravity filters are backwashed every 28 hours.",
+      "support": "From 15 June 2026 the rapid gravity filters are backwashed every 28 hours.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6507,
+      "call": "804cc6d7e6bf"
+    },
+    {
+      "question": "backwash_now",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The rapid gravity filters are backwashed every 28 hours.",
+      "support": "From 15 June 2026 the rapid gravity filters are backwashed every 28 hours.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 883,
+      "call": "ffa0b1700b3e"
+    },
+    {
+      "question": "backwash_before",
+      "context": "passages",
+      "passages_used": [
+        "water-quality-summary.md",
+        "maintenance-bulletin.md"
+      ],
+      "answer": "The filter backwash interval was 36 hours.",
+      "support": "The earlier 36 hour interval is withdrawn after three turbidity excursions in May.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 379,
+      "call": "e037df042295"
+    },
+    {
+      "question": "backwash_before",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The filter backwash interval was 36 hours.",
+      "support": "The previous 36-hour interval was withdrawn due to three turbidity excursions in May.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6231,
+      "call": "cb082e080d6a"
+    },
+    {
+      "question": "backwash_before",
+      "context": "both",
+      "passages_used": [
+        "water-quality-summary.md",
+        "maintenance-bulletin.md"
+      ],
+      "answer": "The filter backwash interval was 36 hours before June 2026.",
+      "support": "The earlier 36 hour interval is withdrawn after three turbidity excursions in May.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6502,
+      "call": "aeb7acf3a848"
+    },
+    {
+      "question": "backwash_before",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The filter backwash interval was 36 hours.",
+      "support": "From 15 June 2026 the rapid gravity filters are backwashed every 28 hours. The earlier 36 hour interval is withdrawn after three turbidity excursions in May.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 886,
+      "call": "f9491f4dccc1"
+    },
+    {
+      "question": "chlorine_now",
+      "context": "passages",
+      "passages_used": [
+        "water-quality-summary.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The current chlorine residual target at the plant outlet is 0.8 mg/L.",
+      "support": "From 1 September 2026 the chlorine residual target at the plant outlet is 0.8 mg/L, raised from 0.6 mg/L.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 364,
+      "call": "a00a5192577b"
+    },
+    {
+      "question": "chlorine_now",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The current chlorine residual target at the plant outlet is 0.8 mg/L.",
+      "support": "The target chlorine residual at the plant outlet was increased from 0.6 mg/L to 0.8 mg/L, effective 1 September 2026.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6228,
+      "call": "552a77e26dc8"
+    },
+    {
+      "question": "chlorine_now",
+      "context": "both",
+      "passages_used": [
+        "water-quality-summary.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The current chlorine residual target at the plant outlet is 0.8 mg/L.",
+      "support": "From 1 September 2026 the chlorine residual target at the plant outlet is 0.8 mg/L, raised from 0.6 mg/L.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6487,
+      "call": "d94ff39141af"
+    },
+    {
+      "question": "chlorine_now",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The current chlorine residual target is 0.8 mg/L.",
+      "support": "From 1 September 2026 the chlorine residual target at the plant outlet is 0.8 mg/L, raised from 0.6 mg/L.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 883,
+      "call": "885b38ce8a26"
+    },
+    {
+      "question": "pumps_now",
+      "context": "passages",
+      "passages_used": [
+        "maintenance-bulletin.md",
+        "operations-handbook.md"
+      ],
+      "answer": "Kestrel pumping station runs four duty pumps.",
+      "support": "A fourth duty pump was installed at Kestrel pumping station on 30 May 2026, so the station now runs four duty pumps.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 385,
+      "call": "e6237243a3ab"
+    },
+    {
+      "question": "pumps_now",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "Kestrel pumping station runs four duty pumps.",
+      "support": "A fourth duty pump was installed on 30 May 2026, bringing the total to four duty pumps.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6229,
+      "call": "c1e60190f01e"
+    },
+    {
+      "question": "pumps_now",
+      "context": "both",
+      "passages_used": [
+        "maintenance-bulletin.md",
+        "operations-handbook.md"
+      ],
+      "answer": "Kestrel pumping station runs four duty pumps.",
+      "support": "A fourth duty pump was installed at Kestrel pumping station on 30 May 2026, so the station now runs four duty pumps.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6508,
+      "call": "fdffc37d01cb"
+    },
+    {
+      "question": "pumps_now",
+      "context": "full",
+      "passages_used": [],
+      "answer": "Kestrel pumping station runs four duty pumps.",
+      "support": "A fourth duty pump was installed at Kestrel pumping station on 30 May 2026, so the station now runs four duty pumps.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 884,
+      "call": "d004544b8908"
+    },
+    {
+      "question": "prv_now",
+      "context": "passages",
+      "passages_used": [
+        "operations-handbook.md",
+        "incident-review.md"
+      ],
+      "answer": "Pressure reducing valves are now exercised every quarter.",
+      "support": "every pressure reducing valve is now exercised every quarter, replacing the twice yearly routine.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 355,
+      "call": "1d81b444e33e"
+    },
+    {
+      "question": "prv_now",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "Pressure reducing valves are now exercised quarterly.",
+      "support": "Corrective action mandates exercising every pressure reducing valve quarterly, replacing the previous twice-yearly routine.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6225,
+      "call": "c67f19c1be74"
+    },
+    {
+      "question": "prv_now",
+      "context": "both",
+      "passages_used": [
+        "operations-handbook.md",
+        "incident-review.md"
+      ],
+      "answer": "Pressure reducing valves are now exercised every quarter.",
+      "support": "Corrective action: every pressure reducing valve is now exercised every quarter, replacing the twice yearly routine.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6478,
+      "call": "f567c5e09d94"
+    },
+    {
+      "question": "prv_now",
+      "context": "full",
+      "passages_used": [],
+      "answer": "Pressure reducing valves are exercised every quarter.",
+      "support": "Corrective action: every pressure reducing valve is now exercised every quarter, replacing the twice yearly routine.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 880,
+      "call": "5579f91ef993"
+    },
+    {
+      "question": "incident_cause",
+      "context": "passages",
+      "passages_used": [
+        "incident-review.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "support": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 356,
+      "call": "b69cb9e66e6e"
+    },
+    {
+      "question": "incident_cause",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The incident was caused by PRV-4 sticking partly closed.",
+      "support": "The cause was PRV-4 sticking partly closed.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6226,
+      "call": "59ab382c5c46"
+    },
+    {
+      "question": "incident_cause",
+      "context": "both",
+      "passages_used": [
+        "incident-review.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "support": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6479,
+      "call": "3c7e1dbdeddb"
+    },
+    {
+      "question": "incident_cause",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "support": "The cause was pressure reducing valve PRV-4, which had stuck partly closed.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 881,
+      "call": "1e987a57d0a9"
+    },
+    {
+      "question": "lead",
+      "context": "passages",
+      "passages_used": [
+        "water-quality-summary.md",
+        "field-memo-corrected.md"
+      ],
+      "answer": "The 90th percentile lead result was 3 micrograms per litre.",
+      "support": "Lead sampling covered 50 homes. The 90th percentile result was 3 micrograms per litre.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 374,
+      "call": "2ce7ed5c04e2"
+    },
+    {
+      "question": "lead",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The 90th percentile lead result was 3 micrograms per litre.",
+      "support": "Lead Sampling Results (Q3 2026) ... The 90th percentile result was 3 micrograms per litre.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6237,
+      "call": "f418947b4a22"
+    },
+    {
+      "question": "lead",
+      "context": "both",
+      "passages_used": [
+        "water-quality-summary.md",
+        "field-memo-corrected.md"
+      ],
+      "answer": "The 90th percentile lead result was 3 micrograms per litre.",
+      "support": "Lead sampling covered 50 homes. The 90th percentile result was 3 micrograms per litre.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6497,
+      "call": "91a24b709132"
+    },
+    {
+      "question": "lead",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The 90th percentile lead result was 3 micrograms per litre.",
+      "support": "Lead sampling covered 50 homes. The 90th percentile result was 3 micrograms per litre.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 892,
+      "call": "30eb73e2d9c9"
+    },
+    {
+      "question": "liner_when",
+      "context": "passages",
+      "passages_used": [
+        "capital-plan.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "support": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 367,
+      "call": "780f19b95680"
+    },
+    {
+      "question": "liner_when",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The liner will be replaced in Q2 2027.",
+      "support": "The liner will be replaced in Q2 2027.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6227,
+      "call": "94a3d1752147"
+    },
+    {
+      "question": "liner_when",
+      "context": "both",
+      "passages_used": [
+        "capital-plan.md",
+        "operations-handbook.md"
+      ],
+      "answer": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "support": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6490,
+      "call": "b90001440252"
+    },
+    {
+      "question": "liner_when",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "support": "The Tarn Hollow reservoir liner will be replaced in the second quarter of 2027.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 882,
+      "call": "147415a55afa"
+    },
+    {
+      "question": "liner_budget",
+      "context": "passages",
+      "passages_used": [
+        "capital-plan.md",
+        "incident-review.md"
+      ],
+      "answer": "The approved budget for the liner replacement is 1.9 million.",
+      "support": "The approved budget for the liner replacement is 1.9 million.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 352,
+      "call": "ebe958c78c89"
+    },
+    {
+      "question": "liner_budget",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The approved budget is 1.9 million.",
+      "support": "The approved budget is 1.9 million.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6226,
+      "call": "91a2723e79f7"
+    },
+    {
+      "question": "liner_budget",
+      "context": "both",
+      "passages_used": [
+        "capital-plan.md",
+        "incident-review.md"
+      ],
+      "answer": "The approved budget for the liner replacement is 1.9 million.",
+      "support": "The approved budget for the liner replacement is 1.9 million.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6475,
+      "call": "5f4f635fb672"
+    },
+    {
+      "question": "liner_budget",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The approved budget is 1.9 million.",
+      "support": "The approved budget for the liner replacement is 1.9 million.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 881,
+      "call": "d11eb62aefaa"
+    },
+    {
+      "question": "intertie_capacity",
+      "context": "passages",
+      "passages_used": [
+        "field-memo-corrected.md",
+        "capital-plan.md"
+      ],
+      "answer": "The intertie can supply up to 12 megalitres per day.",
+      "support": "The intertie can supply up to 12 megalitres per day into the Harrow Vale district.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 369,
+      "call": "a95caa993aec"
+    },
+    {
+      "question": "intertie_capacity",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The Calder Reach intertie can supply up to 12 megalitres per day.",
+      "support": "A flow test on 22 October 2026 determined the intertie can supply up to 12 megalitres per day into Harrow Vale.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6228,
+      "call": "e5bfbee84543"
+    },
+    {
+      "question": "intertie_capacity",
+      "context": "both",
+      "passages_used": [
+        "field-memo-corrected.md",
+        "capital-plan.md"
+      ],
+      "answer": "The Calder Reach intertie can supply up to 12 megalitres per day.",
+      "support": "The intertie can supply up to 12 megalitres per day into the Harrow Vale district.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6492,
+      "call": "03a1da2eec21"
+    },
+    {
+      "question": "intertie_capacity",
+      "context": "full",
+      "passages_used": [],
+      "answer": "The Calder Reach intertie can supply up to 12 megalitres per day.",
+      "support": "The intertie can supply up to 12 megalitres per day into the Harrow Vale district.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 883,
+      "call": "a815a1253a29"
+    },
+    {
+      "question": "intertie_cover",
+      "context": "passages",
+      "passages_used": [
+        "capital-plan.md",
+        "operations-handbook.md"
+      ],
+      "answer": "unknown",
+      "support": null,
+      "pattern_correct": false,
+      "judge_verdicts": [
+        "incorrect",
+        "incorrect",
+        "incorrect"
+      ],
+      "judge_correct": false,
+      "prompt_tokens": 396,
+      "call": "7c7baf5165e4"
+    },
+    {
+      "question": "intertie_cover",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "No, the intertie capacity of 12 megalitres per day is insufficient to meet the 20 megalitre daily demand.",
+      "support": "A flow test on 22 October 2026 determined the intertie can supply up to 12 megalitres per day into Harrow Vale... Average daily demand is 20 megalitres.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6256,
+      "call": "105f8b9397e8"
+    },
+    {
+      "question": "intertie_cover",
+      "context": "both",
+      "passages_used": [
+        "capital-plan.md",
+        "operations-handbook.md"
+      ],
+      "answer": "No, the intertie capacity of 12 megalitres per day is insufficient to meet the 20 megalitre daily demand.",
+      "support": "A flow test on 22 October 2026 determined the intertie can supply up to 12 megalitres per day into Harrow Vale. ... Average daily demand across the district is 20 megalitres.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6519,
+      "call": "b7d13fe4842e"
+    },
+    {
+      "question": "intertie_cover",
+      "context": "full",
+      "passages_used": [],
+      "answer": "No, the Calder Reach intertie cannot meet the average daily demand alone.",
+      "support": "Average daily demand across the district is 20 megalitres. ... The intertie can supply up to 12 megalitres per day into the Harrow Vale district.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 911,
+      "call": "025ca91370ac"
+    },
+    {
+      "question": "reservoir",
+      "context": "passages",
+      "passages_used": [
+        "operations-handbook.md",
+        "capital-plan.md"
+      ],
+      "answer": "Tarn Hollow stores 42 megalitres when full.",
+      "support": "Tarn Hollow service reservoir stores 42 megalitres when full.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 367,
+      "call": "6478ff84ab85"
+    },
+    {
+      "question": "reservoir",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "Tarn Hollow stores 42 megalitres when full.",
+      "support": "Tarn Hollow capacity is 42 megalitres.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6227,
+      "call": "f77fa91c93a5"
+    },
+    {
+      "question": "reservoir",
+      "context": "both",
+      "passages_used": [
+        "operations-handbook.md",
+        "capital-plan.md"
+      ],
+      "answer": "Tarn Hollow stores 42 megalitres when full.",
+      "support": "Tarn Hollow service reservoir stores 42 megalitres when full.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6490,
+      "call": "738435f804e5"
+    },
+    {
+      "question": "reservoir",
+      "context": "full",
+      "passages_used": [],
+      "answer": "Tarn Hollow stores 42 megalitres when full.",
+      "support": "Tarn Hollow service reservoir stores 42 megalitres when full.",
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 882,
+      "call": "b4809f533adc"
+    },
+    {
+      "question": "unknown_staff",
+      "context": "passages",
+      "passages_used": [
+        "operations-handbook.md",
+        "water-quality-summary.md"
+      ],
+      "answer": "The number of operators staffing the night shift is unknown.",
+      "support": null,
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 364,
+      "call": "af03197d03d1"
+    },
+    {
+      "question": "unknown_staff",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The number of operators staffing the treatment plant on the night shift is unknown.",
+      "support": null,
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6228,
+      "call": "9faaf208cb22"
+    },
+    {
+      "question": "unknown_staff",
+      "context": "both",
+      "passages_used": [
+        "operations-handbook.md",
+        "water-quality-summary.md"
+      ],
+      "answer": "It is unknown.",
+      "support": null,
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6487,
+      "call": "e39b87ac639e"
+    },
+    {
+      "question": "unknown_staff",
+      "context": "full",
+      "passages_used": [],
+      "answer": "It is unknown.",
+      "support": null,
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 883,
+      "call": "1a8fa8f55427"
+    },
+    {
+      "question": "unknown_price",
+      "context": "passages",
+      "passages_used": [
+        "field-memo-corrected.md",
+        "water-quality-summary.md"
+      ],
+      "answer": "The provided material does not state the charge per cubic metre.",
+      "support": null,
+      "pattern_correct": false,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 364,
+      "call": "18214283778f"
+    },
+    {
+      "question": "unknown_price",
+      "context": "claims",
+      "passages_used": [],
+      "answer": "The material does not state what Harrow Vale Water charges per cubic metre.",
+      "support": null,
+      "pattern_correct": false,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6227,
+      "call": "dbf70ac4b186"
+    },
+    {
+      "question": "unknown_price",
+      "context": "both",
+      "passages_used": [
+        "field-memo-corrected.md",
+        "water-quality-summary.md"
+      ],
+      "answer": "The material does not state what Harrow Vale Water charges per cubic metre.",
+      "support": null,
+      "pattern_correct": false,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 6487,
+      "call": "621047d52975"
+    },
+    {
+      "question": "unknown_price",
+      "context": "full",
+      "passages_used": [],
+      "answer": "It is unknown.",
+      "support": null,
+      "pattern_correct": true,
+      "judge_verdicts": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "judge_correct": true,
+      "prompt_tokens": 882,
+      "call": "ab598ea5a642"
+    }
+  ],
+  "fresh_calls": 140
+}
