@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `deepr mcp serve --http --auth-token` now warns on stderr that the token
   is visible to other processes on the machine, and its help points to
   `DEEPR_MCP_AUTH_TOKEN`, which the server already read.
+- Retained source text that reads as instructions to a model (overriding
+  instructions, asking for the system prompt, jailbreak modes, or tool-call
+  markers) is now labelled where it reaches a consult. The passage heading
+  carries a notice, the answer's warnings name the source, and the
+  stale-brief fallback passages are labelled the same way. `deepr expert
+  retain` warns when it keeps such a source and reports the matched kinds
+  in a `directives` field of its JSON. The text is kept unchanged: this is
+  a pattern match that routes attention, not a verdict on the source.
 
 ### Fixed
 

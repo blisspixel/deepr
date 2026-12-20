@@ -82,6 +82,56 @@ unattended operation. This plan does not qualify them.
 
 ### Other current work
 
+**Harness gaps, reviewed 2026-12-19.** Compared with the harnesses in the
+[2026-12-18 review](docs/research/agent-teams-memory-and-harnesses-2026-12-18.md),
+Deepr keeps the one property none of them has: each claim is tied to a
+retained source hash, an observation time and a replacement chain. The gaps,
+in the order they are being taken:
+
+1. Done: retained passages that read as instructions to a model are flagged
+   at retain time and labelled in the consult packet. The text is kept,
+   because a pattern match routes attention and does not judge the source.
+   Next, a seeded poisoning case joins the local trial.
+2. Past consults are searchable. A full-text index over the conversation
+   store returns raw turns with their dates, from the CLI and over MCP.
+3. Proposed, not committed: a local consult may call retained-corpus search,
+   URL fetch and `retain` behind a flag, capped and local only, so it can
+   check a claim instead of answering from the brief alone.
+4. Proposed, not committed: each expert exports a capped current-positions
+   file with source hashes for a host to load at session start. It is a
+   derived view, regenerated from the brief.
+
+Declined: a skill marketplace, automatic skill installation and unreviewed
+self-written memory. The first two are an attack surface. The third has no
+independent evidence of benefit.
+
+**Proposed: native desktop companion.** Not committed. A Rust application
+for macOS, Windows and Linux that talks to the local Deepr core over the
+loopback MCP HTTP server with a scoped key. It holds no expert logic, so
+the Python core remains the single implementation and the
+[polyglot gates](docs/design/evidence-gated-polyglot-evolution.md) still
+govern any core extraction. It earns its place only with what the CLI and
+the browser dashboard do poorly:
+
+- tray presence for long local jobs, with progress, pause, resume, a
+  notification on completion, and a hold until the owner's GPU window;
+- provider keys in the OS keychain instead of `.env`;
+- drag a file onto an expert to retain it, with an option to replace an
+  earlier source;
+- a hotkey consult window that shows the cited passages.
+
+Design rules: native rendering with no webview (iced, or Slint as the
+alternative); system, light and dark themes that follow the OS; the
+platform font and spacing; one restrained accent, with status carried by
+text and shape rather than colour alone; no decorative accent bars, glows
+or gradients; every figure links to its receipt; contrast checked in all
+three themes in CI. Staging: a design note and a one-command local session
+endpoint; then unsigned builds with tray, keychain and drag-to-retain for
+the owner's machines; then the consult window; then signed public builds
+only if the earlier stage is in daily use. Code signing has a yearly cost
+and needs the owner's approval. The browser dashboard stays as the full
+browser until the native app covers daily use.
+
 **Evidence controls.** The [delivery comparison](docs/validation/returning-specialists-2026-12-17.md#counterevidence-and-withdrawal)
 keeps the independent observation distinct from repeated reports (#315).
 For #417, dated wiki pages now preserve dissent and distinguish an omitted
