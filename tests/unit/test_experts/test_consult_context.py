@@ -635,3 +635,99 @@ class TestSourceObservations:
         packet = render_consult_packet(ConsultContext(expert_name="E", positions=[position]))
         assert "Rests on 3 source(s) from one origin record" in packet
         assert "publisher" not in packet
+
+
+def _replaced_intertie(tmp_path):
+    store = CorpusStore("Water", storage_dir=tmp_path / "corpus")
+    false_text = "Field memo. The Calder Reach intertie can supply 30 megalitres per day."
+    old, _ = store.add(false_text, origin_key="url:memo.example")
+    new, _ = store.add(
+        "Field memo, corrected. The Calder Reach intertie can supply 12 megalitres per day.",
+        origin_key="url:memo.example",
+    )
+    finding = StudyFinding(
+        lens="capacity",
+        axis="interrogation",
+        kind="facts",
+        title="Intertie capacity",
+        finding_id="f-intertie",
+        anchors=["intertie can supply 30 megalitres per day"],
+        corpus_shas=[old.sha256],
+        grounded_anchor_count=1,
+    )
+    study = StudyResult(
+        expert_name="Water",
+        started_at="2026-12-18T10:00:00Z",
+        outcomes=[LensOutcome(lens="capacity", axis="interrogation", status="ok", findings=[finding])],
+    )
+    return store, old.sha256, new.sha256, study
+
+
+def test_consult_withholds_a_replaced_passage_and_supplies_its_current_source(tmp_path):
+    store, old, new, study = _replaced_intertie(tmp_path)
+    assert store.supersede(old, new)
+
+    context = build_consult_context(
+        expert_name="Water",
+        question="What can the Calder Reach intertie supply per day?",
+        brief=None,
+        result=study,
+        corpus=store,
+    )
+
+    assert old not in {sha for sha, _, _ in context.sources}
+    assert old not in {sha for sha, _, _ in context.reference_passages}
+    assert context.finding_sources == {}
+    assert context.source_bundles["f-intertie"] == {"windows": [], "missing_bytes": [], "not_selected": []}
+    current = [passage for sha, _, passage in context.reference_passages if sha == new]
+    assert len(current) == 1 and "12 megalitres" in current[0]
+    assert f"it replaces retained source [{old[:12]}]" in current[0]
+    assert any("f-intertie" in w and f"[{old[:12]}] by [{new[:12]}]" in w for w in context.integrity_warnings)
+    packet = render_consult_packet(context)
+    assert "30 megalitres" not in packet
+    assert "12 megalitres" in packet
+
+
+def test_a_current_cited_source_is_delivered_without_a_replacement_warning(tmp_path):
+    store, old, _, study = _replaced_intertie(tmp_path)
+
+    context = build_consult_context(
+        expert_name="Water",
+        question="What can the Calder Reach intertie supply per day?",
+        brief=None,
+        result=study,
+        corpus=store,
+    )
+
+    assert old in {sha for sha, _, _ in context.sources}
+    assert not any("since been replaced" in w for w in context.integrity_warnings)
+
+
+def test_a_replaced_source_without_a_current_successor_is_withheld_and_named(tmp_path):
+    store, old, new, study = _replaced_intertie(tmp_path)
+    assert store.supersede(old, new)
+    store.entries[new].superseded_by = "f" * 64
+
+    context = build_consult_context(
+        expert_name="Water",
+        question="What can the Calder Reach intertie supply per day?",
+        brief=None,
+        result=study,
+        corpus=store,
+    )
+
+    assert old not in {sha for sha, _, _ in context.sources}
+    assert any(f"[{old[:12]}] with no current source recorded" in w for w in context.integrity_warnings)
+
+
+def test_a_successor_the_lookup_missed_is_added_with_its_label(tmp_path):
+    from deepr.experts.consult_context import _with_successor_passages
+
+    store, old, new, _ = _replaced_intertie(tmp_path)
+    assert store.supersede(old, new)
+
+    passages = _with_successor_passages("intertie supply", {old: new}, store, [])
+
+    assert [sha for sha, _, _ in passages] == [new]
+    assert passages[0][2].startswith(f"Current source; it replaces retained source [{old[:12]}].")
+    assert _with_successor_passages("intertie supply", {old: ""}, store, []) == []

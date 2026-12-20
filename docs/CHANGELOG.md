@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A consult no longer quotes a source that was replaced. Before the next
+  study, a finding read from a replaced source still reached the answer
+  with the old passage. The old passage is now withheld, the finding is
+  named in a warning as read from a replaced source, and the current
+  source is supplied as a labelled reference passage.
+- A brief with no freshness receipt skipped the freshness guard. It now
+  gets the guard notice and current sources from the whole corpus, as the
+  `unbound_missing_receipt` verdict already asked.
+
 ## [2.51.28] - 2026-12-18
 
 ### Security
