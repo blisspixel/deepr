@@ -1,6 +1,6 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.28. Last reviewed: 2026-12-18.
+Status: current with Deepr v2.51.29. Last reviewed: 2026-12-19.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
@@ -219,6 +219,12 @@ Existing controls:
 
 - `src/deepr/utils/prompt_security.py` wraps and sanitizes untrusted content
   before prompt use.
+- `src/deepr/experts/source_directives.py` labels retained passages whose text
+  matches instruction-override, prompt-extraction, jailbreak or tool-call
+  patterns, in consult passage headings, consult warnings and stale-brief
+  fallback passages, and `expert retain` warns when it keeps one. The text is
+  not rewritten. This is a pattern match that routes attention; a paraphrased
+  instruction passes unlabelled.
 - Consult-quality and hallucination-risk surfaces treat semantic labels as
   human or calibrated-model review outputs, not deterministic truth.
 - Graph commit and sync apply paths use schema-versioned envelopes and
