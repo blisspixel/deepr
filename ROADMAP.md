@@ -92,8 +92,10 @@ in the order they are being taken:
    at retain time and labelled in the consult packet. The text is kept,
    because a pattern match routes attention and does not judge the source.
    Next, a seeded poisoning case joins the local trial.
-2. Past consults are searchable. A full-text index over the conversation
-   store returns raw turns with their dates, from the CLI and over MCP.
+2. Done: past conversations are searchable. `deepr expert
+   search-conversations` and MCP `deepr_search_expert_conversations` return
+   the saved turns with their dates. A persistent full-text index can follow
+   if the scan becomes slow.
 3. Proposed, not committed: a local consult may call retained-corpus search,
    URL fetch and `retain` behind a flag, capped and local only, so it can
    check a claim instead of answering from the brief alone.
