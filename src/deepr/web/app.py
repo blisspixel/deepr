@@ -251,7 +251,16 @@ from deepr.services.provider_status import (
 from deepr.services.research_cost_reconciliation import reconcile_research_cost_reservations
 from deepr.services.research_submission import dispatch_reserved_research
 from deepr.storage.local import LocalStorage
-from deepr.web import demo_data, demo_seed, expert_history, request_body, research_cost_api, result_summary, spend_truth
+from deepr.web import (
+    demo_data,
+    demo_seed,
+    expert_history,
+    request_body,
+    research_cost_api,
+    result_summary,
+    spend_truth,
+    trace_view,
+)
 
 _cfg = load_config()
 config_path = Path(".deepr")
@@ -2733,46 +2742,23 @@ def remove_expert_skill(name, skill_name):
 
 @app.route("/api/traces/<job_id>", methods=["GET"])
 def get_trace(job_id):
-    """Get trace data for a job."""
-    try:
-        if not all(c in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in job_id.lower()):
-            return jsonify({"error": "Invalid job_id"}), 400
-        trace_dir = runtime_data_path("traces").resolve()
-        trace_path = (trace_dir / f"{job_id}_trace.json").resolve()
-        if not is_contained_path(trace_path, trace_dir):
-            return jsonify({"error": "Invalid job_id"}), 400
-        if trace_path.exists():
-            import json
-
-            with open(trace_path, encoding="utf-8") as f:
-                trace_data = json.load(f)
-            return jsonify({"trace": trace_data})
-        return jsonify({"trace": None})
-    except Exception as e:
-        logger.error(f"Error getting trace {job_id}: {e}")
-        return jsonify({"error": "Internal error"}), 500
+    """Get the saved trace for a job, shaped for the Trace Explorer."""
+    return _trace_response(job_id, lambda data: {"trace": trace_view.page_trace(job_id, data) if data else None})
 
 
 @app.route("/api/traces/<job_id>/temporal", methods=["GET"])
 def get_trace_temporal(job_id):
     """Get temporal findings for a trace."""
-    try:
-        if not all(c in "abcdefghijklmnopqrstuvwxyz0123456789-_" for c in job_id.lower()):
-            return jsonify({"error": "Invalid job_id"}), 400
-        trace_dir = runtime_data_path("traces").resolve()
-        trace_path = (trace_dir / f"{job_id}_trace.json").resolve()
-        if not is_contained_path(trace_path, trace_dir):
-            return jsonify({"error": "Invalid job_id"}), 400
-        if trace_path.exists():
-            import json
+    return _trace_response(job_id, lambda data: {"findings": trace_view.page_findings(data) if data else []})
 
-            with open(trace_path, encoding="utf-8") as f:
-                trace_data = json.load(f)
-            findings = trace_data.get("temporal_findings", [])
-            return jsonify({"findings": findings})
-        return jsonify({"findings": []})
+
+def _trace_response(job_id, shape):
+    try:
+        return jsonify(shape(trace_view.load_trace(job_id, runtime_data_path("traces"))))
+    except trace_view.InvalidJobId:
+        return jsonify({"error": "Invalid job_id"}), 400
     except Exception as e:
-        logger.error(f"Error getting temporal data for {job_id}: {e}")
+        logger.error(f"Error getting trace {job_id}: {e}")
         return jsonify({"error": "Internal error"}), 500
 
 

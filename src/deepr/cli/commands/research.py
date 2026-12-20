@@ -710,10 +710,10 @@ def trace(
     print_section_header(f"Trace: {job_id[:8]}...")
 
     from deepr.config import runtime_data_path
+    from deepr.web.trace_view import trace_files_for
 
-    # Find trace file
     trace_dir = runtime_data_path("traces")
-    trace_files = list(trace_dir.glob(f"*{job_id[:8]}*.json"))
+    trace_files = trace_files_for(job_id, trace_dir)
 
     if not trace_files:
         print_error(f"No trace found for job {job_id}")

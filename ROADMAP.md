@@ -101,8 +101,8 @@ is still open. The first public install after the next tag is the live check.
 **Dashboard follow-ups.** Settings defaults are held in server memory and
 need a decision before more interface is built on them. The batch route
 now refuses with 501 instead of queueing jobs nothing dispatches. The
-Trace Explorer page has no route to it, and the one trace writer saves
-to a path the reader does not look in; wire it or remove it.
+Trace Explorer now reads the traces Deepr saves, but no page links to it
+yet; a job with a saved trace should offer it.
 
 **Corrections.** `expert retain --replaces` records that a retained
 source replaces an earlier one. The knowledge view names it as replaced,

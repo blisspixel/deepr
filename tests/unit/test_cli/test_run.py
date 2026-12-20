@@ -771,17 +771,18 @@ class TestTraceDisplay:
         assert "Timeline" in captured.out
         assert "research_job" in captured.out
 
-    def test_save_and_show_full_trace(self, capsys, tmp_path):
-        """_save_and_show_full_trace saves trace file."""
+    def test_save_and_show_full_trace(self, capsys, tmp_path, monkeypatch):
+        """The full trace lands in the data folder where the Trace Explorer reads it."""
+        monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path))
         emitter = self._make_emitter()
-        # Patch Path to use tmp_path
-        trace_path = tmp_path / "test_trace.json"
-        with patch("deepr.cli.commands.run.Path") as mock_path:
-            mock_path.return_value = trace_path
-            _save_and_show_full_trace(emitter, "research-abc123def")
+        _save_and_show_full_trace(emitter, "research-abc123def")
 
-        captured = capsys.readouterr()
-        assert "trace" in captured.out.lower() or "saved" in captured.out.lower()
+        saved = tmp_path / "traces" / "research-abc_trace.json"
+        assert saved.is_file()
+        from deepr.web.trace_view import find_trace_file
+
+        assert find_trace_file("research-abc123def", tmp_path / "traces") == saved.resolve()
+        assert "saved" in capsys.readouterr().out.lower()
 
     def test_explain_empty_emitter(self, capsys):
         """_show_trace_explain handles empty emitter."""

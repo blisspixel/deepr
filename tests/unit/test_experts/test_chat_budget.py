@@ -654,3 +654,14 @@ async def test_all_auxiliary_metered_chat_paths_fail_before_dispatch(monkeypatch
     assert backend.requests == []
     assert backend.stream_requests == []
     assert session.cost_accumulated == 0.0
+
+
+def test_each_chat_session_keeps_its_own_trace(monkeypatch):
+    first = _session(monkeypatch, 1.0)
+    second = _session(monkeypatch, 1.0)
+
+    first.trace.start_task("chat", prompt="one")
+
+    assert first.trace.trace_context is not second.trace.trace_context
+    assert first.trace.trace_context.trace_id != second.trace.trace_context.trace_id
+    assert second.trace.trace_context.spans == []
