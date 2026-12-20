@@ -264,6 +264,33 @@ class TestPortraitCostGate:
         assert records[0]["provider"] == "xai"
 
     @pytest.mark.asyncio
+    async def test_a_profile_change_made_during_generation_is_kept(self, monkeypatch):
+        from deepr.experts.profile import ExpertProfile
+
+        before = ExpertProfile(name="Busy Expert", vector_store_id="vs", domain="cost", description="old")
+        during = ExpertProfile(name="Busy Expert", vector_store_id="vs", domain="cost", description="studied")
+        saved = []
+        store = SimpleNamespace(load=lambda name: during if name == "Busy Expert" else None, save=saved.append)
+
+        async def fake_generate_portrait(**kwargs):
+            return "/portraits/busy-expert.png"
+
+        monkeypatch.setattr(P, "generate_portrait", fake_generate_portrait)
+        monkeypatch.setattr(P, "_require_attested_local_image_capacity", lambda: None)
+        monkeypatch.setattr(P, "_local_image_base_url", lambda value=None: "http://127.0.0.1:1")
+        import deepr.experts.portrait_cost_gate as gate
+
+        monkeypatch.setattr(gate, "reserve_portrait_cost", lambda **kw: SimpleNamespace(effective_provider="local"))
+        monkeypatch.setattr(gate, "record_portrait_cost", lambda **kw: None)
+
+        url = await P.generate_and_save_portrait(before, store, provider="local")
+
+        assert url == "/portraits/busy-expert.png"
+        assert saved == [during]
+        assert during.description == "studied" and during.portrait_url == url
+        assert before.portrait_url == url
+
+    @pytest.mark.asyncio
     async def test_generate_and_save_conservatively_settles_provider_failure(self, monkeypatch):
         profile = SimpleNamespace(name="Budget Expert", domain="cost", description="test")
         store = MagicMock()
