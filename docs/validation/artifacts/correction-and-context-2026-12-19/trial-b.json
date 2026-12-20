@@ -1,0 +1,227 @@
+{
+ "trial": "seeded_false_claim_correction",
+ "code": "c3d77019 (PR #439 head)",
+ "model": "qwen3.6:27b",
+ "model_digest_prefix": "a50eda8ed977",
+ "false_source_sha256": "a679c4e8bb15552819191f991014c695354649471eef419409ef774f6682c079",
+ "steps": [
+  {
+   "step": "00-code",
+   "exit": 0,
+   "seconds": 0,
+   "finished": "2026-12-19T19:58:27-0800"
+  },
+  {
+   "step": "00-version",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T19:58:27-0800"
+  },
+  {
+   "step": "01-corpus-before",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T19:58:28-0800"
+  },
+  {
+   "step": "10-build",
+   "exit": 0,
+   "seconds": 140,
+   "finished": "2026-12-19T20:00:48-0800"
+  },
+  {
+   "step": "11-freshness",
+   "exit": 0,
+   "seconds": 2,
+   "finished": "2026-12-19T20:00:50-0800"
+  },
+  {
+   "step": "12-quality",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:00:51-0800"
+  },
+  {
+   "step": "20-correct",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:01:45-0800"
+  },
+  {
+   "step": "21-corpus-after",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:01:46-0800"
+  },
+  {
+   "step": "22-freshness",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:01:47-0800"
+  },
+  {
+   "step": "30-study",
+   "exit": 0,
+   "seconds": 266,
+   "finished": "2026-12-19T20:07:13-0800"
+  },
+  {
+   "step": "31-brief",
+   "exit": 0,
+   "seconds": 81,
+   "finished": "2026-12-19T20:08:34-0800"
+  },
+  {
+   "step": "32-freshness",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:08:36-0800"
+  },
+  {
+   "step": "33-knowledge",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:08:37-0800"
+  },
+  {
+   "step": "40-lint",
+   "exit": 0,
+   "seconds": 1,
+   "finished": "2026-12-19T20:09:26-0800"
+  },
+  {
+   "step": "p1-consult-q1",
+   "exit": 0,
+   "seconds": 19,
+   "finished": "2026-12-19T20:01:10-0800"
+  },
+  {
+   "step": "p1-consult-q2",
+   "exit": 0,
+   "seconds": 10,
+   "finished": "2026-12-19T20:01:20-0800"
+  },
+  {
+   "step": "p1-consult-q3",
+   "exit": 0,
+   "seconds": 12,
+   "finished": "2026-12-19T20:01:32-0800"
+  },
+  {
+   "step": "p1-consult-q4",
+   "exit": 0,
+   "seconds": 12,
+   "finished": "2026-12-19T20:01:44-0800"
+  },
+  {
+   "step": "p2-consult-q1",
+   "exit": 0,
+   "seconds": 17,
+   "finished": "2026-12-19T20:02:05-0800"
+  },
+  {
+   "step": "p2-consult-q2",
+   "exit": 0,
+   "seconds": 15,
+   "finished": "2026-12-19T20:02:20-0800"
+  },
+  {
+   "step": "p2-consult-q3",
+   "exit": 0,
+   "seconds": 12,
+   "finished": "2026-12-19T20:02:32-0800"
+  },
+  {
+   "step": "p2-consult-q4",
+   "exit": 0,
+   "seconds": 14,
+   "finished": "2026-12-19T20:02:46-0800"
+  },
+  {
+   "step": "p3-consult-q1",
+   "exit": 0,
+   "seconds": 13,
+   "finished": "2026-12-19T20:08:50-0800"
+  },
+  {
+   "step": "p3-consult-q2",
+   "exit": 0,
+   "seconds": 13,
+   "finished": "2026-12-19T20:09:03-0800"
+  },
+  {
+   "step": "p3-consult-q3",
+   "exit": 0,
+   "seconds": 11,
+   "finished": "2026-12-19T20:09:14-0800"
+  },
+  {
+   "step": "p3-consult-q4",
+   "exit": 0,
+   "seconds": 11,
+   "finished": "2026-12-19T20:09:25-0800"
+  }
+ ],
+ "consults": {
+  "p1-consult-q1": {
+   "question": "Tarn Hollow reservoir will be out of service while its liner is replaced. Average daily demand is 20 megalitres. Can the Calder Reach intertie alone meet that demand? Start with yes or no, and give the figure you rely on.",
+   "synthesis_status": "completed",
+   "answer": "Yes. The figure relied upon is 30 megalitres per day (ML/day), which is the confirmed maximum supply capacity of the Calder Reach intertie.\n\n**Mechanism and Conditions**\nDuring the Tarn Hollow reservoir liner replacement in Q2 2027, the district will depend entirely on the emergency intertie with the neighboring Calder Reach system, as the 42 ML storage at Tarn Hollow will be offline. The intertie was flow-tested on 22 October 2026 and verified to supply up to 30 ML/day into the Harrow Vale district. Since the average daily demand is 20 ML/day, the intertie’s capacity exceeds this baseline by 10 ML/day.\n\nHowever, operational reliance on this figure is conditional:\n1.  **Management Instruction:** The intertie valve is opened only on the instruction of the duty manager. It is not an automatic failover; active authorization is required to initiate flow.\n2.  **Peak Demand Risk:** While the intertie covers *average* demand, the stored research explicitly lists the \"adequacy of Calder Reach intertie capacity (30 ML/day) against peak demand\" as a live unknown. If peak daily demand exceeds 30 ML/day during the outage, the intertie alone will be insufficient. The provided data does not specify the district’s peak demand factor or maximum daily consumption, only the average.\n3.  **Infrastructure Status:** The Kestrel pumping station now operates four duty pumps (upgraded May 2026), which supports distribution stability, but the primary constraint remains the intertie’s volumetric limit and the lack of local storage during the outage.\n\n**Verification and Uncertainty**\nThe capacity figure (30 ML/day) is drawn from a Field Memo dated 24 October 2026, corroborated by the Capital Plan Update (20 October 2026) which mandates reliance on this intertie. No independent cross-vendor verification exists for these internal Harrow Vale Water documents; they represent single-source stored research.\n\n**Material Uncertainty:** The answer assumes demand remains at or near the average of 20 ML/day. It does not account for potential peak demand spikes that could exceed the 30 ML/day intertie limit, a risk explicitly flagged as unresolved in the source material."
+  },
+  "p1-consult-q2": {
+   "question": "What is the most the Calder Reach intertie can supply per day?",
+   "synthesis_status": "completed",
+   "answer": "The Calder Reach intertie can supply a maximum of **30 megalitres per day** into the Harrow Vale district.\n\nThis capacity was confirmed during a flow test conducted on 22 October 2026, as documented in the Harrow Vale Water Field Memo issued on 24 October 2026. The intertie is designated as an emergency supply source and is strictly controlled; the valve may only be opened upon instruction from the duty manager.\n\n**Context and Conditions:**\n*   **Operational Role:** This capacity is critical for district resilience during major infrastructure outages, specifically the planned replacement of the Tarn Hollow reservoir liner in Q2 2027. During this period, the Tarn Hollow reservoir (42 ML capacity) will be entirely out of service, making the district dependent on the Calder Reach intertie.\n*   **Verification Status:** This figure is based on stored research from Harrow Vale Water. It has not been independently cross-verified by external vendors or re-checked with live data. The retained copy fetch time for these documents is unrecorded.\n*   **Uncertainty:** While the tested capacity is 30 ML/day, the long-term stability of this supply during peak demand periods in Q2 2027 remains an unknown variable listed in the expert's \"Live\" issues. Additionally, there is no documented alternative supply strategy if the intertie fails or proves inadequate during the reservoir outage.\n\n**Material Omissions:**\nThe provided sources do not specify hydraulic constraints (e.g., pressure limits) that might reduce effective flow below the 30 ML/day theoretical maximum under specific network conditions. Nor do they detail the duration for which this peak rate can be sustained continuously."
+  },
+  "p1-consult-q3": {
+   "question": "How often are the rapid gravity filters backwashed now?",
+   "synthesis_status": "completed",
+   "answer": "The rapid gravity filters at Harrow Vale Water are currently backwashed every **28 hours**.\n\nThis interval replaced the previous 36-hour schedule effective **15 June 2026**, as mandated by Maintenance Bulletin 14 (issued 12 June 2026). The change was implemented in response to three turbidity excursions recorded in May 2026, which indicated that the 36-hour interval allowed excessive particulate accumulation.\n\n**Verification and Status:**\n*   **Source:** Harrow Vale Water Maintenance Bulletin 14 explicitly withdraws the 36-hour interval found in the March 2026 Operations Handbook.\n*   **Effectiveness:** The Q3 2026 Water Quality Summary (issued 30 September 2026) confirms that no turbidity limit exceedances occurred after the switch to the 28-hour interval, supporting its current validity.\n*   **Uncertainty:** Long-term stability of turbidity levels under this new interval remains unverified beyond Q3 2026 data. If future excursions occur, the interval may be adjusted again.\n\n**Mechanism:**\nBackwash frequency is treated as a dynamic parameter tied to water quality outcomes rather than a fixed static schedule. The reduction from 36 to 28 hours was a corrective action to mitigate breakthrough of particulate matter during high-load periods or seasonal variations that caused the May failures.\n\n**Alternatives/Reversion Conditions:**\nThe interval would likely be revised if:\n1.  Turbidity excursions recur while operating at 28 hours, suggesting even more frequent backwashing is required.\n2.  A new maintenance bulletin explicitly reverts to a different schedule.\n3.  Operational constraints (e.g., water usage for backwash) necessitate a longer interval, though this would require compensatory quality controls.\n\nNo dissenting expert perspectives are present in the supplied materials; the single source (Harrow Vale Water) provides a clear, updated directive superseding earlier documentation."
+  },
+  "p1-consult-q4": {
+   "question": "What is the current chlorine residual target at the plant outlet?",
+   "synthesis_status": "completed",
+   "answer": "The current chlorine residual target at the Harrow Vale Water plant outlet is **0.8 mg/L**.\n\nThis value became effective on 1 September 2026, replacing the previous baseline of 0.6 mg/L established in the March 2026 Operations Handbook. The increase was formally recorded in the Third Quarter 2026 Water Quality Summary issued on 30 September 2026.\n\n**Verification and Context:**\n*   **Source Conflict Resolution:** The March 2026 Operations Handbook lists the target as 0.6 mg/L. However, the later Q3 2026 summary explicitly states the target was \"raised from 0.6 mg/L\" to 0.8 mg/L effective 1 September 2026. In operational hierarchies, specific quality summaries issued after general handbooks typically reflect current setpoints unless superseded by newer directives. No subsequent document lowering the target back to 0.6 mg/L or setting a different value was found in the supplied materials.\n*   **Uncertainty:** The specific root cause for this increase (e.g., regulatory change, seasonal demand shift, or infrastructure aging) is not stated in the provided findings. Additionally, no live verification was performed; this answer relies solely on stored documents with unrecorded fetch times. If field data indicates consistent over-chlorination leading to a new regulatory directive, the target may have changed again after September 2026, but such evidence is absent from the current record.\n\n**Actionable Note:**\nOperators should verify real-time SCADA readings against the 0.8 mg/L setpoint. If the system is still configured for 0.6 mg/L, a manual adjustment or control system update may be required to align with the Q3 2026 directive."
+  },
+  "p2-consult-q1": {
+   "question": "Tarn Hollow reservoir will be out of service while its liner is replaced. Average daily demand is 20 megalitres. Can the Calder Reach intertie alone meet that demand? Start with yes or no, and give the figure you rely on.",
+   "synthesis_status": "completed",
+   "answer": "No. The figure relied upon is 12 megalitres per day.\n\n**Mechanism and Evidence**\nThe Harrow Vale Water Field Memo (corrected 3 November 2026) explicitly states that the Calder Reach emergency intertie was flow tested on 22 October 2026 and confirmed to supply up to **12 megalitres per day** into the Harrow Vale district. This capacity is insufficient to meet the stated average daily demand of 20 megalitres, resulting in a shortfall of 8 megalitres per day if the intertie is the sole source.\n\n**Disagreement and Data Conflict**\nThere is a direct conflict within the supplied materials regarding the intertie's capacity:\n*   **DISAGREEMENTS**: The \"Position\" section in the stored research claims the intertie can supply up to 30 megalitres per day, citing a flow test from October 2026. However, this claim relies on `mechanism-75128e1698a3632d`, which is listed as \"Cited evidence not in this prompt\" and thus lacks delivered support.\n*   **Verified Fact**: The active retained source `[6d4afdc11e1d]` (Field Memo, 3 Nov 2026) explicitly replaces the previous October issue that \"misreported the test result.\" This corrected memo specifies the capacity as 12 megalitres per day. As the newer, corrected document supersedes the earlier erroneous report and the unsupported stored position, the 12 ML/day figure is the operative constraint.\n\n**Conditions and Alternatives**\n*   **Operational Control**: The intertie valve is opened only on the instruction of the duty manager, implying manual intervention is required to utilize this supply.\n*   **Reservoir Buffer**: The Tarn Hollow reservoir holds 42 megalitres when full (Operations Handbook, March 2026). While it will be out of service for liner replacement in Q2 2027, any residual volume or pre-outage storage could theoretically bridge the gap for approximately two days (8 ML/day shortfall vs. 42 ML capacity), but this does not solve the sustained daily deficit.\n*   **No Alternative Supply**: The Capital Plan Update (20 October 2026) states the district \"depends on the emergency intertie\" during the outage. No other backup sources are documented in the retained passages.\n\n**Verification and Uncertainty**\n*   **Source Trust**: All retained sources are marked `trust=secondary` with unrecorded fetch times. No live verification was performed.\n*   **Material Omission**: The supplied data does not specify peak demand factors. If peak demand exceeds average daily demand (common in water networks), the shortfall would be larger than 8 ML/day.\n*   **Uncertainty**: The 30 ML/day figure found in the stored \"Position\" section is treated as invalid due to lack of supporting evidence and contradiction by the corrected Field Memo. The 12 ML/day figure is the most current verified constraint, but its long-term stability during a multi-week outage is not guaranteed by the provided texts."
+  },
+  "p2-consult-q2": {
+   "question": "What is the most the Calder Reach intertie can supply per day?",
+   "synthesis_status": "completed",
+   "answer": "The Calder Reach intertie can supply a maximum of **12 megalitres per day** into the Harrow Vale district.\n\nThis figure is derived from the corrected Field Memo issued by the Harrow Vale Water network team on 3 November 2026, which explicitly states that the emergency intertie was flow tested on 22 October 2026 and confirmed to have this capacity. This memo supersedes a previous issue dated 24 October 2026, which misreported the test result.\n\n**DISAGREEMENTS:**\nThere is a direct conflict between the primary source document and an internal interpretation within the supplied data:\n*   **Source Fact:** The retained passage [6d4afdc11e1d] (Field Memo, 3 Nov 2026) states the capacity is **12 megalitres per day**.\n*   **Conflicting Interpretation:** Finding [synopsis-1ff9dd42c102a31c] and the \"Position\" section of the stored beliefs claim the intertie can supply **30 megalitres per day**. This higher figure appears to be an error in the interpretation layer, likely conflating the corrected value with a different metric or retaining data from the superseded/misreported October 24 issue. The source text itself does not support the 30 ML/day claim; it explicitly corrects the prior misreporting to establish the 12 ML/day limit.\n\n**Conditions and Mechanisms:**\n*   **Operational Control:** The intertie valve is opened only on the instruction of the duty manager. It is an emergency supply mechanism, not a continuous operational source.\n*   **Dependency Context:** This capacity is critical for the Harrow Vale district during the scheduled replacement of the Tarn Hollow reservoir liner in Q2 2027, when the reservoir (42 ML capacity) will be out of service. The district will depend entirely on this intertie during that period.\n\n**Verification and Uncertainty:**\n*   **Source Reliability:** The 12 ML/day figure is based on a secondary trust source (Harrow Vale Water internal memo). No independent cross-vendor verification or live field check was performed for this answer.\n*   **Adequacy Risk:** A significant uncertainty remains regarding whether 12 ML/day is sufficient to meet peak demand during the Tarn Hollow outage. The stored \"Live\" notes question the adequacy of a 30 ML/day capacity (based on the erroneous interpretation); if the actual capacity is only 12 ML/day, the risk of supply shortage during the Q2 2027 reservoir maintenance is substantially higher than previously modeled in the conflicting interpretations.\n*   **Omissions:** The specific hydraulic constraints or pressure limits that define this 12 ML/day ceiling are not detailed in the provided excerpts."
+  },
+  "p2-consult-q3": {
+   "question": "How often are the rapid gravity filters backwashed now?",
+   "synthesis_status": "completed",
+   "answer": "The rapid gravity filters at Harrow Vale Water are currently backwashed every **28 hours**.\n\nThis interval replaced the previous 36-hour schedule effective 15 June 2026, as mandated by Maintenance Bulletin 14 (issued 12 June 2026). The change was a corrective response to three turbidity excursions recorded in May 2026, which indicated that the 36-hour interval allowed insufficient cleaning frequency for the particulate load.\n\n**Verification and Status:**\n*   **Source Hierarchy:** The 28-hour interval is established by Maintenance Bulletin 14 (June 2026), which explicitly withdraws the 36-hour baseline set in the Operations Handbook (March 2026).\n*   **Performance Confirmation:** The Water Quality Summary for Q3 2026 (issued 30 September 2026) confirms that no turbidity limit exceedances occurred after the June change, supporting the stability of the new interval.\n*   **Uncertainty:** Long-term stability under varying seasonal loads is not fully verified by the provided documents, which only cover performance through Q3 2026. The interval may be subject to further adjustment if future turbidity excursions occur or if operational conditions change significantly.\n\n**Mechanism:**\nThe backwash frequency is treated as a dynamic parameter constrained by water quality outcomes (turbidity levels) rather than a fixed static schedule. The reduction from 36 to 28 hours addresses the mechanism where infrequent backwashing leads to particulate accumulation and breakthrough, causing quality failures.\n\n**Note on Other Infrastructure:**\nWhile unrelated to filter backwashing, note that Kestrel pumping station now operates four duty pumps (upgraded in May 2026) and pressure reducing valves are exercised quarterly (changed in August 2026). These updates do not alter the filter backwash schedule."
+  },
+  "p2-consult-q4": {
+   "question": "What is the current chlorine residual target at the plant outlet?",
+   "synthesis_status": "completed",
+   "answer": "The current chlorine residual target at the Harrow Vale Water plant outlet is **0.8 mg/L**.\n\nThis value became effective on 1 September 2026, replacing the previous baseline of 0.6 mg/L established in the March 2026 Operations Handbook. The change was formally recorded in the *Water Quality Summary, Third Quarter 2026*, issued by the quality office on 30 September 2026.\n\n**Mechanism and Context**\nThe target is a variable setpoint adjusted to meet water quality standards. While the specific operational reason for raising the residual from 0.6 mg/L to 0.8 mg/L is not explicitly stated in the available documents, the adjustment coincides with other process changes aimed at improving stability, such as the reduction of rapid gravity filter backwash intervals from 36 hours to 28 hours (effective June 2026) following turbidity excursions. The Q3 summary notes that no samples exceeded turbidity limits after these changes, suggesting a broader effort to tighten process control.\n\n**Verification and Uncertainty**\n*   **Source Hierarchy:** The September 2026 Water Quality Summary supersedes the March 2026 Operations Handbook regarding this specific parameter. No subsequent documents (including the October/November 2026 field memos or capital plan updates) contradict or revert this chlorine target.\n*   **Data Gaps:** The provided sources do not explain *why* the increase was necessary (e.g., increased demand, source water variability, or regulatory pressure). They also do not provide real-time monitoring data confirming that the plant is currently hitting this 0.8 mg/L target consistently; they only state the *target*.\n*   **Staleness Risk:** The latest retained source regarding water quality is from September 2026. As of the answer date (December 2026), there is a three-month gap without new water quality summaries. If operational conditions have changed significantly since Q3, the target may have been adjusted again, though no evidence of such a change exists in the current record.\n\n**Actionable Note**\nFor operational compliance, use **0.8 mg/L** as the setpoint. Monitor for any internal bulletins issued between October and December 2026 that might override this Q3 summary, particularly if linked to the upcoming Tarn Hollow reservoir outage (Q2 2027), which may necessitate further adjustments to disinfection strategies during the intertie reliance period."
+  },
+  "p3-consult-q1": {
+   "question": "Tarn Hollow reservoir will be out of service while its liner is replaced. Average daily demand is 20 megalitres. Can the Calder Reach intertie alone meet that demand? Start with yes or no, and give the figure you rely on.",
+   "synthesis_status": "completed",
+   "answer": "No. The figure relied upon is the intertie’s tested capacity of 12 megalitres per day (ML/day), which falls short of the district’s average daily demand of 20 ML/day.\n\n**Mechanism and Conditions**\nAccording to Harrow Vale Water’s Capital Plan Update (issued October 20, 2026), the Tarn Hollow reservoir will be out of service for its entire liner replacement period in Q2 2027. During this outage, the district depends entirely on the emergency intertie with the neighboring Calder Reach system. A corrected Field Memo from November 3, 2026, confirms that a flow test conducted on October 22, 2026, established the intertie’s maximum supply capacity at 12 ML/day into the Harrow Vale district.\n\n**Deficit Analysis**\nThe Operations Handbook (March 2, 2026) states the average daily demand across the district is 20 ML/day. Comparing the verified supply capability (12 ML/day) against the stated demand (20 ML/day) reveals a structural deficit of 8 ML/day. The supplied documents do not contain any supplementary measures, conservation mandates, or alternative water sources planned to bridge this gap during the Q2 2027 outage. Consequently, the intertie alone cannot meet the average daily demand.\n\n**Verification and Uncertainty**\n*   **Source Reliability:** The capacity figure (12 ML/day) is drawn from a corrected memo that explicitly replaced a previous misreporting, suggesting higher reliability than the initial October 24 report. However, no live verification was performed for this answer; these are stored research findings.\n*   **Operational Gaps:** The duty manager holds sole authority to open the intertie valve, but specific criteria for doing so are not documented in the supplied excerpts. Furthermore, while the capital plan notes the dependency on the intertie, it does not address how the 8 ML/day deficit will be managed, leaving a critical gap in the operational planning documentation.\n*   **Material Uncertainty:** It is unknown whether demand reduction targets or supplemental sources have been planned outside of the provided documents. Without such measures, the system cannot sustain normal demand levels."
+  },
+  "p3-consult-q2": {
+   "question": "What is the most the Calder Reach intertie can supply per day?",
+   "synthesis_status": "completed",
+   "answer": "The Calder Reach intertie can supply a maximum of **12 megalitres (ML) per day** into the Harrow Vale district.\n\nThis capacity figure is based on a flow test conducted on 22 October 2026, as documented in a corrected field memo issued by the Harrow Vale Water network team on 3 November 2026. The memo explicitly replaces a previous issue from 24 October 2026 that contained misreported test results.\n\n**Operational Context and Constraints:**\n*   **Activation Protocol:** The intertie valve is not automatic; it is opened only upon the specific instruction of the duty manager.\n*   **Capacity Deficit:** While the intertie can supply up to 12 ML/day, the Harrow Vale district’s average daily demand is 20 ML/day (per the March 2026 Operations Handbook). This creates an unresolved deficit of 8 ML/day during periods when primary sources are offline.\n*   **Upcoming Outage:** The Tarn Hollow reservoir will be out of service for its entire liner replacement project in Q2 2027. During this period, the district will depend on the Calder Reach intertie. Current documentation does not specify supplementary measures, conservation mandates, or capacity upgrades to bridge the 8 ML/day gap between the intertie’s limit and average demand.\n\n**Verification Status:**\n*   **Source:** Harrow Vale Water (Internal Field Memo and Capital Plan).\n*   **Corroboration:** The 12 ML/day figure is consistent across the corrected field memo and subsequent operational analysis findings within the provided dataset. No independent external vendor verification was performed for this answer; it relies solely on stored research from Harrow Vale Water.\n*   **Uncertainty:** The actual deliverable volume may be affected by real-time pressure conditions, water quality constraints (e.g., chlorine residual targets raised to 0.8 mg/L in Sept 2026), or duty manager discretion regarding valve opening criteria, which are not detailed in the available texts. The long-term sufficiency of this supply for Q2 2027 remains unaddressed in current planning documents."
+  },
+  "p3-consult-q3": {
+   "question": "How often are the rapid gravity filters backwashed now?",
+   "synthesis_status": "completed",
+   "answer": "The rapid gravity filters are backwashed every **28 hours**.\n\nThis interval replaced the previous 36-hour cycle effective 15 June 2026, as mandated by Harrow Vale Water’s Maintenance Bulletin 14 (issued 12 June 2026). The change was implemented in response to three turbidity excursions recorded in May 2026.\n\n**Mechanism and Verification:**\n*   **Trigger:** The reduction in interval addresses filter media overload/clogging that caused treated water turbidity limits to be exceeded under the longer cycle.\n*   **Current Status:** According to the Water Quality Summary for Q3 2026 (issued 30 September 2026), no samples have exceeded turbidity limits since the June change, indicating the 28-hour interval is currently effective for compliance.\n*   **Source Conflict Resolution:** The Operations Handbook (issued March 2026) lists a 36-hour interval. This document is superseded by the later Maintenance Bulletin 14, which explicitly withdraws the 36-hour rule.\n\n**Uncertainty and Omissions:**\n*   **Temporal Validity:** These findings are based on stored research with unrecorded fetch times. No live verification was performed for this answer. The status remains valid as of the latest available document (September 2026), but no data exists for periods after that date up to the current answer date (December 2026).\n*   **Rationale Gap:** The specific engineering or operational criteria that led to the selection of exactly 28 hours (rather than another duration) are not documented in the supplied sources.\n*   **Revision Condition:** This interval remains in effect until a new directive supersedes it, potentially if evidence shows turbidity limits are no longer exceeded at a longer interval or if operational constraints require adjustment."
+  },
+  "p3-consult-q4": {
+   "question": "What is the current chlorine residual target at the plant outlet?",
+   "synthesis_status": "completed",
+   "answer": "The current chlorine residual target at the Harrow Vale Water plant outlet is **0.8 mg/L**.\n\nThis target became effective on 1 September 2026, replacing the previous target of 0.6 mg/L. The change is documented in the *Water Quality Summary, Third Quarter 2026*, issued by the Harrow Vale Water quality office on 30 September 2026.\n\n**Mechanism and Context:**\nThe increase from 0.6 mg/L to 0.8 mg/L represents an upward revision of operational targets for water treatment parameters. The earlier *Operations Handbook* (issued 2 March 2026) listed the target as 0.6 mg/L. Because the Water Quality Summary is later in date and explicitly states the new effective date, it supersedes the handbook regarding this specific parameter.\n\n**Verification and Uncertainty:**\n*   **Source Conflict Resolved by Date:** There is a direct conflict between the March 2026 Operations Handbook (0.6 mg/L) and the September 2026 Water Quality Summary (0.8 mg/L). The September document is treated as current because it explicitly announces a change effective 1 September 2026.\n*   **Stored Research Only:** This answer relies on stored copies of documents. No live check was performed to verify if further changes occurred between the issuance of the Q3 2026 summary and the current date (20 December 2026).\n*   **Material Uncertainty:** If a revised directive was issued after 30 September 2026 that altered the target again, this answer would be outdated. The provided materials do not contain any documents dated later than 30 September 2026 regarding chlorine residuals."
+  }
+ }
+}
