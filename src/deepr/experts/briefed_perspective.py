@@ -48,6 +48,7 @@ def _freshness_fallback_blocks(
     from deepr.experts.brief_freshness import BriefFreshnessReceipt, entry_in_scope, evaluate_brief_freshness
     from deepr.experts.consult_context import reference_window
     from deepr.experts.consult_prompt import PacketBlock
+    from deepr.experts.source_directives import directive_kinds, directive_notice
 
     verdict = evaluate_brief_freshness(brief, study=study, entries=list(corpus.entries.values()))
     if verdict.usable_for_current:
@@ -80,11 +81,13 @@ def _freshness_fallback_blocks(
                 )
                 continue
             _, start, passage = reference_window(question, text[:240_000], size=2000)
+            directives = directive_kinds(passage)
+            notice = f"\n{directive_notice(directives)}." if directives else ""
             blocks.append(
                 PacketBlock(
                     f"Active retained source fallback [{entry.sha256[:12]}] ({entry.origin_key}, "
                     f"trust={entry.trust_class}, fetched={entry.fetched_at or 'unrecorded'}, "
-                    f"chars=[{start},{start + len(passage)})):\n{passage}",
+                    f"chars=[{start},{start + len(passage)})):{notice}\n{passage}",
                     key=f"freshness_fallback:{entry.sha256[:12]}",
                     passages=(entry.sha256,),
                 )
