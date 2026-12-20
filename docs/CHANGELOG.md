@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.29] - 2026-12-19
+
 ### Added
 
 - `deepr expert search-conversations NAME QUERY` and the MCP tool

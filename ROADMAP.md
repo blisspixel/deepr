@@ -1560,14 +1560,22 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.28)
+## Current Status (v2.51.29)
+
+v2.51.29 makes local briefs work: study and brief calls now turn model
+thinking off, a local brief keeps room for its answer, and a brief that stops
+at its limit says why. A retained correction was then measured reaching the
+answer before any restudy, in the
+[correction and context trials](docs/validation/correction-and-context-trials-2026-12-19.md).
+Retained text that reads as instructions to a model is labelled, past
+conversations are searchable from the CLI and MCP, and the Trace Explorer
+reads the traces Deepr saves. See the [changelog](docs/CHANGELOG.md).
 
 v2.51.28 checks release wheels against their published checksum on
 install and upgrade, refuses cross-site and rebound requests on the local
 agent servers, lets a retained correction mark the source it replaces,
-and stops the dashboard batch route from queueing jobs nothing runs. No
-model trial was run for the correction path; the seeded false claim trial
-is prepared and not yet run. See the [changelog](docs/CHANGELOG.md).
+and stops the dashboard batch route from queueing jobs nothing runs. See the
+[changelog](docs/CHANGELOG.md).
 
 v2.51.27 corrects the expert record and the dashboard. History reads
 respect record time, a colliding expert name is refused, a second source
@@ -5160,7 +5168,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.28. The active release plan governs work and future criteria; older
+v2.51.29. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 
