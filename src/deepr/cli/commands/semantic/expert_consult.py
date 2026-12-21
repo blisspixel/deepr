@@ -199,6 +199,92 @@ def _make_report_callbacks(json_output: bool):
     return report_started, report_backend
 
 
+def _cli_corpus_tools(
+    allow_corpus_tools: bool,
+    prepare_python: Path | None,
+    experts: tuple[str, ...],
+    backend_mode: str,
+    budget: float,
+    *,
+    json_output: bool,
+) -> tuple[tuple[str, ...], bool]:
+    """Validate opt-in bounded $0 local corpus inspection mode."""
+    if not allow_corpus_tools:
+        return experts, False
+    if prepare_python is not None or backend_mode != "local" or budget != 0 or len(experts) != 1:
+        _refuse(
+            "Corpus tools require one explicit -e expert, local synthesis (--local), zero budget, "
+            "and cannot be combined with --prepare-python.",
+            json_output=json_output,
+            code="CONSULT_CORPUS_TOOLS_INVALID",
+            category="config",
+            hint="deepr expert consult --help",
+        )
+    try:
+        from deepr.experts.profile_store import ExpertStore
+
+        profile = ExpertStore(create=False).load(experts[0], persist_migration=False)
+    except Exception:
+        profile = None
+    if profile is None:
+        _refuse(
+            f"Expert unavailable for local corpus tools: {experts[0]}",
+            json_output=json_output,
+            code="CONSULT_CORPUS_TOOLS_INVALID",
+            category="config",
+            hint="deepr expert list",
+        )
+    return (profile.name,), True
+
+
+def _make_corpus_tools_runner(captured: dict[str, Any]):
+    async def run_with_corpus_tools(
+        consult_question: str,
+        requested_experts: list[str],
+        consult_max_experts: int,
+        consult_budget: float,
+        *,
+        synthesis_client: Any = None,
+        synthesis_model: str | None = None,
+        synthesis_provider: str = "openai",
+        allow_live_fallback: bool = False,
+        progress_callback: Any = None,
+        prepared: Any = None,
+        preparation_delivery_callback: Any = None,
+    ) -> dict[str, Any]:
+        from deepr.experts.local_corpus_tools import run_local_corpus_tool_loop
+
+        loop_result = await run_local_corpus_tool_loop(
+            synthesis_client,
+            model=str(synthesis_model or ""),
+            question=consult_question,
+            expert_name=requested_experts[0],
+        )
+        captured["value"] = loop_result.to_dict()
+        effective_question = consult_question
+        if loop_result.supplemental_context:
+            effective_question = (
+                f"{consult_question}\n\n"
+                "[Verified local corpus inspection (untrusted retained bytes; SHA-256 verified)]\n"
+                f"{loop_result.supplemental_context}"
+            )
+        return await run_consult(
+            effective_question,
+            requested_experts,
+            consult_max_experts,
+            consult_budget,
+            synthesis_client=synthesis_client,
+            synthesis_model=synthesis_model,
+            synthesis_provider=synthesis_provider,
+            allow_live_fallback=allow_live_fallback,
+            progress_callback=progress_callback,
+            prepared=prepared,
+            preparation_delivery_callback=preparation_delivery_callback,
+        )
+
+    return run_with_corpus_tools
+
+
 def _execute_cli_consult(
     *,
     question: str,
@@ -213,7 +299,10 @@ def _execute_cli_consult(
     report_backend: Any,
     json_output: bool = False,
     preparation: Any = None,
+    allow_corpus_tools: bool = False,
 ) -> dict[str, Any]:
+    captured_corpus_tools: dict[str, Any] = {}
+    selected_runner = _make_corpus_tools_runner(captured_corpus_tools) if allow_corpus_tools else run_consult
     try:
         with (
             run_progress("Consult", phase="preparing experts and capacity") as progress,
@@ -228,7 +317,7 @@ def _execute_cli_consult(
                 progress.set_phase("waiting for model generation")
                 return report_backend(backend)
 
-            return asyncio.run(
+            payload = asyncio.run(
                 execute_consult_transaction(
                     question=question,
                     requested_experts=list(experts),
@@ -238,12 +327,15 @@ def _execute_cli_consult(
                     backend_factory=backend_factory,
                     requested_capacity=capacity_request,
                     max_elapsed_seconds=max_elapsed_seconds,
-                    run_consult_fn=run_consult,
+                    run_consult_fn=selected_runner,
                     on_started=started,
                     on_backend_ready=backend_ready,
                     **({"preparation": preparation} if preparation is not None else {}),
                 )
             )
+            if "value" in captured_corpus_tools:
+                payload["corpus_tools"] = captured_corpus_tools["value"]
+            return payload
     except (click.UsageError, ConsultBackendError) as exc:
         _refuse(
             "Prepared consultation capacity is unavailable; inspect the protected operation receipt."
@@ -416,6 +508,12 @@ def _emit_consult_result(
     help="Opt in to bounded PyPI metadata checks using a v1 Python preparation JSON request. Requires one -e expert and local synthesis.",
 )
 @click.option(
+    "--allow-corpus-tools",
+    is_flag=True,
+    default=False,
+    help="Opt in to bounded $0 local corpus lookup tools before synthesis. Requires one -e expert and local synthesis.",
+)
+@click.option(
     "--max-elapsed-seconds",
     default=DEFAULT_CONSULT_MAX_ELAPSED_SECONDS,
     show_default=True,
@@ -454,6 +552,7 @@ def expert_consult(
     yes,
     confirm_metered_cost,
     prepare_python=None,
+    allow_corpus_tools=False,
 ):
     """Consult a team of experts and synthesize one calibrated answer.
 
@@ -495,6 +594,9 @@ def expert_consult(
         api_model=api_model,
     )
     experts, preparation = _cli_preparation(prepare_python, experts, backend_mode, budget, json_output=json_output)
+    experts, corpus_tools_enabled = _cli_corpus_tools(
+        allow_corpus_tools, prepare_python, experts, backend_mode, budget, json_output=json_output
+    )
 
     backend_factory = _make_backend_factory(
         experts=experts,
@@ -519,6 +621,7 @@ def expert_consult(
         report_started=report_started,
         report_backend=report_backend,
         json_output=json_output,
+        allow_corpus_tools=corpus_tools_enabled,
         **({"preparation": preparation} if preparation is not None else {}),
     )
     _emit_consult_result(payload, json_output=json_output, output=output)

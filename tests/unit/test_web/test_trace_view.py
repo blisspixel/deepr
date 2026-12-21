@@ -106,3 +106,55 @@ def test_routes_serve_a_saved_trace_and_refuse_a_bad_id(client, tmp_path):
     assert client.get(f"/api/traces/{JOB}/temporal").get_json() == {"findings": []}
     assert client.get("/api/traces/zzzz").get_json() == {"trace": None}
     assert client.get("/api/traces/a.b").status_code == 400
+
+
+def test_has_trace_and_jobs_results_routes_expose_trace_links(client, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+    from deepr.queue.base import JobStatus, ResearchJob
+
+    trace_dir = tmp_path / "traces"
+    _saved_trace(trace_dir, f"research_{JOB[:12]}.json")
+    assert trace_view.has_trace(JOB, trace_dir) is True
+    assert trace_view.has_trace("missingjob123", trace_dir) is False
+    assert trace_view.has_trace("../escape", trace_dir) is False
+
+    traced_job = ResearchJob(
+        id=JOB,
+        prompt="Traced job",
+        model="local-fixture",
+        status=JobStatus.COMPLETED,
+        submitted_at=datetime.now(UTC),
+        completed_at=datetime.now(UTC),
+    )
+    plain_job = ResearchJob(
+        id="plainjob123456",
+        prompt="Untraced job",
+        model="local-fixture",
+        status=JobStatus.COMPLETED,
+        submitted_at=datetime.now(UTC),
+        completed_at=datetime.now(UTC),
+    )
+
+    class _FakeQueue:
+        async def list_jobs(self, status=None, limit=100):
+            return [traced_job, plain_job]
+
+        async def get_job(self, job_id):
+            return {JOB: traced_job, "plainjob123456": plain_job}.get(job_id)
+
+    class _FakeStorage:
+        async def get_report(self, job_id, filename="report.md"):
+            return b"# Report"
+
+    monkeypatch.setattr(web_app, "queue", _FakeQueue())
+    monkeypatch.setattr(web_app, "storage", _FakeStorage())
+
+    jobs = {j["id"]: j for j in client.get("/api/jobs").get_json()["jobs"]}
+    assert jobs[JOB]["has_trace"] is True
+    assert jobs["plainjob123456"]["has_trace"] is False
+    assert client.get(f"/api/jobs/{JOB}").get_json()["job"]["has_trace"] is True
+
+    results = {r["id"]: r for r in client.get("/api/results").get_json()["results"]}
+    assert results[JOB]["has_trace"] is True
+    assert results["plainjob123456"]["has_trace"] is False
+    assert client.get(f"/api/results/{JOB}").get_json()["result"]["has_trace"] is True

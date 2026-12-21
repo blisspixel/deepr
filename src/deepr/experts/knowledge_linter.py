@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from deepr.experts.belief_replacement_guard import resolve_corpus_entry, resolve_current_successor
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.brief_attribution import orientation_statements
 from deepr.experts.brief_contracts import ExpertBrief
@@ -131,6 +132,18 @@ def _lint_belief_edges(store: BeliefStore, live_ids: set[str]) -> list[LintFindi
     return findings
 
 
+def _superseded_action(
+    old_sha: str, entry: CorpusEntry, entries_by_sha: dict[str, CorpusEntry]
+) -> tuple[str, dict[str, Any]]:
+    successor = resolve_current_successor(old_sha, entries_by_sha)
+    if successor:
+        action = f"Re-verify belief against replacement source {successor[:12]}."
+    else:
+        action = f"Inspect replacement chain from {entry.superseded_by[:12]}; no active current source is recorded."
+    details = {"old_sha256": old_sha, "superseded_by": entry.superseded_by, "current_successor": successor}
+    return action, details
+
+
 def _lint_belief_store(store: BeliefStore | None, entries_by_sha: dict[str, CorpusEntry]) -> list[LintFinding]:
     if store is None:
         return []
@@ -162,8 +175,9 @@ def _lint_belief_store(store: BeliefStore | None, entries_by_sha: dict[str, Corp
                 )
             )
         for ref in belief.supporting_refs:
-            entry = entries_by_sha.get(str(ref).strip())
+            entry = resolve_corpus_entry(str(ref), entries_by_sha)
             if entry is not None and entry.superseded_by:
+                action, details = _superseded_action(entry.sha256, entry, entries_by_sha)
                 findings.append(
                     LintFinding(
                         code="superseded_source_citation",
@@ -171,8 +185,8 @@ def _lint_belief_store(store: BeliefStore | None, entries_by_sha: dict[str, Corp
                         target_kind="belief",
                         target_id=belief.id,
                         message=f"Belief cites superseded corpus source {entry.sha256[:12]}.",
-                        proposed_action=f"Re-verify belief against replacement source {entry.superseded_by[:12]}.",
-                        details={"old_sha256": entry.sha256, "superseded_by": entry.superseded_by},
+                        proposed_action=action,
+                        details=details,
                     )
                 )
 
@@ -241,6 +255,12 @@ def _lint_study(study: StudyResult | None, entries_by_sha: dict[str, CorpusEntry
                     )
                 )
             elif entry.superseded_by:
+                successor = resolve_current_successor(sha, entries_by_sha)
+                action = (
+                    f"Re-study against replacement source {successor[:12]}."
+                    if successor
+                    else f"Inspect replacement chain from {entry.superseded_by[:12]}; no active current source is recorded."
+                )
                 findings.append(
                     LintFinding(
                         code="superseded_source_citation",
@@ -248,8 +268,12 @@ def _lint_study(study: StudyResult | None, entries_by_sha: dict[str, CorpusEntry
                         target_kind="finding",
                         target_id=finding.finding_id,
                         message=f"Finding cites superseded corpus source {sha[:12]}.",
-                        proposed_action=f"Re-study against replacement source {entry.superseded_by[:12]}.",
-                        details={"old_sha256": sha, "superseded_by": entry.superseded_by},
+                        proposed_action=action,
+                        details={
+                            "old_sha256": sha,
+                            "superseded_by": entry.superseded_by,
+                            "current_successor": successor,
+                        },
                     )
                 )
     return findings
@@ -359,6 +383,12 @@ def _lint_one_playbook(pb: ProceduralPlaybook, entries_by_sha: dict[str, CorpusE
                 )
             )
         elif entry.superseded_by:
+            successor = resolve_current_successor(ref, entries_by_sha)
+            action = (
+                f"Re-verify procedure against replacement source {successor[:12]}."
+                if successor
+                else f"Inspect replacement chain from {entry.superseded_by[:12]}; no active current source is recorded."
+            )
             findings.append(
                 LintFinding(
                     code="playbook_superseded_source",
@@ -366,8 +396,8 @@ def _lint_one_playbook(pb: ProceduralPlaybook, entries_by_sha: dict[str, CorpusE
                     target_kind="playbook",
                     target_id=pb.playbook_id,
                     message=f"Playbook '{pb.title}' cites superseded corpus source {ref[:12]}.",
-                    proposed_action=f"Re-verify procedure against replacement source {entry.superseded_by[:12]}.",
-                    details={"old_sha256": ref, "superseded_by": entry.superseded_by},
+                    proposed_action=action,
+                    details={"old_sha256": ref, "superseded_by": entry.superseded_by, "current_successor": successor},
                 )
             )
     if pb.status == STATUS_REVIEWED and not pb.counterexamples:

@@ -1,10 +1,11 @@
-import { useParams, useNavigate } from 'react-router'
+import { Link, useParams, useNavigate } from 'react-router'
 import { LoadFailure } from '@/components/ui/load-failure'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { jobsApi } from '@/api/jobs'
 import { cn, formatCurrency, formatDuration } from '@/lib/utils'
 import { ProgressPhases, type Phase } from '@/components/charts/progress-phases'
 import {
+  Activity,
   ArrowLeft,
   ArrowRight,
   Clock,
@@ -131,13 +132,24 @@ export default function ResearchLive() {
               <h1 className="text-lg font-semibold text-foreground">Research Complete</h1>
               <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{job.prompt}</p>
             </div>
-            <button
-              onClick={() => navigate(`/results/${job.id}`)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover shrink-0"
-            >
-              View Result
-              <ExternalLink className="w-4 h-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {job.has_trace && (
+                <Link
+                  to={`/traces/${encodeURIComponent(job.id)}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 border rounded-lg text-sm font-medium text-foreground hover:bg-accent transition-colors"
+                >
+                  <Activity className="w-4 h-4" />
+                  View Trace
+                </Link>
+              )}
+              <button
+                onClick={() => navigate(`/results/${encodeURIComponent(job.id)}`)}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary-hover shrink-0"
+              >
+                View Result
+                <ExternalLink className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -201,13 +213,24 @@ export default function ResearchLive() {
     <div className="max-w-4xl mx-auto p-6 space-y-6 animate-fade-in">
       {/* Header */}
       <div className="space-y-2">
-        <button
-          onClick={() => navigate('/')}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            onClick={() => navigate('/')}
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back
+          </button>
+          {job.has_trace && (
+            <Link
+              to={`/traces/${encodeURIComponent(job.id)}`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-medium text-foreground hover:bg-accent transition-colors"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              View Trace
+            </Link>
+          )}
+        </div>
         <h1 className="text-xl font-semibold text-foreground line-clamp-2">
           {job.prompt.substring(0, 120)}{job.prompt.length > 120 ? '...' : ''}
         </h1>

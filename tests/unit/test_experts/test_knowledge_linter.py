@@ -240,3 +240,25 @@ def test_council_delivers_structured_attribution_and_self_model_does_not_inflate
     profile = ExpertProfile(name="Verbena Absorbed", description="Verbena array firmware", vector_store_id="")
     model = build_expert_self_model(profile, manifest)
     assert model["current_focus_packet"]["selected_beliefs"][0]["source_count"] == 1
+
+
+def test_knowledge_linter_follows_replacement_chains_and_prefixed_belief_refs() -> None:
+    s1, s2, s3 = "1" * 64, "2" * 64, "3" * 64
+    beliefs = BeliefStore("Chain Expert")
+    beliefs.beliefs["b-prefixed"] = Belief(
+        id="b-prefixed",
+        claim="Prefixed claim",
+        confidence=0.8,
+        domain="ops",
+        evidence_refs=[f"corpus:{s1}"],
+    )
+    entries = {
+        s1: CorpusEntry(sha256=s1, origin_key="orig:1", superseded_by=s2),
+        s2: CorpusEntry(sha256=s2, origin_key="orig:2", superseded_by=s3),
+        s3: CorpusEntry(sha256=s3, origin_key="orig:3", fetched_at="2026-12-10T00:00:00+00:00"),
+    }
+    report = lint_expert_state(expert_name="Chain Expert", belief_store=beliefs, corpus_entries=entries)
+    finding = next(item for item in report.findings if item.code == "superseded_source_citation")
+    assert s3[:12] in finding.proposed_action
+    assert finding.details["superseded_by"] == s2
+    assert finding.details["current_successor"] == s3

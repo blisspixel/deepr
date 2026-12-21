@@ -337,6 +337,13 @@ class ToolAllowlist:
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),
+        "deepr_export_expert_positions": ToolConfig(
+            name="deepr_export_expert_positions",
+            category=ToolCategory.SENSITIVE,
+            description="Build a capped derived current-positions view from an expert's brief ($0, read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
         # Reflect runs a small paid evaluation call and surfaces report content;
         # read-only (no mutation) but SENSITIVE like the other expert tools.
         "deepr_reflect": ToolConfig(
@@ -434,6 +441,27 @@ class ToolAllowlist:
             name="deepr_fork_expert_conversation",
             category=ToolCategory.SENSITIVE,
             description="Fork an owned durable conversation at a completed turn prefix ($0)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_expert_conversation_tree": ToolConfig(
+            name="deepr_expert_conversation_tree",
+            category=ToolCategory.SENSITIVE,
+            description="Inspect parent/child branch and turn tree for an owned conversation ($0)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_queue_conversation_message": ToolConfig(
+            name="deepr_queue_conversation_message",
+            category=ToolCategory.SENSITIVE,
+            description="Enqueue a steer or follow_up message on an owned conversation ($0)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
+        "deepr_list_conversation_queue": ToolConfig(
+            name="deepr_list_conversation_queue",
+            category=ToolCategory.SENSITIVE,
+            description="List queued steer and follow_up messages for an owned conversation ($0)",
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),

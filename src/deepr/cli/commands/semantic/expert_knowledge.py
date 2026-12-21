@@ -21,6 +21,12 @@ from deepr.experts.paths import canonical_expert_dir, expert_slug
 from deepr.experts.playbooks import load_playbooks
 from deepr.experts.portable_brief import export_portable_brief, plan_portable_brief_export
 from deepr.experts.position_ledger import load_ledger
+from deepr.experts.positions_export import (
+    DEFAULT_MAX_CHARS,
+    DEFAULT_MAX_POSITIONS,
+    build_current_positions_view,
+    write_current_positions_view,
+)
 from deepr.experts.profile import ExpertStore
 
 
@@ -274,3 +280,65 @@ def expert_brief_freshness(name: str, as_of: str | None, json_output: bool) -> N
     )
     for reason in payload["reasons"]:
         click.echo(f"  - {reason}")
+
+
+@expert.command(name="export-positions")
+@click.argument("name")
+@click.option("--out", "out_path", type=click.Path(path_type=Path), default=None, help="Target Markdown path")
+@click.option("--max-chars", type=int, default=DEFAULT_MAX_CHARS, show_default=True, help="Maximum Markdown length")
+@click.option(
+    "--max-positions",
+    type=int,
+    default=DEFAULT_MAX_POSITIONS,
+    show_default=True,
+    help="Maximum positions to include",
+)
+@click.option("--dry-run", is_flag=True, help="Preview file plan and overwrite check without writing")
+@click.option("--force", is_flag=True, help="Allow overwriting an existing file at --out")
+@click.option("--json", "json_output", is_flag=True, help="Emit structured current-positions JSON")
+def expert_export_positions(
+    name: str,
+    out_path: Path | None,
+    max_chars: int,
+    max_positions: int,
+    dry_run: bool,
+    force: bool,
+    json_output: bool,
+) -> None:
+    """Export a capped current-positions view with source hashes for session start ($0, derived view)."""
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise ExpertNotFound(name)
+    directory = canonical_expert_dir(profile.name)
+    brief = load_brief(part_in(directory, "hold_current"))
+    if brief is None:
+        raise click.ClickException(f"No readable brief found for {profile.name}; form a brief first.")
+    study = load_study(part_in(directory, "noticed"))
+    corpus_dir = directory / "corpus"
+    corpus = CorpusStore(profile.name, storage_dir=corpus_dir, use_index_lock=False) if corpus_dir.is_dir() else None
+    try:
+        view = build_current_positions_view(
+            expert_name=profile.name,
+            brief=brief,
+            study=study,
+            corpus=corpus,
+            max_chars=max_chars,
+            max_positions=max_positions,
+        )
+        if out_path is not None:
+            payload = write_current_positions_view(view, out_path, dry_run=dry_run, force=force)
+        else:
+            payload = view.to_dict()
+    except (FileExistsError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if json_output:
+        click.echo(json.dumps(payload, indent=2, sort_keys=True))
+        return
+    if out_path is not None:
+        verb = "Planned (dry-run)" if dry_run else "Exported"
+        click.echo(
+            f"{verb} current positions for {profile.name} to {out_path} "
+            f"({view.included_positions}/{view.total_positions} positions, {view.char_count} chars, $0 derived view)"
+        )
+        return
+    click.echo(view.markdown, nl=False)
