@@ -15,6 +15,7 @@ export interface Job {
   last_error?: string
   metadata?: Record<string, unknown>
   result?: string
+  has_trace?: boolean
 }
 
 export interface Result {
@@ -32,6 +33,7 @@ export interface Result {
   cost: number
   enable_web_search: boolean
   tags?: string[]
+  has_trace?: boolean
 }
 
 export interface Citation {

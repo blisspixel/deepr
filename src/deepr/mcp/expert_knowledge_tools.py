@@ -8,7 +8,9 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from deepr.experts.beliefs import BeliefStore
+from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.conversation_search import search_conversations
+from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
 from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
@@ -20,6 +22,14 @@ from deepr.experts.playbooks import (
     serialize_playbooks,
 )
 from deepr.experts.position_ledger import load_ledger
+from deepr.experts.positions_export import (
+    DEFAULT_MAX_CHARS,
+    DEFAULT_MAX_POSITIONS,
+    MAX_MAX_CHARS,
+    MAX_POSITIONS,
+    MIN_MAX_CHARS,
+    build_current_positions_view,
+)
 from deepr.experts.profile import ExpertStore
 from deepr.mcp.search.registry import ToolRegistry, ToolSchema
 
@@ -206,6 +216,35 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
                 "note": {"type": "string", "maxLength": 512},
             },
             "required": ["expert_name", "title", "applicability", "steps"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_export_expert_positions",
+        description=(
+            "Build a capped, derived current-positions summary with retained source hashes and replacement flags "
+            "from an expert's frozen brief for session start ($0, read-only, writes no files)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Name of the expert"},
+                "max_chars": {
+                    "type": "integer",
+                    "minimum": MIN_MAX_CHARS,
+                    "maximum": MAX_MAX_CHARS,
+                    "default": DEFAULT_MAX_CHARS,
+                },
+                "max_positions": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MAX_POSITIONS,
+                    "default": DEFAULT_MAX_POSITIONS,
+                },
+            },
+            "required": ["expert_name"],
         },
         category="experts",
         cost_tier="free",
@@ -470,6 +509,62 @@ async def propose_expert_playbook(
         return _error("PLAYBOOK_WRITE_FAILED", "Staging playbook proposal failed safely.")
 
 
+async def export_expert_positions(
+    store: ExpertStore,
+    *,
+    expert_name: str = "",
+    max_chars: int = DEFAULT_MAX_CHARS,
+    max_positions: int = DEFAULT_MAX_POSITIONS,
+) -> dict[str, Any]:
+    """Return a capped derived current-positions view from an expert's brief ($0, read-only)."""
+    name = str(expert_name or "").strip()
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+    if isinstance(max_chars, bool) or isinstance(max_positions, bool):
+        return _error("INVALID_REQUEST", "max_chars and max_positions must be integers", category="validation")
+    try:
+        parsed_chars = int(max_chars)
+        parsed_positions = int(max_positions)
+    except (TypeError, ValueError):
+        return _error("INVALID_REQUEST", "max_chars and max_positions must be integers", category="validation")
+    if not MIN_MAX_CHARS <= parsed_chars <= MAX_MAX_CHARS or not 1 <= parsed_positions <= MAX_POSITIONS:
+        return _error(
+            "INVALID_REQUEST",
+            f"max_chars must be {MIN_MAX_CHARS}-{MAX_MAX_CHARS} and max_positions 1-{MAX_POSITIONS}",
+            category="validation",
+        )
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        directory = canonical_expert_dir(expert.name)
+        brief = load_brief(part_in(directory, "hold_current"))
+        if brief is None:
+            return _error("BRIEF_NOT_FOUND", f"No readable brief found for '{expert.name}'", category="validation")
+        study = load_study(part_in(directory, "noticed"))
+        corpus_dir = directory / "corpus"
+        corpus = CorpusStore(expert.name, storage_dir=corpus_dir, use_index_lock=False) if corpus_dir.is_dir() else None
+        view = build_current_positions_view(
+            expert_name=expert.name,
+            brief=brief,
+            study=study,
+            corpus=corpus,
+            max_chars=parsed_chars,
+            max_positions=parsed_positions,
+        )
+        return view.to_dict()
+
+    try:
+        return await asyncio.to_thread(_run)
+    except ValueError as exc:
+        logger.warning("Invalid positions export request for %s: %s", name, exc)
+        return _error("INVALID_REQUEST", "Invalid export bounds or expert brief state.", category="validation")
+    except OSError as exc:
+        logger.warning("Current-positions export failed for %s: %s", name, exc)
+        return _error("EXPORT_POSITIONS_FAILED", "Exporting current positions failed safely.")
+
+
 def register_knowledge_tools(registry: ToolRegistry) -> None:
     """Register $0 knowledge lint, S2 history-pack/diff, and S3 playbook MCP tools."""
     for schema in KNOWLEDGE_TOOL_SCHEMAS:
@@ -487,11 +582,13 @@ def knowledge_tool_dispatch(
         "deepr_expert_history_diff": lambda args: get_expert_history_diff(store, **args),
         "deepr_list_expert_playbooks": lambda args: list_expert_playbooks(store, **args),
         "deepr_propose_expert_playbook": lambda args: propose_expert_playbook(store, **args),
+        "deepr_export_expert_positions": lambda args: export_expert_positions(store, **args),
     }
 
 
 __all__ = [
     "KNOWLEDGE_TOOL_SCHEMAS",
+    "export_expert_positions",
     "get_expert_history_diff",
     "get_expert_history_pack",
     "get_expert_lint",

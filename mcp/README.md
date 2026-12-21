@@ -257,6 +257,9 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_list_expert_takes` | List proposed, admitted, settled, absorbed, or declined takes and return posts for an owned conversation | Free |
 | `deepr_decline_expert_take` | Decline a proposed research take in an owned conversation | Free |
 | `deepr_fork_expert_conversation` | Fork an owned conversation at a completed turn prefix preserving frozen snapshot, consumed capacity bounds, and immutable parent lineage | Free |
+| `deepr_expert_conversation_tree` | Inspect parent/child branch and turn tree rooted at an owned conversation family (`$0`) | Free |
+| `deepr_queue_conversation_message` | Enqueue a durable `steer` or `follow_up` message onto an owned conversation without running a turn (`$0`) | Free |
+| `deepr_list_conversation_queue` | List queued `steer` and `follow_up` messages in dispatch order for an owned conversation (`$0`) | Free |
 | `deepr_get_expert_info` | Expert details and stats | Free |
 | `deepr_expert_manifest` | Expert manifest (policy + knowledge snapshot) | Free |
 | `deepr_expert_validate` | Paid validation contract; production provider dispatch is blocked | Gated |
@@ -279,6 +282,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_expert_history_diff` | Strict S2 historical diff between two ISO 8601 cutoffs (`from_as_of` -> `to_as_of`) reconstructed strictly from retained history | Free |
 | `deepr_list_expert_playbooks` | List S3 review-gated non-executable procedural playbooks for an expert | Free |
 | `deepr_propose_expert_playbook` | Stage a draft S3 non-executable procedural playbook (`$0`, operator CLI `--yes` required to approve) | Free |
+| `deepr_export_expert_positions` | Export a capped current-positions view with retained source hashes and replacement flags for session start | Free |
 
 ### Task Management Tools
 
@@ -529,6 +533,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 48 (3 system + 5 research + 34 expert + 4 task management + 2 skills)
+**Tools:** 52 (3 system + 5 research + 38 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

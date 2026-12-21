@@ -23,12 +23,18 @@ from deepr.experts.conversation.models import (
     TurnState,
     TurnUsage,
 )
+from deepr.experts.conversation.steering import ConversationSteeringQueue, QueuedConversationMessage
 from deepr.experts.conversation.store import ExpertConversationStore
 from deepr.experts.conversation.takes import (
     ConversationTakeManager,
     ConversationTakeRecord,
     ResearchProposal,
     ReturnPostRecord,
+)
+from deepr.experts.conversation.tree import (
+    DEFAULT_BRANCH_HANDOFF_BYTES,
+    build_branch_handoff_summary,
+    build_conversation_tree,
 )
 
 
@@ -56,6 +62,7 @@ class ExpertConversationService:
         self._executor_factory = executor_factory
         self._takes_manager: ConversationTakeManager | None = None
         self._branch_manager: ConversationBranchManager | None = None
+        self._steering_queue: ConversationSteeringQueue | None = None
 
     @property
     def _takes(self) -> ConversationTakeManager:
@@ -68,6 +75,12 @@ class ExpertConversationService:
         if self._branch_manager is None:
             self._branch_manager = ConversationBranchManager(self.store)
         return self._branch_manager
+
+    @property
+    def _queue(self) -> ConversationSteeringQueue:
+        if self._steering_queue is None:
+            self._steering_queue = ConversationSteeringQueue(self.store)
+        return self._steering_queue
 
     async def start(self, request: ConversationStartRequest) -> ConversationOperationResult:
         lease = await asyncio.to_thread(self.store.reserve_start, request)
@@ -239,6 +252,135 @@ class ExpertConversationService:
             owner_id=owner_id,
             conversation_id=conversation_id,
         )
+
+    async def get_tree(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+    ) -> dict[str, object]:
+        """Inspect the owned parent/child branch and turn tree ($0)."""
+        return await asyncio.to_thread(
+            build_conversation_tree,
+            self.store,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+        )
+
+    async def branch_handoff(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        at_turn_ordinal: int | None = None,
+        max_bytes: int = DEFAULT_BRANCH_HANDOFF_BYTES,
+    ) -> dict[str, object]:
+        """Build a revision-pinned handoff summary for branching ($0)."""
+        return await asyncio.to_thread(
+            build_branch_handoff_summary,
+            self.store,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            at_turn_ordinal=at_turn_ordinal,
+            max_bytes=max_bytes,
+        )
+
+    async def queue_message(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        message: str,
+        kind: str = "follow_up",
+        idempotency_key: str,
+    ) -> QueuedConversationMessage:
+        """Persist a steer or follow_up message onto the durable conversation queue ($0)."""
+        return await asyncio.to_thread(
+            self._queue.enqueue,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            message=message,
+            kind=kind,
+            idempotency_key=idempotency_key,
+        )
+
+    async def list_queued_messages(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        include_terminal: bool = False,
+    ) -> list[QueuedConversationMessage]:
+        """List queued steer and follow_up messages in dispatch order ($0)."""
+        return await asyncio.to_thread(
+            self._queue.list_queue,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            include_terminal=include_terminal,
+        )
+
+    async def cancel_queued_message(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        item_id: str,
+    ) -> QueuedConversationMessage:
+        """Cancel one pending queued message ($0)."""
+        return await asyncio.to_thread(
+            self._queue.cancel,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            item_id=item_id,
+        )
+
+    async def continue_next_queued(
+        self,
+        *,
+        owner_id: str,
+        conversation_id: str,
+        expected_version: int,
+        idempotency_key: str,
+        input_request_id: str | None = None,
+    ) -> tuple[QueuedConversationMessage | None, ConversationOperationResult | None]:
+        """Dispatch the highest-priority pending queued message without losing it on failure."""
+        claimed = await asyncio.to_thread(
+            self._queue.claim_next,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+        )
+        if claimed is None:
+            return None, None
+        try:
+            operation = await self.continue_conversation(
+                ConversationContinueRequest(
+                    owner_id=owner_id,
+                    conversation_id=conversation_id,
+                    expected_version=expected_version,
+                    idempotency_key=idempotency_key,
+                    message=claimed.message,
+                    input_request_id=input_request_id,
+                )
+            )
+        except BaseException:
+            await asyncio.to_thread(
+                self._queue.release_claim,
+                owner_id=owner_id,
+                conversation_id=conversation_id,
+                item_id=claimed.item_id,
+            )
+            raise
+        turn_id = (
+            str(operation.turn["turn_id"]) if isinstance(operation.turn, dict) and "turn_id" in operation.turn else None
+        )
+        completed = await asyncio.to_thread(
+            self._queue.mark_completed,
+            owner_id=owner_id,
+            conversation_id=conversation_id,
+            item_id=claimed.item_id,
+            dispatched_turn_id=turn_id,
+        )
+        return completed, operation
 
     async def _dispatch(self, owner_id: str, lease: TurnLease) -> ConversationOperationResult:
         if not lease.dispatch_required:

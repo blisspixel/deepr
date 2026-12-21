@@ -196,9 +196,48 @@ async function fixture(width, theme) {
     if (url.pathname === '/api/results') {
       if (state.mode === 'error') return json({ error: 'Synthetic results failure' }, 500)
       const reports = state.mode === 'populated' && !url.searchParams.get('search')
-        ? [{ id: 'fixture-report', prompt: 'A synthetic retained report', content: 'A saved report used only for interface validation.', model: 'local-fixture', cost: 0, citations_count: 1, completed_at: '2026-09-05T10:00:00Z' }]
+        ? [{ id: 'fixture-report', prompt: 'A synthetic retained report', content: 'A saved report used only for interface validation.', model: 'local-fixture', cost: 0, citations_count: 1, completed_at: '2026-09-05T10:00:00Z', has_trace: true }]
         : []
       return json({ results: reports, total: reports.length })
+    }
+    if (url.pathname === '/api/results/fixture-report') {
+      return json({
+        result: {
+          id: 'fixture-report',
+          job_id: 'fixture-report',
+          prompt: 'A synthetic retained report',
+          content: 'A saved report used only for interface validation.',
+          model: 'local-fixture',
+          cost: 0,
+          citations_count: 1,
+          completed_at: '2026-09-05T10:00:00Z',
+          created_at: '2026-09-05T09:59:00Z',
+          enable_web_search: false,
+          citations: [],
+          tags: [],
+          has_trace: true,
+        },
+      })
+    }
+    if (url.pathname === '/api/traces/fixture-report') {
+      return json({
+        trace: {
+          job_id: 'fixture-report',
+          trace_id: 'trace-fixture',
+          spans: [
+            { id: 'span-1', name: 'research', start_ms: 0, end_ms: 1500, duration_ms: 1500, status: 'completed', cost: 0, tokens: 120, model: 'local-fixture' },
+            { id: 'span-2', name: 'synthesis', parent_id: 'span-1', start_ms: 500, end_ms: 1500, duration_ms: 1000, status: 'completed', cost: 0, tokens: 80, model: 'local-fixture' },
+          ],
+          total_duration_ms: 1500,
+          total_cost: 0,
+          total_tokens: 200,
+          prompt: 'A synthetic retained report',
+          model: 'local-fixture',
+        },
+      })
+    }
+    if (url.pathname === '/api/traces/fixture-report/temporal') {
+      return json({ findings: [] })
     }
     if (url.pathname === '/api/config') return json({ config: { has_api_key: state.hasKey, default_model: 'gpt-6.2-sol', monthly_limit: 5 } })
     if (url.pathname === '/api/benchmarks') return json({ benchmarks: [] })
@@ -333,6 +372,13 @@ async function fixture(width, theme) {
   await page.goto(`${base}/results`)
   await page.getByRole('link', { name: /A synthetic retained report/ }).waitFor()
   await checkLayout('populated-results')
+  await page.getByRole('link', { name: /A synthetic retained report/ }).click()
+  await page.getByRole('link', { name: 'View Trace', exact: true }).waitFor()
+  await checkLayout('result-detail-with-trace')
+  await page.getByRole('link', { name: 'View Trace', exact: true }).click()
+  await page.getByRole('heading', { name: 'Trace Explorer', exact: true }).waitFor()
+  await page.getByText('Waterfall', { exact: true }).waitFor()
+  await checkLayout('trace-explorer')
   state.mode = 'empty'
   await page.goto(`${base}/experts`)
   await page.getByText('No experts yet', { exact: true }).waitFor()

@@ -57,3 +57,37 @@ def expert_search_conversations(name: str, query: str, limit: int, json_output: 
         console.print(f"  {escape(hit.snippet)}")
     if result.total_hits > len(result.hits):
         console.print(f"\n[muted]Showing {len(result.hits)} of {result.total_hits}. Use --limit for more.[/muted]")
+
+
+@expert.command(name="conversation-tree")
+@click.argument("conversation_id")
+@click.option(
+    "--owner-id",
+    default="mcp:stdio:local-v1",
+    show_default=True,
+    help="Conversation owner identity binding.",
+)
+@click.option("--json", "json_output", is_flag=True, help="Emit machine-readable JSON.")
+def expert_conversation_tree(conversation_id: str, owner_id: str, json_output: bool) -> None:
+    """Inspect a durable conversation's branch family tree and turn lineage ($0)."""
+    from deepr.experts.conversation.models import ConversationError
+    from deepr.experts.conversation.store import ExpertConversationStore
+    from deepr.experts.conversation.tree import build_conversation_tree, render_conversation_tree
+
+    store = ExpertConversationStore()
+    try:
+        tree = build_conversation_tree(store, owner_id=owner_id, conversation_id=conversation_id)
+    except ConversationError as exc:
+        if json_output:
+            click.echo(json.dumps(exc.to_envelope(), indent=2))
+        else:
+            print_error(exc.safe_message)
+        sys.exit(2)
+
+    if json_output:
+        click.echo(json.dumps(tree, indent=2))
+        return
+
+    rendered = render_conversation_tree(tree)
+    print_section_header(f"Conversation Tree ({tree['root_conversation_id']})")
+    click.echo(rendered)

@@ -766,6 +766,7 @@ def get_jobs():
 
         jobs = jobs[offset : offset + limit]
 
+        trace_dir = runtime_data_path("traces")
         jobs_data = []
         for job in jobs:
             jobs_data.append(
@@ -781,6 +782,7 @@ def get_jobs():
                     "submitted_at": job.submitted_at.isoformat() if job.submitted_at else None,
                     "completed_at": job.completed_at.isoformat() if job.completed_at else None,
                     "metadata": public_job_metadata(job.metadata),
+                    "has_trace": trace_view.has_trace(job.id, trace_dir),
                 }
             )
 
@@ -843,6 +845,7 @@ def get_job(job_id):
             "provider_job_id": job.provider_job_id,
             "last_error": job.last_error,
             "result": None,
+            "has_trace": trace_view.has_trace(job_id, runtime_data_path("traces")),
         }
 
         if job.status == JobStatus.COMPLETED:
@@ -1550,6 +1553,7 @@ def list_results():
         completed = completed[offset : offset + limit]
 
         # Build results with content preview
+        trace_dir = runtime_data_path("traces")
         results = []
         for job in completed:
             result_data = {
@@ -1565,6 +1569,7 @@ def list_results():
                 "content": "",
                 "tags": job.tags if hasattr(job, "tags") else [],
                 "enable_web_search": job.enable_web_search,
+                "has_trace": trace_view.has_trace(job.id, trace_dir),
             }
 
             # Try to get content preview
@@ -1612,6 +1617,7 @@ def get_result(job_id):
             "tags": job.tags if hasattr(job, "tags") else [],
             "enable_web_search": job.enable_web_search,
             "metadata": public_job_metadata(job.metadata),
+            "has_trace": trace_view.has_trace(job.id, runtime_data_path("traces")),
         }
 
         # Get full content

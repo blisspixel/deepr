@@ -1,12 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import { LoadFailure } from '@/components/ui/load-failure'
-import { useParams, useNavigate } from 'react-router'
+import { Link, useParams, useNavigate } from 'react-router'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { resultsApi } from '@/api/results'
 import { MarkdownMessage } from '@/components/chat/markdown-message'
 import { cn, formatCurrency } from '@/lib/utils'
 import { toast } from 'sonner'
 import {
+  Activity,
   ArrowLeft,
   BookOpen,
   Check,
@@ -233,6 +234,15 @@ export default function ResultDetail() {
               )}
             </div>
 
+            {result.has_trace && (
+              <Link
+                to={`/traces/${encodeURIComponent(result.id)}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-medium text-foreground hover:bg-accent transition-colors"
+              >
+                <Activity className="w-3.5 h-3.5" />
+                View Trace
+              </Link>
+            )}
             <button
               onClick={() => navigate(`/research?prompt=${encodeURIComponent(`Follow-up: ${result.prompt.slice(0, 500)}`)}`)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-medium text-foreground hover:bg-accent transition-colors"

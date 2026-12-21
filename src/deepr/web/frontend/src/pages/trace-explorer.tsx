@@ -55,7 +55,7 @@ export default function TraceExplorer() {
   const { data: traceData, isLoading, isError, isFetching: isTraceFetching, refetch: refetchTrace } = useQuery({
     queryKey: ['traces', id],
     queryFn: async () => {
-      const response = await apiClient.get(`/traces/${id}`)
+      const response = await apiClient.get(`/traces/${encodeURIComponent(id!)}`)
       return response.data.trace as {
         job_id: string
         spans: SpanData[]
@@ -73,7 +73,7 @@ export default function TraceExplorer() {
   const { data: findingsData, isError: isFindingsError, isFetching: isFindingsFetching, refetch: refetchFindings } = useQuery({
     queryKey: ['traces', id, 'temporal'],
     queryFn: async () => {
-      const response = await apiClient.get(`/traces/${id}/temporal`)
+      const response = await apiClient.get(`/traces/${encodeURIComponent(id!)}/temporal`)
       return response.data.findings as FindingData[]
     },
     enabled: !!id,
@@ -154,7 +154,7 @@ export default function TraceExplorer() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             {id ? (
               <Link
-                to={`/results/${id}`}
+                to={`/results/${encodeURIComponent(id)}`}
                 className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -187,6 +187,10 @@ export default function TraceExplorer() {
             Trace Explorer
           </h1>
 
+          {traceData?.prompt && (
+            <p className="text-sm text-muted-foreground line-clamp-2 break-words">{traceData.prompt}</p>
+          )}
+
           {traceData && (
             <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1">
@@ -201,7 +205,9 @@ export default function TraceExplorer() {
                 <Hash className="w-3.5 h-3.5" />
                 {traceData.total_tokens.toLocaleString()} tokens
               </span>
-              <span className="px-2 py-0.5 bg-secondary rounded text-xs font-medium">{traceData.model}</span>
+              {traceData.model && (
+                <span className="px-2 py-0.5 bg-secondary rounded text-xs font-medium">{traceData.model}</span>
+              )}
             </div>
           )}
         </div>
@@ -235,7 +241,7 @@ export default function TraceExplorer() {
               Trace data is generated during research execution. Check back after the job completes.
             </p>
             <button
-              onClick={() => navigate(`/results/${id}`)}
+              onClick={() => navigate(id ? `/results/${encodeURIComponent(id)}` : '/results')}
               className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium mt-2 hover:bg-primary-hover"
             >
               View Result

@@ -179,6 +179,37 @@ FORK_CONVERSATION_INPUT_SCHEMA: dict[str, Any] = {
     "required": ["conversation_id"],
 }
 
+TREE_CONVERSATION_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+    },
+    "required": ["conversation_id"],
+}
+
+QUEUE_MESSAGE_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "message": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "kind": {"type": "string", "enum": ["steer", "follow_up"], "default": "follow_up"},
+        "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128},
+    },
+    "required": ["conversation_id", "message", "idempotency_key"],
+}
+
+LIST_QUEUE_INPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "conversation_id": {"type": "string", "pattern": "^conv_[A-Za-z0-9_-]{22,64}$"},
+        "include_terminal": {"type": "boolean", "default": False},
+    },
+    "required": ["conversation_id"],
+}
+
 OPERATION_OUTPUT_SCHEMA: dict[str, Any] = {
     "oneOf": [
         {
@@ -309,6 +340,35 @@ CONVERSATION_TOOL_SCHEMAS = (
             "frozen snapshot, consumed capacity bounds, and immutable parent lineage ($0, zero model calls)."
         ),
         input_schema=FORK_CONVERSATION_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_expert_conversation_tree",
+        description=(
+            "Inspect the owned parent/child branch and turn tree rooted at the conversation family ($0, "
+            "read-only, zero model calls)."
+        ),
+        input_schema=TREE_CONVERSATION_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_queue_conversation_message",
+        description=(
+            "Enqueue a durable steering (steer) or follow-up (follow_up) message for an owned conversation "
+            "without running a model turn ($0)."
+        ),
+        input_schema=QUEUE_MESSAGE_INPUT_SCHEMA,
+        category="experts",
+        cost_tier="free",
+    ),
+    ToolSchema(
+        name="deepr_list_conversation_queue",
+        description=(
+            "List queued steer and follow_up messages in dispatch order for an owned conversation ($0, read-only)."
+        ),
+        input_schema=LIST_QUEUE_INPUT_SCHEMA,
         category="experts",
         cost_tier="free",
     ),
@@ -696,6 +756,88 @@ class MCPExpertConversationTools:
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation fork failed safely."))
 
+    async def get_tree(self, *, conversation_id: str) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            tree = await self.service.get_tree(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-tree-v1",
+                "kind": "deepr.expert.conversation_tree",
+                "operation": "get_tree",
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "tree": tree,
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation tree inspection failed safely."))
+
+    async def queue_message(
+        self,
+        *,
+        conversation_id: str,
+        message: str,
+        idempotency_key: str,
+        kind: str = "follow_up",
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            item = await self.service.queue_message(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+                message=message,
+                kind=kind,
+                idempotency_key=idempotency_key,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-queue-v1",
+                "kind": "deepr.expert.conversation_queue",
+                "operation": "queue_message",
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "item": item.to_dict(),
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation queue enqueue failed safely."))
+
+    async def list_queue(
+        self,
+        *,
+        conversation_id: str,
+        include_terminal: bool = False,
+    ) -> dict[str, Any]:
+        try:
+            identity = _identity()
+            await self._ensure_recovered()
+            await self._owned_current(identity, conversation_id)
+            items = await self.service.list_queued_messages(
+                owner_id=identity.owner_id,
+                conversation_id=conversation_id,
+                include_terminal=include_terminal,
+            )
+            return {
+                "schema_version": "deepr-expert-conversation-queue-v1",
+                "kind": "deepr.expert.conversation_queue",
+                "operation": "list_queue",
+                "cost_usd": 0.0,
+                "writes_canonical_state": False,
+                "items": [item.to_dict() for item in items],
+            }
+        except ConversationError as exc:
+            return self._safe_error(exc)
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            return self._safe_error(_error(ErrorCode.STORAGE_FAILED, "Conversation queue read failed safely."))
+
 
 def register_conversation_tools(registry: Any) -> None:
     """Register the four durable conversation tools on a ToolRegistry."""
@@ -730,6 +872,9 @@ def conversation_tool_dispatch(
         "deepr_list_expert_takes": lambda args: _tools().list_takes(**args),
         "deepr_decline_expert_take": lambda args: _tools().decline_take(**args),
         "deepr_fork_expert_conversation": lambda args: _tools().fork_conversation(**args),
+        "deepr_expert_conversation_tree": lambda args: _tools().get_tree(**args),
+        "deepr_queue_conversation_message": lambda args: _tools().queue_message(**args),
+        "deepr_list_conversation_queue": lambda args: _tools().list_queue(**args),
     }
 
 

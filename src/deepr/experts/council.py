@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from deepr.experts.preparation_context import PreparedConsultation
 
+from deepr.experts.belief_replacement_guard import apply_belief_replacements
 from deepr.experts.briefed_perspective import briefed_perspective_without_beliefs, build_briefed_perspective
 from deepr.experts.constants import MAX_COUNCIL_CONCURRENCY, SYNTHESIS_BUDGET_FRACTION, UTILITY_MODEL
 from deepr.experts.consult import build_council_result
@@ -406,31 +407,30 @@ class ExpertCouncil:
             "",
             *self._render_selected_belief_lines(selected, domain),
             *self._render_invalidation_lines(invalidations),
+            *render_original_ideas_for_council(original_ideas),
         ]
-        lines.extend(render_original_ideas_for_council(original_ideas))
-        if selected:
-            confidence = sum(b.get_current_confidence() for b in selected) / len(selected)
-        elif original_ideas:
-            confidence = sum(float(idea["confidence"]) for idea in original_ideas) / len(original_ideas)
-        else:
-            confidence = 0.0
-        source = "belief_store" if selected else "perspective_state"
-        context = {
-            "source": source,
+        confidence = (
+            sum(b.get_current_confidence() for b in selected) / len(selected)
+            if selected
+            else (sum(float(i["confidence"]) for i in original_ideas) / len(original_ideas) if original_ideas else 0.0)
+        )
+        context: dict[str, Any] = {
+            "source": "belief_store" if selected else "perspective_state",
             "selection": selected_context.selection,
             "selection_note": selected_context.selection_note,
             "beliefs_available": len(belief_list),
             "beliefs_included": len(selected),
             "belief_ids": [belief.id for belief in selected],
             "beliefs_verified": sum(
-                1 for belief in selected if is_verified_assurance(getattr(belief, "grounding_assurance", ""))
+                1 for b in selected if is_verified_assurance(getattr(b, "grounding_assurance", ""))
             ),
             "matched_terms": sorted(selected_context.matched_terms)[:20],
             "invalidations_included": len(invalidations),
             "invalidation_belief_ids": [
-                str(getattr(change, "belief_id", "")) for change in invalidations if getattr(change, "belief_id", None)
+                str(getattr(c, "belief_id", "")) for c in invalidations if getattr(c, "belief_id", None)
             ][:10],
         }
+        apply_belief_replacements(name, query, selected, lines, context)
         if original_ideas:
             context.update(
                 {

@@ -62,6 +62,14 @@ def trace_files_for(job_id: str, trace_dir: Path) -> list[Path]:
     return [exact] if exact else sorted(trace_dir.glob(f"*{job_id[:8]}*.json"))
 
 
+def has_trace(job_id: str, trace_dir: Path) -> bool:
+    """Return True when a saved trace exists for this job."""
+    try:
+        return find_trace_file(job_id, trace_dir) is not None
+    except InvalidJobId:
+        return False
+
+
 def load_trace(job_id: str, trace_dir: Path) -> dict[str, Any] | None:
     path = find_trace_file(job_id, trace_dir)
     if path is None:
@@ -124,7 +132,10 @@ def page_trace(job_id: str, data: dict[str, Any]) -> dict[str, Any]:
     spans = [_page_span(span, base) for span in _spans(data)]
     attributes = [span.get("attributes") for span in _spans(data) if isinstance(span.get("attributes"), dict)]
     recorded_job = next((str(a["job_id"]) for a in attributes if a.get("job_id")), "")
-    return {
+    expert_name = next((str(a["expert_name"]) for a in attributes if a.get("expert_name")), "") or str(
+        data.get("expert_name") or ""
+    )
+    payload: dict[str, Any] = {
         "job_id": recorded_job or job_id,
         "trace_id": str(data.get("trace_id") or ""),
         "spans": spans,
@@ -134,6 +145,9 @@ def page_trace(job_id: str, data: dict[str, Any]) -> dict[str, Any]:
         "prompt": next((str(a["prompt"]) for a in attributes if a.get("prompt")), ""),
         "model": next((str(a["model"]) for a in attributes if a.get("model")), ""),
     }
+    if expert_name:
+        payload["expert_name"] = expert_name
+    return payload
 
 
 def page_findings(data: dict[str, Any]) -> list[dict[str, Any]]:
