@@ -351,6 +351,13 @@ class ToolAllowlist:
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),
+        "deepr_check_retraction_impact": ToolConfig(
+            name="deepr_check_retraction_impact",
+            category=ToolCategory.SENSITIVE,
+            description="Compute ATMS source-retraction blast radius across beliefs and positions ($0, read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
         # Reflect runs a small paid evaluation call and surfaces report content;
         # read-only (no mutation) but SENSITIVE like the other expert tools.
         "deepr_reflect": ToolConfig(

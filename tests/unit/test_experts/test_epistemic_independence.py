@@ -141,7 +141,9 @@ def test_cli_mcp_and_collaboration_contract_wiring(tmp_path: Path, monkeypatch: 
     cli_missing = runner.invoke(expert_cli, ["independence-check", "Gamma One", "Nonexistent Expert"])
     assert cli_missing.exit_code == 2
 
-    mcp_res = asyncio.run(check_expert_independence(ExpertStore(str(experts_dir), create=False), experts=["Gamma One", "Gamma Two"]))
+    mcp_res = asyncio.run(
+        check_expert_independence(ExpertStore(str(experts_dir), create=False), experts=["Gamma One", "Gamma Two"])
+    )
     assert mcp_res["effective_independent_origins"] == 2
     assert mcp_res["cost_usd"] == 0.0
     assert mcp_res["writes_canonical_state"] is False
@@ -170,7 +172,9 @@ def test_cli_mcp_and_collaboration_contract_wiring(tmp_path: Path, monkeypatch: 
     assert allowed_decision.allowed is True
     assert denied_decision.allowed is False
     assert denied_decision.error_code == "EXPERT_SCOPE_DENIED"
-    assert estimate_scoped_mcp_tool_cost("deepr_check_expert_independence", {"experts": ["Gamma One", "Gamma Two"]}) == 0.0
+    assert (
+        estimate_scoped_mcp_tool_cost("deepr_check_expert_independence", {"experts": ["Gamma One", "Gamma Two"]}) == 0.0
+    )
 
     collab = build_collaboration_contract(
         "Compare findings",

@@ -1230,7 +1230,12 @@ uses tie-invariant Barlow PAVA isotonic calibration (`IsotonicCalibrator`),
 proper scoring rules (Brier score, Murphy 1973 reliability/resolution/uncertainty
 decomposition, Brier Skill Score, and log-loss), and equal-mass adaptive ECE
 over held-out or validated claim-outcome pairs (see
-`docs/design/calibration-and-trust.md`).
+`docs/design/calibration-and-trust.md`). Calibration measurement also computes
+finite-sample split-conformal selective abstention thresholds bounded by exact
+one-sided Clopper-Pearson intervals (`compute_split_conformal_abstention`,
+`clopper_pearson_upper`, gated at `n >= 30` observations) and Murphy regime
+classification (`classify_murphy_regime`), routing calibration vs source
+acquisition actions into `deepr expert next`.
 
 Untrusted source and tool text is also bounded before it reaches model prompts:
 fresh retrieval snippets, report text passed into absorption, first-party tool
@@ -1586,6 +1591,25 @@ Additional `$0` read-only inspection and bounded local lookup commands:
   single-expert local consultation loop with Okapi BM25 (`k1=1.5`, `b=0.75`)
   passage search, SHA-256 verified corpus reads, and a duplicate-tool-call
   guard.
+- `deepr expert retraction-impact NAME --source ... [--json]` (and MCP
+  `deepr_check_retraction_impact`) traces deterministic ATMS-style
+  source-retraction blast radii across `supports`, `enables`, and
+  `derived_from` belief graphs, cycles, trust-ceiling drops, affected
+  `contradicts` edges, and brief positions (`$0`, read-only,
+  `writes_canonical_state: false`, `semantic_verdict: false`).
+- `deepr.experts.bitemporal_retrieval` (`retrieve_bitemporal_spans` /
+  `hybrid_rank_bitemporal_spans`) performs `$0` read-only Reciprocal Rank
+  Fusion over Okapi BM25 and optional dense embeddings across verified raw
+  corpus chunks while failing closed on `observed_at <= as_of` and
+  `[valid_from, valid_until)` before ranking.
+- `deepr eval counterfactual-replay [--json] [--output PATH]` runs four
+  offline `$0` synthetic probes (cutoff isolation, defeater retraction cascade,
+  echo vs independent origin invariance, irrelevant memo stability) in
+  isolated temp storage without touching production expert stores.
+- `deepr expert crux-audit NAME --from-file SPEC.json [--json]` evaluates
+  per-assumption EVPI (`deepr-crux-table-v1`) and routes high-stakes or
+  decision-flipping uncertainty toward `$0` `--local --allow-corpus-tools`
+  lookup rather than unbudgeted spend or silent guessing.
 
 
 ### Explicit local embedding profiles

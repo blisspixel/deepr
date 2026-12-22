@@ -822,6 +822,14 @@
       "path": "expert-value-source-preflight-v1.json",
       "status": "experimental",
       "compatibility": "additive-within-v1"
+    },
+    {
+      "name": "crux-table",
+      "schema_version": "deepr-crux-table-v1",
+      "kind": "deepr.expert.crux_table",
+      "path": "crux-table-v1.json",
+      "status": "experimental",
+      "compatibility": "additive-within-v1"
     }
   ]
 }

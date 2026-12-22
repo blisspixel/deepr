@@ -33,6 +33,11 @@ from typing import Any
 
 import numpy as np
 
+from deepr.experts.conformal_abstention import (
+    classify_murphy_regime,
+    compute_split_conformal_abstention,
+)
+
 # Bump when a metric's computation changes, so stored runs stay comparable.
 CALIBRATION_METHODOLOGY_VERSION = "1.0"
 
@@ -96,6 +101,8 @@ class CalibrationReport:
     brier_uncertainty: float = 0.0
     log_loss: float = 0.0
     adaptive_ece: float = 0.0
+    murphy_regime: str | None = None
+    conformal_abstention: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -114,6 +121,8 @@ class CalibrationReport:
                 "uncertainty": round(self.brier_uncertainty, 4),
             },
             "log_loss": round(self.log_loss, 4),
+            "murphy_regime": self.murphy_regime,
+            "conformal_abstention": self.conformal_abstention,
             "platt": {"a": round(self.platt_a, 4), "b": round(self.platt_b, 4)},
             "derived_threshold": (round(self.derived_threshold, 3) if self.derived_threshold is not None else None),
             "target_grounding": self.target_grounding,
@@ -129,7 +138,7 @@ class CalibrationReport:
 
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-np.clip(z, -60.0, 60.0)))
+    return np.asarray(1.0 / (1.0 + np.exp(-np.clip(z, -60.0, 60.0))), dtype=float)
 
 
 def calibration_curve(pairs: list[Pair], n_bins: int = 10) -> list[CalibrationBin]:
@@ -423,6 +432,8 @@ def measure_calibration(
     """
     notes: list[str] = []
     n = len(pairs)
+    alpha = min(0.99, max(0.01, 1.0 - float(target_grounding)))
+    conformal = compute_split_conformal_abstention(pairs, alpha=alpha)
     if n == 0:
         return CalibrationReport(
             sample_size=0,
@@ -439,6 +450,8 @@ def measure_calibration(
             f1=0.0,
             decision_threshold=decision_threshold,
             notes=["no samples"],
+            murphy_regime="insufficient_samples",
+            conformal_abstention=conformal.to_dict(),
         )
 
     grounded_rate = sum(1 for _, g in pairs if g) / n
@@ -449,6 +462,13 @@ def measure_calibration(
     bss = brier_skill_score(pairs)
     rel, res, unc = brier_decomposition(pairs, n_bins)
     nll = log_loss(pairs)
+    regime = classify_murphy_regime(
+        sample_size=n,
+        brier_reliability=rel,
+        brier_resolution=res,
+        brier_uncertainty=unc,
+        brier_skill_score=bss,
+    )
 
     platt_a, platt_b = fit_platt(pairs)
     calibrated = [(float(_sigmoid(np.array([platt_a * c + platt_b]))[0]), g) for c, g in pairs]
@@ -486,4 +506,6 @@ def measure_calibration(
         brier_uncertainty=unc,
         log_loss=nll,
         adaptive_ece=ada_ece,
+        murphy_regime=regime,
+        conformal_abstention=conformal.to_dict(),
     )

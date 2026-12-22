@@ -34,7 +34,8 @@ def _extract_origin_from_entry(entry: CorpusEntry, active_sha: str) -> str:
     return f"sha256:{active_sha}"
 
 
-def _canonicalize_ref(raw_ref: str, corpus: CorpusStore | None) -> dict[str, Any] | None:
+def canonicalize_source_ref(raw_ref: str, corpus: CorpusStore | None) -> dict[str, Any] | None:
+    """Resolve one source reference or corpus hash into canonical origin metadata ($0)."""
     token = str(raw_ref or "").strip()
     if not token or any(ch.isspace() for ch in token):
         return None
@@ -107,7 +108,7 @@ def _collect_brief_and_belief_refs(exp_dir: Path, canonical_name: str) -> list[s
     brief = load_brief(part_in(exp_dir, "hold_current"))
     study = load_study(part_in(exp_dir, "noticed"))
     if brief is not None:
-        findings_by_id = {f.id: f for f in (study.findings if study is not None else ())}
+        findings_by_id = {f.finding_id: f for f in (study.findings if study is not None else ()) if f.finding_id}
         for pos in brief.positions:
             raw_refs.extend(str(ref) for ref in (getattr(pos, "evidence_refs", ()) or ()))
             for fid in getattr(pos, "supported_by", ()) or ():
@@ -159,7 +160,7 @@ def _load_expert_citations(
     seen: set[tuple[str, str | None, bool]] = set()
     citations: list[dict[str, Any]] = []
     for raw in raw_refs:
-        parsed = _canonicalize_ref(raw, corpus)
+        parsed = canonicalize_source_ref(raw, corpus)
         if parsed is None:
             continue
         dedup_key = (str(parsed["origin"]), parsed["cited_sha"], bool(parsed["is_replaced"]))
@@ -279,9 +280,12 @@ def analyze_expert_independence(
     }
 
 
+_canonicalize_ref = canonicalize_source_ref
+
 __all__ = [
     "EPISTEMIC_INDEPENDENCE_KIND",
     "EPISTEMIC_INDEPENDENCE_SCHEMA_VERSION",
     "MAX_EXPERTS_INDEPENDENCE",
     "analyze_expert_independence",
+    "canonicalize_source_ref",
 ]

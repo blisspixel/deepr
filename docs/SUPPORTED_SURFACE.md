@@ -763,6 +763,27 @@ must not be described as usable capacity.
   deduplication, replacement-chain resolution, echo corroboration, pairwise
   Jaccard overlap, and source version skew across experts (`writes_canonical_state: false`,
   `semantic_verdict: false`).
+- `deepr expert retraction-impact NAME --source ... [--json]` and MCP
+  `deepr_check_retraction_impact`: read-only `$0` ATMS-style dependency
+  blast-radius analysis across belief justification edges, cycle-safe
+  well-foundedness checks, trust-ceiling drops, affected `contradicts` edges,
+  and brief positions (`writes_canonical_state: false`, `semantic_verdict: false`).
+- `deepr.experts.conformal_abstention` and additive `CalibrationReport` /
+  `deepr expert next` routing: finite-sample split-conformal selective
+  abstention with exact Clopper-Pearson upper bounds (`n >= 30` guard) and
+  Murphy (1973) reliability/resolution regime actions at `$0`.
+- `deepr.experts.bitemporal_retrieval`: `$0` read-only raw-span hybrid BM25
+  and dense RRF retrieval enforcing hard `observed_at <= as_of` and
+  `[valid_from, valid_until)` bounds before index scoring (`writes_canonical_state: false`,
+  `semantic_verdict: false`).
+- `deepr eval counterfactual-replay [--json] [--output PATH]`: offline `$0`
+  synthetic probe suite checking cutoff isolation, defeater retraction
+  cascades, echo origin collapse, and irrelevant memo stability in isolated
+  temp storage with zero production store mutations.
+- `deepr expert crux-audit NAME --from-file SPEC.json [--json]` and
+  `docs/schemas/crux-table-v1.json`: `$0` read-only EVPI crux sensitivity table
+  and Value-of-Information inquiry routing toward `--local --allow-corpus-tools`
+  with `authorizes_spend: false`.
 - `deepr expert consult ... --local --allow-corpus-tools`: opt-in single-expert
   local lookup loop using Okapi BM25 passage search, SHA-256 verified corpus
   reads, directive warnings, and duplicate-tool-call guards within finite

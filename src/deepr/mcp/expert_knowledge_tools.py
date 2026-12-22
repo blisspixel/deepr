@@ -272,6 +272,30 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
         category="experts",
         cost_tier="free",
     ),
+    ToolSchema(
+        name="deepr_check_retraction_impact",
+        description=(
+            "Compute deterministic ATMS source-retraction blast radius across an expert's beliefs, justification edges, "
+            "and positions ($0, read-only, writes no canonical state)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Expert name"},
+                "retracted_sources": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {"type": "string", "minLength": 1},
+                    "description": "Retracted source URLs or corpus SHA-256 references",
+                },
+            },
+            "required": ["expert_name", "retracted_sources"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
 )
 
 
@@ -627,6 +651,46 @@ async def check_expert_independence(
         return _error("INDEPENDENCE_CHECK_FAILED", "Checking expert independence failed safely.")
 
 
+async def check_retraction_impact(
+    store: ExpertStore,
+    *,
+    expert_name: Any = None,
+    retracted_sources: Any = None,
+) -> dict[str, Any]:
+    """Compute ATMS source-retraction blast radius for an expert ($0, read-only)."""
+    from deepr.experts.belief_retraction import MAX_RETRACTED_SOURCES, analyze_retraction_impact
+
+    name = str(expert_name or "").strip() if isinstance(expert_name, str) else ""
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name must be a non-empty string", category="validation")
+    if not isinstance(retracted_sources, list) or not retracted_sources:
+        return _error("INVALID_REQUEST", "retracted_sources must be a non-empty list", category="validation")
+    if len(retracted_sources) > MAX_RETRACTED_SOURCES:
+        return _error(
+            "INVALID_REQUEST",
+            f"retracted_sources supports at most {MAX_RETRACTED_SOURCES} entries per call",
+            category="validation",
+        )
+    if not all(isinstance(item, str) and item.strip() for item in retracted_sources):
+        return _error("INVALID_REQUEST", "every retracted source must be a non-empty string", category="validation")
+    cleaned_sources = [str(item).strip() for item in retracted_sources]
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name, persist_migration=False)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        return analyze_retraction_impact(expert.name, cleaned_sources)
+
+    try:
+        return await asyncio.to_thread(_run)
+    except ValueError as exc:
+        logger.warning("Invalid retraction impact request: %s", exc)
+        return _error("INVALID_REQUEST", "Invalid retraction impact request.", category="validation")
+    except OSError as exc:
+        logger.warning("Retraction impact analysis failed: %s", exc)
+        return _error("RETRACTION_IMPACT_FAILED", "Checking retraction impact failed safely.")
+
+
 def register_knowledge_tools(registry: ToolRegistry) -> None:
     """Register $0 knowledge lint, S2 history-pack/diff, and S3 playbook MCP tools."""
     for schema in KNOWLEDGE_TOOL_SCHEMAS:
@@ -646,12 +710,14 @@ def knowledge_tool_dispatch(
         "deepr_propose_expert_playbook": lambda args: propose_expert_playbook(store, **args),
         "deepr_export_expert_positions": lambda args: export_expert_positions(store, **args),
         "deepr_check_expert_independence": lambda args: check_expert_independence(store, **args),
+        "deepr_check_retraction_impact": lambda args: check_retraction_impact(store, **args),
     }
 
 
 __all__ = [
     "KNOWLEDGE_TOOL_SCHEMAS",
     "check_expert_independence",
+    "check_retraction_impact",
     "export_expert_positions",
     "get_expert_history_diff",
     "get_expert_history_pack",
