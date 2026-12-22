@@ -1568,7 +1568,17 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.29)
+## Current Status (v2.51.30)
+
+v2.51.30 adds cross-expert epistemic source-origin independence audits
+(`deepr expert independence-check`, MCP `deepr_check_expert_independence`, 53
+MCP tools), capped session-start positions export (`deepr expert
+export-positions`) with replacement warnings, Pi-style conversation trees and
+priority steering queues, tie-invariant Barlow PAVA and proper scoring rules in
+calibration, Okapi BM25 lookup for `--allow-corpus-tools`, updated Gemini
+(`gemini-helium`) and 13/13 live-verified OpenRouter 2026-12-21 routes
+(`openai/gpt-6-luna` default at `$0`), plus security, lockfile (`docutils 0.23.2`,
+`parse5 8.1.1`), and ratchet (`S=41`) hardening. See the [changelog](docs/CHANGELOG.md).
 
 v2.51.29 makes local briefs work: study and brief calls now turn model
 thinking off, a local brief keeps room for its answer, and a brief that stops
@@ -5176,7 +5186,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.29. The active release plan governs work and future criteria; older
+v2.51.30. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

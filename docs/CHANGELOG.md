@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.30] - 2026-12-21
+
 ### Added
 
 - `deepr expert independence-check` and MCP `deepr_check_expert_independence`

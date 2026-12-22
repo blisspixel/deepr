@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.29 current main, 2026-12-19. This document defines what users and host
+Status: v2.51.30 current main, 2026-12-21. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,18 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.30 highlights.** Adds `deepr expert independence-check` and MCP
+`deepr_check_expert_independence` (bringing the MCP catalog to 53 tools) to
+audit cross-expert source-origin overlap and version skew at `$0`, exports
+session-start current positions with source hashes and replacement flags via
+`deepr expert export-positions`, adds Pi-style conversation trees and priority
+steering queues, adds tie-invariant PAVA and proper scoring rules to
+calibration plus opt-in Okapi BM25 `--allow-corpus-tools` lookup, updates
+Gemini (`gemini-helium`) and all 13 live-verified OpenRouter routes (`openai/gpt-6-luna`
+default at `$0` public verification), and hardens export headers, HTML `<title>`
+escaping, lockfiles (`docutils 0.23.2`, `parse5 8.1.1`), and CI ratchets
+(`S=41`). See the [changelog](CHANGELOG.md).
 
 **v2.51.29 highlights.** Local study and brief calls turn model thinking
 off, so a local brief is produced instead of spending its budget on hidden
