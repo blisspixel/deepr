@@ -1,4 +1,4 @@
-"""Deterministic Agent Plugins 1.0.0 package validation and assembly."""
+"""Deterministic Agent Plugins 1.1.0 package validation and assembly."""
 
 from __future__ import annotations
 
@@ -20,10 +20,10 @@ from deepr.skills.bundled_research import RESEARCH_SKILL_FILES, RESEARCH_SKILL_N
 from deepr.skills.contract import validate_agent_skill
 from deepr.utils.paths import is_junction
 
-AGENT_PLUGINS_VERSION = "1.0.0"
-AGENT_PLUGINS_REVISION = "ff8ab5e392cc87bd88d87c060815a87490e51003"
-PLUGIN_SCHEMA_ID = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-MCP_SCHEMA_ID = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"
+AGENT_PLUGINS_VERSION = "1.1.0"
+AGENT_PLUGINS_REVISION = "3d00b03add3144cf21697ece5b233cb2af41d886"
+PLUGIN_SCHEMA_ID = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+MCP_SCHEMA_ID = "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json"
 
 _MAX_MANIFEST_BYTES = 64 * 1024
 _MAX_PACKAGE_FILE_BYTES = 1024 * 1024
@@ -139,11 +139,14 @@ def _validate_plugin_manifest(payload: dict[str, Any]) -> list[PluginViolation]:
         "$schema",
         "name",
         "version",
+        "displayName",
         "description",
         "author",
         "homepage",
         "repository",
         "license",
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
         "keywords",
         "extensions",
     }
@@ -155,7 +158,15 @@ def _validate_plugin_manifest(payload: dict[str, Any]) -> list[PluginViolation]:
         violations.append(_violation("version_drift", "plugin version must match the Deepr package version"))
     if "author" in payload:
         violations.append(_violation("attribution_field", "the distributable manifest must not contain attribution"))
-    string_fields = ("description", "homepage", "repository", "license")
+    string_fields = (
+        "displayName",
+        "description",
+        "homepage",
+        "repository",
+        "license",
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
+    )
     if any(field in payload and not isinstance(payload[field], str) for field in string_fields):
         violations.append(_violation("plugin_schema", "plugin manifest text fields must be strings"))
     keywords = payload.get("keywords")
@@ -173,7 +184,7 @@ def _validate_plugin_manifest(payload: dict[str, Any]) -> list[PluginViolation]:
 
 def _validate_mcp_manifest(payload: dict[str, Any]) -> list[PluginViolation]:
     if set(payload) != {"$schema", "mcpServers"} or payload.get("$schema") != MCP_SCHEMA_ID:
-        return [_violation("mcp_schema", "mcp.json root does not match Agent Plugins 1.0.0")]
+        return [_violation("mcp_schema", "mcp.json root does not match Agent Plugins 1.1.0")]
     servers = payload.get("mcpServers")
     if not isinstance(servers, dict) or set(servers) != {"deepr"}:
         return [_violation("mcp_servers", "exactly one local Deepr server is required")]

@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "$id": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
   "title": "Agent Plugins MCP Configuration",
-  "description": "Machine-readable schema for mcp.json in Agent Plugins 1.0.0. The Agent Plugins specification defines additional semantic and operational requirements.",
+  "description": "Machine-readable schema for mcp.json in Agent Plugins 1.1.0. The Agent Plugins specification defines additional semantic and operational requirements.",
   "type": "object",
   "properties": {
     "$schema": {
-      "const": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+      "const": "https://agent-plugins.org/schemas/1.1.0/mcp.schema.json",
       "description": "Canonical identifier of the MCP configuration schema for the Agent Plugins version targeted by this document."
     },
     "mcpServers": {
@@ -64,8 +64,27 @@
         },
         "cwd": {
           "type": "string",
-          "pattern": "^(?:\\./|\\$\\{PLUGIN_ROOT\\}(?:/|$)|\\$\\{PLUGIN_DATA\\}(?:/|$))",
+          "anyOf": [
+            {
+              "pattern": "^\\./"
+            },
+            {
+              "const": "${PLUGIN_ROOT}"
+            },
+            {
+              "pattern": "^\\$\\{PLUGIN_ROOT\\}/"
+            },
+            {
+              "const": "${PLUGIN_DATA}"
+            },
+            {
+              "pattern": "^\\$\\{PLUGIN_DATA\\}/"
+            }
+          ],
           "description": "Plugin-relative, PLUGIN_ROOT-rooted, or PLUGIN_DATA-rooted working directory. Filesystem containment is validated separately."
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
         }
       },
       "required": ["type", "command"],
@@ -85,6 +104,9 @@
         },
         "headers": {
           "$ref": "#/$defs/headers"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
         }
       },
       "required": ["type", "url"],
@@ -104,10 +126,20 @@
         },
         "headers": {
           "$ref": "#/$defs/headers"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
         }
       },
       "required": ["type", "url"],
       "additionalProperties": false
+    },
+    "extensions": {
+      "type": "object",
+      "description": "Per-server extension data keyed by reverse-domain namespace. Agent Plugins assigns no semantics to namespace object contents.",
+      "additionalProperties": {
+        "type": "object"
+      }
     },
     "headers": {
       "title": "HTTP headers",

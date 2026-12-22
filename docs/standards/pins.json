@@ -1,36 +1,36 @@
 {
   "schema_version": "deepr-external-standard-pins-v1",
-  "as_of": "2026-12-02",
+  "as_of": "2026-12-22",
   "standards": {
     "agent_plugins": {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "Published",
-      "upstream_revision": "ff8ab5e392cc87bd88d87c060815a87490e51003",
+      "upstream_revision": "3d00b03add3144cf21697ece5b233cb2af41d886",
       "specification": {
-        "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/ff8ab5e392cc87bd88d87c060815a87490e51003/spec/1.0.0.md",
-        "byte_length": 42751,
-        "sha256": "97a658b7dca3ce1b4c2266b95da300fa51d9dc4ade59d73168e5f9104272da18"
+        "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/3d00b03add3144cf21697ece5b233cb2af41d886/spec/1.1.0.md",
+        "byte_length": 111591,
+        "sha256": "eac5c60de5c75de660bdd7820d3d8771be9ef27fb6bc26d6ef7487ac1cb4ecd0"
       },
       "artifacts": [
         {
-          "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/ff8ab5e392cc87bd88d87c060815a87490e51003/schemas/1.0.0/plugin.schema.json",
-          "local_path": "docs/schemas/vendor/agent-plugins/1.0.0/plugin.schema.json",
-          "byte_length": 1805,
-          "sha256": "0a4aad95ce337878ad38802ebf0daa3fde76abe3f65400c86bcbb1ec0b3ab883"
+          "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/3d00b03add3144cf21697ece5b233cb2af41d886/schemas/1.1.0/plugin.schema.json",
+          "local_path": "docs/schemas/vendor/agent-plugins/1.1.0/plugin.schema.json",
+          "byte_length": 2400,
+          "sha256": "58edf739f599ba05c7faa4d62eca1895131d12bbf95b22ada92d76a0d70968e3"
         },
         {
-          "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/ff8ab5e392cc87bd88d87c060815a87490e51003/schemas/1.0.0/mcp.schema.json",
-          "local_path": "docs/schemas/vendor/agent-plugins/1.0.0/mcp.schema.json",
-          "byte_length": 3408,
-          "sha256": "6539175bfcdf43085855183e86da40ea94b166547a72b47ae9a0a390516d3acb"
+          "url": "https://raw.githubusercontent.com/agentplugins/agent-plugins-spec/3d00b03add3144cf21697ece5b233cb2af41d886/schemas/1.1.0/mcp.schema.json",
+          "local_path": "docs/schemas/vendor/agent-plugins/1.1.0/mcp.schema.json",
+          "byte_length": 4197,
+          "sha256": "e6df2f35a1869744fd86d48ade283d876071350ea9db940ea2c62433b7581784"
         }
       ]
     },
     "agent_skills": {
       "status": "Published",
-      "upstream_revision": "69ef37e9424c0a7ea9dd2293b559e43ec8176379",
+      "upstream_revision": "83021e2be457a9b6679148719c1f6074f0ad975e",
       "specification": {
-        "url": "https://raw.githubusercontent.com/agentskills/agentskills/69ef37e9424c0a7ea9dd2293b559e43ec8176379/docs/specification.mdx",
+        "url": "https://raw.githubusercontent.com/agentskills/agentskills/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx",
         "byte_length": 7166,
         "sha256": "b9079c0c10b7930e8c6a20ff2bc10cda2a3343c55185120e3f1116a1a529b220"
       }
@@ -38,19 +38,19 @@
     "mcp": {
       "version": "2026-07-28",
       "status": "GA",
-      "upstream_revision": "cbd57657ec769b942263a5251afc05959fc4ce58",
+      "upstream_revision": "2bbace557bbf2cb5d03d6f9b48905415cd7607b0",
       "schema": {
-        "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/cbd57657ec769b942263a5251afc05959fc4ce58/schema/2026-07-28/schema.json",
-        "byte_length": 181474,
-        "sha256": "ef70b61f99b6d2e5e3b46863822eab08dff6a45bedc7a08914e0e5b133f40203"
+        "url": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/2bbace557bbf2cb5d03d6f9b48905415cd7607b0/schema/2026-07-28/schema.json",
+        "byte_length": 182025,
+        "sha256": "2e3a8972df2154523045cd33e388f8856b3505cbcd7d38d048f3cd3cf6c5d937"
       }
     },
     "mcp_skills": {
       "version": "beta",
       "status": "Implemented for static research skill",
-      "upstream_revision": "c040fe23ec084fbb540390f994a50c8c75e72f7b",
+      "upstream_revision": "1556add740cef9fb4322ee084f6ecaa4574fdece",
       "specification": {
-        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-skills/c040fe23ec084fbb540390f994a50c8c75e72f7b/specification/beta/skills.mdx",
+        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-skills/1556add740cef9fb4322ee084f6ecaa4574fdece/specification/beta/skills.mdx",
         "byte_length": 55458,
         "sha256": "6e33a33762783a02dc4c13c889dda5b8d7c525649012cf77da12d80c04ce6851"
       }
@@ -58,11 +58,11 @@
     "mcp_tasks": {
       "version": "2026-07-28",
       "status": "Implemented for durable task lifecycle",
-      "upstream_revision": "cc9aaac1047a9440b07486e38f37060bbebeef4c",
+      "upstream_revision": "09781e83a0ff0367b7df591ceb21ad9562d0e229",
       "specification": {
-        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-tasks/cc9aaac1047a9440b07486e38f37060bbebeef4c/specification/2026-07-28/tasks.md",
-        "byte_length": 34156,
-        "sha256": "5fc22b9b5ff248703927c69855f751a061c2d6170f4dc3923204452f859f91a5"
+        "url": "https://raw.githubusercontent.com/modelcontextprotocol/ext-tasks/09781e83a0ff0367b7df591ceb21ad9562d0e229/specification/2026-07-28/tasks.md",
+        "byte_length": 34245,
+        "sha256": "6e1814a57d2adc9082f40c5b61a76f07c27de85c98ee30dd1ea9cf3f0bc885e2"
       }
     }
   }

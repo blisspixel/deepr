@@ -121,7 +121,7 @@ deepr expert consult "What should we decide next?" --expert "My Domain Expert" -
   `deepr config show`).
 - For MCP hosts and agent teams, Deepr exposes 54 MCP tools over dual-era
   `2026-07-28` stdio and Streamable HTTP transports, offline conformance
-  (`deepr mcp conformance`), and the portable Agent Plugins `1.0.0` package.
+  (`deepr mcp conformance`), and the portable Agent Plugins `1.1.0` package.
   See [Quick Start](docs/QUICK_START.md), [Experts](docs/EXPERTS.md), and the
   [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md).
 

@@ -76,9 +76,9 @@ bootstrap pipx with `pip --user` into a venv or externally managed interpreter.
 
 Managed installation requests final CPython 3.15.2 exactly. CI uses uv 0.14.0;
 if an older manager cannot find that release, update uv through its owning
-installation method. A beta is not a supported substitute. Optional full/search
-dependencies still include source-only Brotli at 3.15 and need a C toolchain;
-the core runtime has current native wheels apart from PyYAML. Installers and
+installation method. A beta is not a supported substitute. The core runtime has
+current native wheels apart from PyYAML; optional dependencies without a wheel
+for your platform require a C toolchain. Installers and
 `deepr upgrade` default source builds to `PYYAML_FORCE_LIBYAML=0`, disabling
 its optional accelerator without changing canonical `safe_load`. An explicit
 operator setting is preserved and the default is scoped to installation.
@@ -259,7 +259,7 @@ That's it! You're ready to use Deepr.
 
 ### Agent Plugins hosts
 
-Deepr publishes an [Agent Plugins 1.0.0](https://agent-plugins.org/specification)
+Deepr publishes an [Agent Plugins 1.1.0](https://agent-plugins.org/specification)
 package with an Agent Skill and a local stdio MCP server declaration. Use a
 client that supports both skills and stdio MCP. Installation and enablement
 commands belong to the host; the standard does not define one universal

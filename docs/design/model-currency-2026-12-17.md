@@ -64,3 +64,26 @@ peer range ends below 6.1. Keep TypeScript 6 pending
 Recheck by 2027-01-15 with the peer requirements, test transpilation, strict
 type checks, production build and browser checks. Monthly grouped updates
 are already configured.
+
+## Compatibility recheck, 2026-12-22 (#335)
+
+Rechecked PyPI and npm registries on 2026-12-22:
+
+- **Anthropic SDK:** `anthropic 2.25.0` (and every `1.14.0+` release checked)
+  still declares `opentelemetry-api<2,>=1.1.0` as a mandatory dependency.
+  Keep `anthropic` locked at `1.13.0` (`pyproject.toml` retains
+  `>=1.11.0,<2.0.0`, no `opentelemetry-api` added to `uv.lock`).
+- **TypeScript 7:** `@typescript-eslint/parser` and
+  `@typescript-eslint/eslint-plugin` `8.77.0` (`latest` and `canary`
+  `8.77.1-alpha.0`) still specify `typescript: >=4.8.4 <6.1.0`. Keep
+  `typescript` at `^6.0.3` until TypeScript ESLint supports 7.x.
+- **Compatible updates landed:** synced `uv.lock` (`openai 3.75.0`,
+  `google-genai 3.12.0`, `pydantic 2.14.4`, `playwright 1.66.1`, `ddgs 9.16.1`,
+  `boto3 1.45.7`, `pytest 9.2.0`, `mypy 2.5.0`, `ruff 0.17.8`, `pip 26.3.1`,
+  and Azure/Flask patch/minor releases) and `src/deepr/web/frontend`
+  (`axios 1.23.0` clearing `GHSA-6746-99mh-37fc`, `es-toolkit 1.54.0` clearing
+  `GHSA-mc5p-3gj7-h877`, `postcss-selector-parser 7.2.1`
+  clearing `GHSA-67xj-gfww-g738`, `react 19.3.1`, `vite 8.4.5`,
+  `eslint 10.17.0`, `playwright 1.66.1`), with `pip-audit` and `npm audit`
+  reporting zero vulnerabilities. Recheck both remaining upstream holds by
+  2027-01-31.
