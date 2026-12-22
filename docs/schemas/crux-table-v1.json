@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/blisspixel/deepr/docs/schemas/crux-table-v1.json",
+  "title": "Deepr Crux Table v1",
+  "description": "Deterministic $0 pre-advice decision-sensitivity crux table and local VoI inquiry route. Does not issue a semantic verdict or authorize paid spend.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "contract",
+    "expert_name",
+    "decision_question",
+    "stakes",
+    "voi_threshold",
+    "conformal_status",
+    "options",
+    "recommended_route",
+    "has_decision_flipping_crux",
+    "max_evpi",
+    "cruxes",
+    "recommended_inquiries"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "deepr-crux-table-v1"
+    },
+    "kind": {
+      "const": "deepr.expert.crux_table"
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "read_only",
+        "writes_canonical_state",
+        "semantic_verdict",
+        "authorizes_spend",
+        "cost_usd"
+      ],
+      "properties": {
+        "read_only": { "const": true },
+        "writes_canonical_state": { "const": false },
+        "semantic_verdict": { "const": false },
+        "authorizes_spend": { "const": false },
+        "cost_usd": { "const": 0.0 }
+      }
+    },
+    "expert_name": { "type": "string", "minLength": 1 },
+    "decision_question": { "type": "string", "minLength": 1 },
+    "stakes": { "enum": ["low", "medium", "high"] },
+    "voi_threshold": { "type": "number", "minimum": 0.0 },
+    "conformal_status": { "type": ["string", "null"] },
+    "options": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "recommended_route": {
+      "enum": [
+        "abstain_or_gather_targeted_evidence",
+        "proceed_with_explicit_caveats"
+      ]
+    },
+    "has_decision_flipping_crux": { "type": "boolean" },
+    "max_evpi": { "type": "number", "minimum": 0.0 },
+    "cruxes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assumption_id",
+          "statement",
+          "p_true",
+          "baseline_best_option",
+          "best_if_true",
+          "best_if_false",
+          "evpi",
+          "flips_decision",
+          "flip_magnitude",
+          "option_expected_utilities",
+          "evidence_refs",
+          "local_lookup_query",
+          "verification_cost_usd"
+        ],
+        "properties": {
+          "assumption_id": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 },
+          "p_true": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+          "baseline_best_option": { "type": "string", "minLength": 1 },
+          "best_if_true": { "type": "string", "minLength": 1 },
+          "best_if_false": { "type": "string", "minLength": 1 },
+          "evpi": { "type": "number", "minimum": 0.0 },
+          "flips_decision": { "type": "boolean" },
+          "flip_magnitude": { "type": "number", "minimum": 0.0 },
+          "option_expected_utilities": {
+            "type": "object",
+            "additionalProperties": { "type": "number" }
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "local_lookup_query": { "type": "string", "minLength": 1 },
+          "verification_cost_usd": { "type": "number", "minimum": 0.0 }
+        }
+      }
+    },
+    "recommended_inquiries": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assumption_id",
+          "evpi",
+          "query",
+          "command_argv",
+          "cost_usd",
+          "authorizes_spend"
+        ],
+        "properties": {
+          "assumption_id": { "type": "string", "minLength": 1 },
+          "evpi": { "type": "number", "minimum": 0.0 },
+          "query": { "type": "string", "minLength": 1 },
+          "command_argv": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "cost_usd": { "const": 0.0 },
+          "authorizes_spend": { "const": false }
+        }
+      }
+    }
+  }
+}

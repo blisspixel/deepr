@@ -117,6 +117,59 @@ def _lint_next_actions(name: str, lint_summary: dict[str, Any] | None) -> list[d
     ]
 
 
+def _calibration_next_actions(name: str, calibration_summary: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not isinstance(calibration_summary, dict):
+        return []
+    actions: list[dict[str, Any]] = []
+    regime = str(calibration_summary.get("murphy_regime") or "").strip()
+    conformal = calibration_summary.get("conformal_abstention")
+    conformal_status = str(conformal.get("guarantee_status") or "").strip() if isinstance(conformal, dict) else ""
+    threshold = conformal.get("recommended_threshold") if isinstance(conformal, dict) else None
+
+    if regime == "miscalibrated_high_reliability_error":
+        threshold_note = f" Conformal threshold={threshold}." if threshold is not None else ""
+        actions.append(
+            _action(
+                "recalibrate_confidence_bounds",
+                priority=2,
+                title="Recalibrate extraction confidence thresholds",
+                reason=(
+                    "Murphy decomposition reports high reliability error; confidence ratings are misaligned "
+                    f"with observed grounding.{threshold_note}"
+                ),
+                command_argv=[["deepr", "eval", "calibrate", name], ["deepr", "expert", "health", name]],
+            )
+        )
+    elif regime == "low_discrimination_low_resolution":
+        actions.append(
+            _action(
+                "improve_evidence_discrimination",
+                priority=2,
+                title="Strengthen source diversity and discrimination",
+                reason=(
+                    "Murphy decomposition reports low resolution; confidence scores poorly separate grounded from "
+                    "ungrounded claims."
+                ),
+                command_argv=[["deepr", "expert", "independence-check", name], ["deepr", "eval", "continuity", name]],
+            )
+        )
+
+    if conformal_status == "abstain_all":
+        actions.append(
+            _action(
+                "review_abstention_gate",
+                priority=2,
+                title="Review split-conformal abstention boundary",
+                reason=(
+                    "No confidence cutoff satisfies the finite-sample Clopper-Pearson error bound; abstain or add "
+                    "verified evidence before relying on high-confidence claims."
+                ),
+                command_argv=[["deepr", "expert", "health", name], ["deepr", "expert", "contested", name]],
+            )
+        )
+    return actions
+
+
 def _prioritize_actions(
     actions: list[dict[str, Any]],
     *,
@@ -132,6 +185,29 @@ def _prioritize_actions(
     return sorted(actions, key=lambda item: (int(item["priority"]), str(item["id"])))[:max_actions]
 
 
+def _build_next_evidence(
+    manifest: ExpertManifest,
+    *,
+    freshness_status: str,
+    active_contradictions: int,
+    has_attested_blueprint: bool,
+    learning: dict[str, Any],
+    calibration_summary: dict[str, Any] | None,
+) -> dict[str, Any]:
+    evidence: dict[str, Any] = {
+        "claim_count": manifest.claim_count,
+        "open_gap_count": manifest.open_gap_count,
+        "avg_confidence": round(float(manifest.avg_confidence), 3),
+        "freshness_status": freshness_status,
+        "active_contradiction_claim_count": active_contradictions,
+        "operator_attested_blueprint": has_attested_blueprint,
+        "learning_loops": learning,
+    }
+    if isinstance(calibration_summary, dict):
+        evidence["calibration"] = dict(calibration_summary)
+    return evidence
+
+
 def build_expert_next_actions(
     profile: ExpertProfile,
     manifest: ExpertManifest,
@@ -143,6 +219,7 @@ def build_expert_next_actions(
     needs_formation: bool = False,
     has_sources: bool = False,
     lint_summary: dict[str, Any] | None = None,
+    calibration_summary: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build deterministic, read-only guidance from current expert evidence."""
     if max_actions < 1:
@@ -284,6 +361,7 @@ def build_expert_next_actions(
         )
 
     actions.extend(_lint_next_actions(name, lint_summary))
+    actions.extend(_calibration_next_actions(name, calibration_summary))
 
     if manifest.claim_count and learning["verified_improvement_count"] == 0:
         actions.append(
@@ -327,6 +405,15 @@ def build_expert_next_actions(
         formation=formation,
         max_actions=max_actions,
     )
+    evidence = _build_next_evidence(
+        manifest,
+        freshness_status=freshness_status,
+        active_contradictions=active_contradictions,
+        has_attested_blueprint=has_attested_blueprint,
+        learning=learning,
+        calibration_summary=calibration_summary,
+    )
+
     return {
         "schema_version": EXPERT_NEXT_SCHEMA_VERSION,
         "kind": EXPERT_NEXT_KIND,
@@ -339,15 +426,7 @@ def build_expert_next_actions(
         },
         "expert": {"name": name, "domain": domain},
         "stage": stage,
-        "evidence": {
-            "claim_count": manifest.claim_count,
-            "open_gap_count": manifest.open_gap_count,
-            "avg_confidence": round(float(manifest.avg_confidence), 3),
-            "freshness_status": freshness_status,
-            "active_contradiction_claim_count": active_contradictions,
-            "operator_attested_blueprint": has_attested_blueprint,
-            "learning_loops": learning,
-        },
+        "evidence": evidence,
         "next_actions": ordered_actions,
         "limitations": [
             "This report measures structural evidence, not answer quality or semantic maturity.",

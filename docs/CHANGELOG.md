@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `deepr expert retraction-impact` and MCP `deepr_check_retraction_impact` (54th
+  registered MCP tool, `$0`, read-only) compute dependency-directed ATMS source
+  retraction blast radii across canonical URLs, multi-hop corpus supersession
+  chains, cycle-safe `supports`/`enables`/`derived_from` justification graphs,
+  trust-ceiling drops, affected `contradicts` edges, and brief positions
+  (`writes_canonical_state: false`, `semantic_verdict: false`).
+- `deepr.experts.conformal_abstention` adds exact pure-stdlib one-sided
+  Clopper-Pearson bounds (`clopper_pearson_upper`), finite-sample `n >= 30`
+  split-conformal selective abstention (`compute_split_conformal_abstention`),
+  and Murphy (1973) reliability/resolution regime classification
+  (`classify_murphy_regime`), integrated into additive `CalibrationReport`
+  fields and `build_expert_next_actions` calibration routing (with finite-float
+  input validation).
+- `deepr.experts.bitemporal_retrieval` adds deterministic `$0` hybrid Okapi
+  BM25 and optional dense cosine Reciprocal Rank Fusion over verified raw
+  corpus chunks with hard fail-closed `observed_at <= as_of` and
+  `[valid_from, valid_until)` boundary filtering prior to index scoring.
+- `deepr eval counterfactual-replay` adds an offline `$0` four-probe synthetic
+  regression suite (cutoff isolation, defeater retraction cascade, echo origin
+  invariance, irrelevant memo stability) running strictly in isolated temp
+  directories with zero production store writes.
+- `deepr expert crux-audit` (`deepr.experts.crux_voi`, `docs/schemas/crux-table-v1.json`)
+  adds deterministic `$0` pre-advice EVPI crux sensitivity analysis and
+  Value-of-Information inquiry routing toward local corpus lookup with
+  `authorizes_spend: false`.
+
 ## [2.51.30] - 2026-12-21
 
 ### Added

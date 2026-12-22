@@ -106,16 +106,20 @@ deepr expert consult "What should we decide next?" --expert "My Domain Expert" -
   study chunks are checkpointed and reused), `deepr expert status NAME` to
   inspect progress, `deepr expert knowledge NAME` to regenerate linked
   Markdown without model calls, `deepr expert export-positions NAME` to export
-  a capped `$0` positions packet with replacement warnings, and `deepr expert
-  independence-check` to audit cross-expert source-origin independence at `$0`.
+  a capped `$0` positions packet with replacement warnings, `deepr expert
+  independence-check` to audit cross-expert source-origin independence at `$0`,
+  `deepr expert retraction-impact` for ATMS source-retraction blast-radius
+  audits, `deepr expert crux-audit` for EVPI crux sensitivity and `$0` lookup
+  routing, and `deepr eval counterfactual-replay` for offline epistemic probes.
 - Opt into `--allow-corpus-tools` on single-expert `--local` consults to let
   the local model inspect retained corpus sources via bounded Okapi BM25
   search and SHA-256 verified reads without widening spend or write authority.
-  See [Experts](docs/EXPERTS.md) for PAVA/proper-scoring calibration details.
+  See [Experts](docs/EXPERTS.md) for split-conformal abstention bounds,
+  Murphy reliability/resolution regimes, and PAVA calibration details.
 - Configuration and keys save to `~/.deepr/.env` by default (override with
   `DEEPR_ENV_FILE` or `deepr init --local-env`; inspect with
   `deepr config show`).
-- For MCP hosts and agent teams, Deepr exposes 53 MCP tools over dual-era
+- For MCP hosts and agent teams, Deepr exposes 54 MCP tools over dual-era
   `2026-07-28` stdio and Streamable HTTP transports, offline conformance
   (`deepr mcp conformance`), and the portable Agent Plugins `1.0.0` package.
   See [Quick Start](docs/QUICK_START.md), [Experts](docs/EXPERTS.md), and the
@@ -194,7 +198,7 @@ evaluation criteria and validation records, see
 - [Quick Start](docs/QUICK_START.md) - local Ollama setup, retaining sources, and first expert loop
 - [Capacity and Cost](docs/CAPACITY.md) - local, plan-quota, and metered spend boundaries
 - [Experts](docs/EXPERTS.md) - study, briefs, consultation, currency, and linked notebooks
-- [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 53 MCP tools, Tasks extension, and conformance
+- [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 54 MCP tools, Tasks extension, and conformance
 - [Architecture](docs/ARCHITECTURE.md) - package layers and canonical storage seams
 - [Models](docs/MODELS.md) - registered models, lifecycle notices, and OpenRouter preview catalog
 - [Threat Model](docs/security/THREAT_MODEL.md) - security boundaries and key quarantine

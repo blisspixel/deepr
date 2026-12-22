@@ -376,3 +376,85 @@ def expert_independence_check(names: tuple[str, ...], json_output: bool) -> None
         click.echo(f"Shared origins (echo risk): {len(report['echo_corroboration_origins'])}")
     if report["staleness_divergence_pairs"]:
         click.echo(f"Staleness divergences (stale vs active successor): {len(report['staleness_divergence_pairs'])}")
+
+
+@expert.command(name="retraction-impact")
+@click.argument("name")
+@click.option(
+    "--source",
+    "sources",
+    multiple=True,
+    required=True,
+    help="Retracted source URL, corpus SHA-256, or corpus:<sha256> reference (repeatable).",
+)
+@click.option("--json", "json_output", is_flag=True, help="Emit structured retraction blast-radius JSON")
+def expert_retraction_impact(name: str, sources: tuple[str, ...], json_output: bool) -> None:
+    """Compute ATMS source-retraction blast radius across beliefs and positions ($0, read-only)."""
+    from deepr.experts.belief_retraction import analyze_retraction_impact
+
+    store = ExpertStore(create=False)
+    profile = store.load(name, persist_migration=False)
+    if profile is None:
+        raise ExpertNotFound(name)
+    try:
+        report = analyze_retraction_impact(profile.name, list(sources))
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if json_output:
+        click.echo(json.dumps(report, indent=2, sort_keys=True))
+        return
+
+    s = report["summary"]
+    click.echo(
+        f"Retraction impact for {report['expert_name']}: "
+        f"ungrounded_beliefs={s['retracted_ungrounded_count']}, "
+        f"degraded_beliefs={s['degraded_partial_support_count']}, "
+        f"unaffected_beliefs={s['unaffected_belief_count']} ($0, read-only)"
+    )
+    if s["retracted_ungrounded_position_count"] or s["degraded_position_count"]:
+        click.echo(
+            f"Positions impacted: ungrounded={s['retracted_ungrounded_position_count']}, "
+            f"degraded={s['degraded_position_count']}"
+        )
+    if s["affected_contradiction_count"]:
+        click.echo(f"Affected contradiction edges: {s['affected_contradiction_count']}")
+
+
+@expert.command(name="crux-audit")
+@click.argument("name")
+@click.option(
+    "--from-file",
+    "spec_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Path to JSON crux specification (options and assumptions).",
+)
+@click.option("--json", "json_output", is_flag=True, help="Emit structured crux table and VoI route as JSON.")
+def expert_crux_audit(name: str, spec_path: Path, json_output: bool) -> None:
+    """Compute pre-advice EVPI crux sensitivity and VoI local lookup route ($0, read-only)."""
+    from deepr.experts.crux_voi import build_crux_table_from_spec
+
+    store = ExpertStore(create=False)
+    profile = store.load(name, persist_migration=False)
+    if profile is None:
+        raise ExpertNotFound(name)
+    try:
+        raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        report = build_crux_table_from_spec(profile.name, raw_spec)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise click.ClickException(f"Invalid crux specification: {exc}") from exc
+
+    if json_output:
+        click.echo(json.dumps(report, indent=2, sort_keys=True))
+        return
+
+    click.echo(
+        f"Crux audit for {report['expert_name']} (stakes={report['stakes']}): "
+        f"route={report['recommended_route']}, max_evpi={report['max_evpi']:.4f} ($0, read-only)"
+    )
+    for item in report["cruxes"][:5]:
+        flag = "FLIP" if item["flips_decision"] else "INVARIANT"
+        click.echo(f"  - [{flag}] {item['assumption_id']}: evpi={item['evpi']:.4f} ({item['statement']})")
+    for inquiry in report["recommended_inquiries"]:
+        click.echo(f"  Next local lookup: {' '.join(inquiry['command_argv'])}")
