@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the pinned `uv` toolchain version from `0.13.8` to `0.14.0` across
+  CI workflows, release/mutation workflows, container Dockerfiles,
+  `pyproject.toml`, and runtime docs, with a lockstep drift test in
+  `tests/unit/test_deploy/test_container_dependency_locks.py` (#458).
+
 ## [2.51.31] - 2026-12-21
 
 ### Added

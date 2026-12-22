@@ -35,7 +35,7 @@ def test_application_containers_use_one_frozen_dependency_authority(
     dockerfile = (REPO_ROOT / path).read_text(encoding="utf-8")
 
     assert dockerfile.splitlines()[0] in {f"FROM {PYTHON_IMAGE}", f"FROM {PYTHON_IMAGE} AS build"}
-    assert "python -m pip install --no-cache-dir uv==0.13.8" in dockerfile
+    assert "python -m pip install --no-cache-dir uv==0.14.0" in dockerfile
     assert "COPY pyproject.toml uv.lock setup.py README.md LICENSE MANIFEST.in ./" in dockerfile
     assert "COPY src/ src/" in dockerfile
     assert sync_command in dockerfile
@@ -69,7 +69,34 @@ def test_maintained_acquisition_uses_patched_uv(path: str) -> None:
     steps = [step for job in workflow["jobs"].values() for step in job["steps"]]
     uv_steps = [step for step in steps if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")]
     assert uv_steps
-    assert all(Version(step["with"]["version"]) >= Version("0.13.8") for step in uv_steps)
+    assert all(Version(step["with"]["version"]) >= Version("0.14.0") for step in uv_steps)
+
+
+def test_all_uv_pins_across_workflows_dockerfiles_and_pyproject_agree() -> None:
+    """Prevent silent drift between setup-uv pins, Dockerfile uv pins, and pyproject.toml."""
+    import re
+
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    required_version = project["tool"]["uv"]["required-version"]
+    assert required_version.startswith(">="), required_version
+    pinned = required_version.removeprefix(">=")
+
+    workflow_versions: set[str] = set()
+    for rel in (".github/workflows/ci.yml", ".github/workflows/mutation.yml", ".github/workflows/release.yml"):
+        workflow = yaml.safe_load((REPO_ROOT / rel).read_text(encoding="utf-8"))
+        for job in workflow["jobs"].values():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith("astral-sh/setup-uv@"):
+                    workflow_versions.add(str(step["with"]["version"]))
+    assert workflow_versions == {pinned}
+
+    docker_versions: set[str] = set()
+    for rel in ("Dockerfile", "deploy/aws/src/worker/Dockerfile", "deploy/mcp-http/Dockerfile"):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        matches = re.findall(r"uv==([0-9]+\.[0-9]+\.[0-9]+)", text)
+        assert len(matches) == 1, f"{rel}: expected one uv== pin, got {matches}"
+        docker_versions.add(matches[0])
+    assert docker_versions == {pinned}
 
 
 def test_lock_and_dev_tooling_require_repaired_pip_without_runtime_dependency() -> None:
@@ -77,7 +104,7 @@ def test_lock_and_dev_tooling_require_repaired_pip_without_runtime_dependency() 
     lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
     assert "pip>=26.2.2" in project["project"]["optional-dependencies"]["dev"]
     assert not any(Requirement(dep).name == "pip" for dep in project["project"]["dependencies"])
-    assert project["tool"]["uv"]["required-version"] == ">=0.13.8"
+    assert project["tool"]["uv"]["required-version"] == ">=0.14.0"
     pip = next(package for package in lock["package"] if package["name"] == "pip")
     assert Version(pip["version"]) >= Version("26.2.2")
 
