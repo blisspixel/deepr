@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.31] - 2026-12-21
+
 ### Added
 
 - `deepr expert retraction-impact` and MCP `deepr_check_retraction_impact` (54th

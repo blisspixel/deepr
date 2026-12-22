@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.30 current main, 2026-12-21. This document defines what users and host
+Status: v2.51.31 current main, 2026-12-21. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,17 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.31 highlights.** Adds `$0` read-only ATMS source-retraction blast-radius
+audits (`deepr expert retraction-impact` and MCP `deepr_check_retraction_impact`,
+bringing the MCP catalog to 54 tools), hybrid BM25 + dense raw-span retrieval
+with hard fail-closed `as_of` / `[valid_from, valid_until)` cutoffs before
+scoring (`deepr.experts.bitemporal_retrieval`), Clopper-Pearson finite-sample
+split-conformal selective abstention (`n >= 30`) and Murphy regime routing into
+`deepr expert next`, offline `$0` four-probe counterfactual regression checks
+(`deepr eval counterfactual-replay`), and EVPI crux sensitivity routing
+(`deepr expert crux-audit`, `docs/schemas/crux-table-v1.json`). See the
+[changelog](CHANGELOG.md).
 
 **v2.51.30 highlights.** Adds `deepr expert independence-check` and MCP
 `deepr_check_expert_independence` (bringing the MCP catalog to 53 tools) to

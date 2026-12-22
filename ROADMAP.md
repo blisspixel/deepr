@@ -1576,7 +1576,19 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.30)
+## Current Status (v2.51.31)
+
+v2.51.31 adds deterministic `$0` ATMS source-retraction blast-radius audits
+(`deepr expert retraction-impact`, MCP `deepr_check_retraction_impact`, 54 MCP
+tools), hybrid BM25 + dense raw-span retrieval with hard `as_of` and
+`[valid_from, valid_until)` cutoffs (`deepr.experts.bitemporal_retrieval`),
+pure-stdlib Clopper-Pearson split-conformal selective abstention (`n >= 30`) and
+Murphy (1973) regime routing in `deepr expert next`, offline `$0`
+counterfactual regression probes (`deepr eval counterfactual-replay`), and
+pre-advice EVPI crux sensitivity routing (`deepr expert crux-audit`,
+`docs/schemas/crux-table-v1.json`), plus finite-float hardening and a latent
+`StudyFinding.finding_id` fix in `epistemic_independence.py`. See the
+[changelog](docs/CHANGELOG.md).
 
 v2.51.30 adds cross-expert epistemic source-origin independence audits
 (`deepr expert independence-check`, MCP `deepr_check_expert_independence`, 53
@@ -5194,7 +5206,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.30. The active release plan governs work and future criteria; older
+v2.51.31. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 
