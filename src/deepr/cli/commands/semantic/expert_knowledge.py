@@ -342,3 +342,37 @@ def expert_export_positions(
         )
         return
     click.echo(view.markdown, nl=False)
+
+
+@expert.command(name="independence-check")
+@click.argument("names", nargs=-1, required=True)
+@click.option("--json", "json_output", is_flag=True, help="Emit structured epistemic independence JSON")
+def expert_independence_check(names: tuple[str, ...], json_output: bool) -> None:
+    """Measure cross-expert origin overlap, echo corroboration, and version skew ($0, read-only)."""
+    from deepr.experts.epistemic_independence import analyze_expert_independence
+
+    store = ExpertStore(create=False)
+    resolved: list[str] = []
+    for raw_name in names:
+        profile = store.load(raw_name, persist_migration=False)
+        if profile is None:
+            raise ExpertNotFound(raw_name)
+        resolved.append(profile.name)
+    try:
+        report = analyze_expert_independence(resolved)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if json_output:
+        click.echo(json.dumps(report, indent=2, sort_keys=True))
+        return
+
+    click.echo(
+        f"Independence analysis for {', '.join(report['experts_analyzed'])}: "
+        f"{report['effective_independent_origins']}/{report['raw_citation_count']} effective origins "
+        f"(ratio={report['independence_ratio']:.3f}, $0, read-only)"
+    )
+    if report["echo_corroboration_origins"]:
+        click.echo(f"Shared origins (echo risk): {len(report['echo_corroboration_origins'])}")
+    if report["staleness_divergence_pairs"]:
+        click.echo(f"Staleness divergences (stale vs active successor): {len(report['staleness_divergence_pairs'])}")

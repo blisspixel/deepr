@@ -18,7 +18,7 @@ from deepr.providers.openrouter_catalog_check import (
 
 def _proof(*, eligible: bool = True) -> OpenRouterCatalogProof:
     return OpenRouterCatalogProof(
-        model="openai/gpt-5.6-sol",
+        model="openai/gpt-6.2-sol",
         upstream_tag="openai",
         provider_name="OpenAI",
         catalog_eligible=eligible,
@@ -54,11 +54,11 @@ def test_openrouter_check_json_is_explicitly_non_authorizing(monkeypatch: pytest
     monkeypatch.setattr("deepr.cli.commands.openrouter_catalog.check_openrouter_catalog", fake_check)
     result = CliRunner().invoke(
         providers,
-        ["openrouter-check", "--model", "openai/gpt-5.6-sol", "--json"],
+        ["openrouter-check", "--model", "openai/gpt-6.2-sol", "--json"],
     )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    assert captured == [("openai/gpt-5.6-sol",)]
+    assert captured == [("openai/gpt-6.2-sol",)]
     assert payload["schema_version"] == "deepr-openrouter-catalog-check-v2"
     assert payload["all_catalog_eligible"] is True
     assert payload["paid_requests"] == 0
@@ -71,7 +71,7 @@ def test_openrouter_check_json_is_explicitly_non_authorizing(monkeypatch: pytest
         "allow_fallbacks": False,
         "require_parameters": True,
         "data_collection": "deny",
-        "max_price": {"prompt": 4.0, "completion": 20.0, "request": 0.0},
+        "max_price": {"prompt": 2.0, "completion": 10.0, "request": 0.0},
     }
     assert payload["proofs"][0]["proposed_request_headers"] == {
         "X-OpenRouter-Cache": "false",
@@ -102,7 +102,7 @@ def test_openrouter_check_returns_nonzero_when_a_route_drifts(monkeypatch: pytes
     )
     result = CliRunner().invoke(
         providers,
-        ["openrouter-check", "--model", "openai/gpt-5.6-sol", "--json"],
+        ["openrouter-check", "--model", "openai/gpt-6.2-sol", "--json"],
     )
     assert result.exit_code == 1
     payload = json.loads(result.output)

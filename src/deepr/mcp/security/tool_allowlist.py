@@ -344,6 +344,13 @@ class ToolAllowlist:
             requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
             blocked_in={ResearchMode.READ_ONLY},
         ),
+        "deepr_check_expert_independence": ToolConfig(
+            name="deepr_check_expert_independence",
+            category=ToolCategory.SENSITIVE,
+            description="Analyze cross-expert source origin independence and version skew ($0, read-only)",
+            requires_confirmation_in={ResearchMode.STANDARD, ResearchMode.EXTENDED},
+            blocked_in={ResearchMode.READ_ONLY},
+        ),
         # Reflect runs a small paid evaluation call and surfaces report content;
         # read-only (no mutation) but SENSITIVE like the other expert tools.
         "deepr_reflect": ToolConfig(

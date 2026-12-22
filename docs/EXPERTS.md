@@ -1226,7 +1226,11 @@ injection: a single poisoned web result cannot mint a near-certain belief, no
 matter how confidently the extraction rates it. Honest framing throughout:
 extraction confidence means "how strongly this report supports the claim",
 never "how likely the claim is true" - calibration evidence for those numbers
-is the v2.15 harness (see docs/design/calibration-and-trust.md).
+uses tie-invariant Barlow PAVA isotonic calibration (`IsotonicCalibrator`),
+proper scoring rules (Brier score, Murphy 1973 reliability/resolution/uncertainty
+decomposition, Brier Skill Score, and log-loss), and equal-mass adaptive ECE
+over held-out or validated claim-outcome pairs (see
+`docs/design/calibration-and-trust.md`).
 
 Untrusted source and tool text is also bounded before it reaches model prompts:
 fresh retrieval snippets, report text passed into absorption, first-party tool
@@ -1567,6 +1571,21 @@ refusals include `status: error` and an `error` object with `code`, `message`,
 and points to `deepr capacity --probe`. Completed or incomplete consultation
 artifacts retain their existing `deepr-consult-v1` contract and exit codes.
 No inspection command grants research, spend or learning authority.
+
+Additional `$0` read-only inspection and bounded local lookup commands:
+
+- `deepr expert export-positions NAME` (and MCP `deepr_export_expert_positions`)
+  exports a capped positions view with retained source hashes and replacement
+  warnings without mutating canonical beliefs.
+- `deepr expert independence-check [NAMES...] [--json]` (and MCP
+  `deepr_check_expert_independence`) audits canonical URL origin
+  deduplication, replacement-chain resolution, echo corroboration across
+  experts, pairwise Jaccard source overlap, and source version skew (`$0`,
+  `writes_canonical_state: false`, `semantic_verdict: false`).
+- `deepr expert consult ... --local --allow-corpus-tools` runs an opt-in
+  single-expert local consultation loop with Okapi BM25 (`k1=1.5`, `b=0.75`)
+  passage search, SHA-256 verified corpus reads, and a duplicate-tool-call
+  guard.
 
 
 ### Explicit local embedding profiles

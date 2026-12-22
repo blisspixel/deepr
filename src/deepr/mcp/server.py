@@ -124,7 +124,8 @@ except ImportError:
 
         _prompts_path = Path(__file__).parent.parent.parent / "skills" / "deepr-research" / "prompts.py"
         _spec = importlib.util.spec_from_file_location("deepr_prompts", _prompts_path)
-        assert _spec is not None and _spec.loader is not None
+        if _spec is None or _spec.loader is None:
+            raise RuntimeError(f"Unable to load deepr prompts module from {_prompts_path}")
         _mod = importlib.util.module_from_spec(_spec)
         _spec.loader.exec_module(_mod)
         list_prompts = _mod.list_prompts

@@ -1,6 +1,7 @@
 """Make and agentic command groups - artifact generation and autonomous research."""
 
 import asyncio
+import html
 import os
 
 import click
@@ -256,7 +257,7 @@ Output format: Well-structured markdown with proper headings, lists, and code bl
 <html>
 <head>
     <meta charset="utf-8">
-    <title>{topic}</title>
+    <title>{html.escape(topic, quote=True)}</title>
     <style>
         body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 900px; margin: 0 auto; padding: 2rem; line-height: 1.6; }}
         h1, h2, h3 {{ color: #333; }}

@@ -125,7 +125,6 @@ scrape = [
 
 # AWS worker runtime. Exact pins make the deployment lock authoritative.
 aws = [
-    "awscli==1.45.58",
     "boto3==1.43.58",
 ]
 
@@ -464,7 +463,7 @@ tests_dir = ["tests/unit/"]
 # so `pip install deepr-research` keeps working for downstream consumers.
 resolution = "highest"
 required-version = ">=0.13.8"
-constraint-dependencies = ["soupsieve>=4.1.1"]
+constraint-dependencies = ["soupsieve>=4.1.1", "docutils>=0.23.1"]
 
 [tool.setuptools.package-data]
 deepr = [

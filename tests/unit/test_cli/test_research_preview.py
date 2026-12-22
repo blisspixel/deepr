@@ -216,7 +216,7 @@ class TestPreviewExplicitModel:
                 "--provider",
                 "openrouter",
                 "--model",
-                "qwen/qwen3.8-flash",
+                "openai/gpt-6-luna",
                 "Compare model families",
             ],
         )
@@ -224,7 +224,7 @@ class TestPreviewExplicitModel:
         assert result.exit_code == 0, result.output
         payload = json.loads(result.output)
         assert payload["provider"] == "openrouter"
-        assert payload["model"] == "qwen/qwen3.8-flash"
+        assert payload["model"] == "openai/gpt-6-luna"
         assert {key: payload["tools"][key] for key in ("web_search", "code_interpreter")} == {
             "web_search": False,
             "code_interpreter": False,
@@ -239,13 +239,13 @@ class TestPreviewExplicitModel:
 
         assert result.exit_code == 0, result.output
         payload = json.loads(result.output)
-        assert payload["model"] == "qwen/qwen3.8-flash"
+        assert payload["model"] == "openai/gpt-6-luna"
         assert payload["cost_estimate"]["max"] <= 5.0
 
     def test_openrouter_model_slug_infers_provider(self, runner: CliRunner) -> None:
         result = runner.invoke(
             cli,
-            ["research", "--preview", "--json", "--model", "qwen/qwen3.8-flash", "Compare model families"],
+            ["research", "--preview", "--json", "--model", "openai/gpt-6-luna", "Compare model families"],
         )
 
         assert result.exit_code == 0, result.output
@@ -260,7 +260,7 @@ class TestPreviewExplicitModel:
                     "--provider",
                     "openrouter",
                     "--model",
-                    "qwen/qwen3.8-flash",
+                    "openai/gpt-6-luna",
                     "Do not dispatch",
                 ],
             )

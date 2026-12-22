@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.24+. Lifecycle notices and new-request defaults reviewed 2026-12-17 (see [provider review](design/model-currency-2026-12-17.md)). Earlier reviews: 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.29+. Lifecycle notices and OpenRouter/Gemini currency reviewed 2026-12-21 (see [provider review](design/model-currency-2026-12-17.md) and [2026-12-21 OpenRouter check](validation/openrouter-2026-12-21.json)). Earlier reviews: 2026-12-17, 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),
@@ -105,10 +105,10 @@ compatibility still need proof.
 |----------|----------------------------------|------------------------------|
 | OpenAI | `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (plus retained `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6-sol`) | Reasoning settings, Responses versus Chat tool constraints, 922K input limit, cache writes, and settlement. |
 | Anthropic | `claude-fable-5-2`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. `claude-fable-5-1` stays preview-only. | Adaptive thinking, refusal accounting, and cache duration prices. Haiku 5.5 uses the over-100,000-token rates as its stored cap. Mythos 5.1 stays absent while access is limited. |
-| Google | `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-3.8-flash` (`gemini-4-argon` deprecated 2026-12-15 -> `gemini-4-carbon`) | Carbon is the Pro alias target. Neon and Hydrogen join the selectable Gemini 4 lineup. Flash is the selectable Gemini default. |
+| Google | `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.8-flash` (`gemini-4-argon` deprecated 2026-12-15 -> `gemini-4-carbon`) | Carbon is the Pro alias target. Neon, Hydrogen, and Helium join the selectable lineup. Flash (`gemini-3.8-flash`) is the selectable Gemini default. |
 | xAI | `grok-4.7` | Encrypted reasoning and long-context accounting. Product-only Grok 4.7 Fast is absent. |
 | Azure | Deployment-specific inventory | Published GPT-6 entries do not create verified deployments or globally selectable routes. |
-| OpenRouter | Three pinned routes passed the [2026-12-17 public check](validation/openrouter-2026-12-17.json) | Sol exceeded the caps. Qwen, Kimi and DeepSeek did not resolve to one matching standard endpoint. Each attended attempt must recheck the requested slug. |
+| OpenRouter | All 13 pinned routes passed the [2026-12-21 public check](validation/openrouter-2026-12-21.json) (`$0` attended posture in [smoke record](validation/openrouter-attended-smoke-2026-12-21.md)) | Default route is `openai/gpt-6-luna`. Seven legacy slugs stay retained (`deprecated=True`). Each attended attempt still rechecks the requested slug before reserving funds. |
 
 See [the dated decision and sources](design/provider-currency-2026-10.md) and
 [the 2026-12-14 currency review](design/model-currency-2026-12-14.md).
@@ -235,20 +235,22 @@ Pricing notes:
 
 ## Current Deepr Registry Snapshot
 
-The registry currently contains 92 models: 85 direct-provider entries across
-OpenAI, Gemini, xAI, Anthropic, and Azure AI Foundry, plus seven OpenRouter
-routes that stay excluded from automatic routing. Two direct-provider entries
+The registry currently contains 106 models (65 active): 86 direct-provider
+entries across OpenAI, Gemini, xAI, Anthropic, and Azure AI Foundry, plus 20
+OpenRouter entries (13 active live-verified routes and 7 retained historical
+slugs), all excluded from automatic routing. Two direct-provider entries
 remain reviewed preview-only candidates (`openai/gpt-6-sol` and
 `anthropic/claude-fable-5-1`), also excluded from automatic routing.
-`gemini-3.8-flash` left that candidate set and is now selectable. The
-2026-11-15, 2026-12-07, and 2026-12-14 promotions made the current GPT-6
-(including `gpt-6.3-astra`), Claude 5.5/Fable 5.2, Grok 4.7, and Gemini 4
-Carbon/Neon/Hydrogen rows selectable too.
+`gemini-3.8-flash` left that candidate set and is now selectable, and
+`gemini-helium` is registered for selectable Gemini use. The
+2026-11-15, 2026-12-07, 2026-12-14, and 2026-12-21 updates made the current
+GPT-6 (including `gpt-6.3-astra`), Claude 5.5/Fable 5.2, Grok 4.7, Gemini 4
+Carbon/Neon/Hydrogen, and Gemini Helium rows selectable too.
 The lists below describe the established entries; run the
 offline command above for exact pricing and context values. The web
 Models page counts registry rows that are not deprecated or otherwise
 selection-blocked, not Azure AI Foundry deployments, and not image-generation
-entries. That count is 51, and it still includes preview-only rows.
+entries. That count is 58, and it still includes preview-only rows.
 
 ### OpenAI
 
@@ -322,6 +324,7 @@ Selectable IDs:
 - `gemini/gemini-4-carbon`
 - `gemini/gemini-4-neon`
 - `gemini/gemini-4-hydrogen`
+- `gemini/gemini-helium`
 - `gemini/gemini-3.8-flash`
 - `gemini/gemini-3.5-flash-lite`
 - `gemini/deep-research` (`deep-research-max-preview-04-2026`)
@@ -352,7 +355,9 @@ Default posture:
   Explicit context caches are rejected. Deepr omits `temperature`, `top_p`,
   `top_k`, and `thinking_budget`, and sends `thinking_level`.
 - Gemini 3.8 Flash is the default. Stored rates are the January 1, 2027 caps,
-  `$1.50` / `$7.50` / `$0.15`. Input and output have a free tier. Gemini 3.5
+  `$1.50` / `$7.50` / `$0.15`. Input and output have a free tier. Gemini Helium
+  (`gemini/gemini-helium`, 1M context, `$1.50` / `$7.50` / `$0.15`) is selectable
+  alongside the Gemini 4 lineup. Gemini 3.5
   Flash-Lite is the budget model at `$0.30` / `$2.50` / `$0.03`.
 - Provider-reported cached-content tokens settle at each model's documented
   cached-input rate; uncached prompt and billable output or thinking tokens use
@@ -488,39 +493,49 @@ preferred future long-lived source.
 
 Registered provider-route proposals checked on 2026-09-01:
 
-On 2026-12-17, `deepr providers openrouter-check --json` returned exit 1
-after seven public metadata reads, with no key and zero paid requests.
-[The receipt](validation/openrouter-2026-12-17.json) shows Sonnet 5,
-Gemini 3.6 Flash and Grok 4.6 within the catalog bounds. Qwen, Kimi and
-DeepSeek failed the unique route check. The OpenAI Sol endpoint reported
-`$5/$0.50/$30` per million input, cached input and output tokens, plus
-`$6.25` per million cache-write tokens. These exceed the retained caps below.
+On 2026-12-21, `deepr providers openrouter-check --json` verified all 13 active
+routes across OpenAI, Anthropic, Google, xAI, Qwen, DeepSeek, and MoonshotAI
+with exit 0, no API key, and zero paid requests
+([2026-12-21 public receipt](validation/openrouter-2026-12-21.json)).
+The earlier [2026-12-17 check](validation/openrouter-2026-12-17.json) refused
+4 of 7 previous slugs; those 7 earlier slugs (`openai/gpt-5.6-sol`,
+`anthropic/claude-sonnet-5`, `google/gemini-3.6-flash`, `x-ai/grok-4.6`,
+`qwen/qwen3.8-flash`, `moonshotai/kimi-k3`, `deepseek/deepseek-v4-flash-0731`)
+remain in the catalog with `deprecated=True` and explicit `successor` pointers
+for historical settlement.
 The attended path checks the requested route again after confirmation and
 before any reservation. A failed check cannot trigger a replacement model.
-Public metadata eligibility does not authorize inference.
+Public metadata eligibility does not authorize inference (see the
+[$0 attended smoke posture](validation/openrouter-attended-smoke-2026-12-21.md)).
 
 | Model slug | Required endpoint metadata tag | Input / output cap per 1M | Cached input cap per 1M | Cache-write cap per 1M |
 |---|---|---:|---:|---:|
-| `openai/gpt-5.6-sol` | `openai` | `$4.00 / $20.00` | `$0.40` | `$5.00` |
-| `anthropic/claude-sonnet-5` | `anthropic` | `$2.00 / $10.00` | `$0.20` | `$4.00` |
-| `google/gemini-3.6-flash` | `google-ai-studio` | `$0.75 / $3.75` | `$0.075` | `$0.041667` |
-| `x-ai/grok-4.6` | `xai/zdr` | `$2.00 / $6.00` | `$0.50` | `$0.00` |
-| `qwen/qwen3.8-flash` | `alibaba` | `$0.15 / $0.47` | `$0.016` | `$0.20` |
-| `moonshotai/kimi-k3` | `moonshotai/mxfp4` | `$3.00 / $15.00` | `$0.30` | `$0.00` |
-| `deepseek/deepseek-v4-flash-0731` | `deepseek` | `$0.44 / $1.32` | `$0.014` | `$0.44` |
+| `openai/gpt-6.2-sol` | `openai` | `$2.00 / $10.00` | `$0.10` | `$2.50` |
+| `openai/gpt-6-luna` | `openai` | `$0.10 / $0.50` | `$0.01` | `$0.125` |
+| `openai/gpt-6.3-astra` | `openai` | `$8.00 / $40.00` | `$0.40` | `$10.00` |
+| `anthropic/claude-sonnet-5.5` | `anthropic` | `$2.00 / $10.00` | `$0.10` | `$4.00` |
+| `anthropic/claude-opus-5.5` | `anthropic` | `$4.00 / $20.00` | `$0.20` | `$8.00` |
+| `anthropic/claude-haiku-5.5` | `anthropic` | `$0.50 / $2.50` | `$0.05` | `$1.00` |
+| `google/gemini-3.8-flash` | `google-ai-studio` | `$0.75 / $3.75` | `$0.075` | `$0.05` |
+| `google/gemini-helium` | `google-ai-studio` | `$1.50 / $7.50` | `$0.075` | `$0.00` |
+| `x-ai/grok-4.7` | `xai/zdr` | `$2.00 / $6.00` | `$0.50` | `$0.00` |
+| `qwen/qwen3.8-omni-flash` | `alibaba` | `$0.15 / $0.47` | `$0.016` | `$0.15` |
+| `qwen/qwen4-max` | `alibaba/us-east-1` | `$1.425 / $4.275` | `$0.07125` | `$1.78125` |
+| `deepseek/deepseek-v4.1-flash-1214` | `deepseek` | `$0.30 / $1.20` | `$0.006` | `$0.30` |
+| `moonshotai/kimi-k3.1-pro` | `moonshotai/mxfp4` | `$2.00 / $10.00` | `$0.20` | `$0.00` |
 
 Default posture:
 
 - The model argument uses the exact portion after `openrouter/`, such as
-  `qwen/qwen3.8-flash`. That slug is the default when
-  `deepr research --provider openrouter` omits `--model`. Frontier OpenRouter
-  slugs stay explicit.
+  `openai/gpt-6-luna`. That slug is the default when
+  `deepr research --provider openrouter` omits `--model`. All 13 active
+  OpenRouter slugs remain explicit and preview-only.
 - Catalog rates define preview caps for the proposed standard endpoint
-  tags above, not the lowest route across OpenRouter. Base tags can match
-  non-tier variants, so the check fails if another such record appears.
-  DeepSeek's retained caps covered the September time-dependent overrides
-  reachable by the 128K input envelope; the October check refuses its absent
-  endpoint before any inference.
+  tags above, not the lowest route across OpenRouter. Base tags filter out
+  opt-in service tiers (`/fast`, `/flex`, `/priority`, `/ultrafast`) and fail
+  if an unexpected sibling non-tier endpoint appears.
+  DeepSeek v4.1 Flash caps incorporate the conservative UTC-window pricing
+  override.
 - The checker bounds prompt, completion, cached input, cache-write, reasoning,
   and fixed-request pricing. It rejects negative discount markups, malformed or
   unknown pricing classes, and a fixed request charge above zero. Reasoning
@@ -544,7 +559,7 @@ Default posture:
   and `X-OpenRouter-Metadata: enabled`, and omits service tiers, media,
   explicit prompt-cache controls, paid server features, and deprecated usage
   opt-ins. MCP, schedules, and automatic fallback stay blocked.
-- `deepr providers openrouter-check` makes at most seven pinned public metadata
+- `deepr providers openrouter-check` makes up to 13 pinned public metadata
   requests with no key, no redirects, no ambient proxy, bounded response bytes,
   and strict duplicate-key rejection. This no-key endpoint behavior is observed,
   not authenticated dispatch authority. The check fails nonzero if the matched

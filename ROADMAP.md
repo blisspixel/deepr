@@ -96,12 +96,16 @@ in the order they are being taken:
    search-conversations` and MCP `deepr_search_expert_conversations` return
    the saved turns with their dates. A persistent full-text index can follow
    if the scan becomes slow.
-3. Proposed, not committed: a local consult may call retained-corpus search,
-   URL fetch and `retain` behind a flag, capped and local only, so it can
-   check a claim instead of answering from the brief alone.
-4. Proposed, not committed: each expert exports a capped current-positions
-   file with source hashes for a host to load at session start. It is a
-   derived view, regenerated from the brief.
+3. Done (local retained-corpus lookup scope; remote URL fetch/retain stays
+   excluded from this consult loop): `deepr expert consult --allow-corpus-tools`
+   runs a bounded, single-expert, `--local`-only Okapi BM25 search and
+   SHA-256-verified passage read loop with `duplicate_tool_call` and prompt-directive
+   guards so local consults can verify claims against retained bytes at `$0`.
+4. Done: `deepr expert export-positions` and MCP `deepr_export_expert_positions`
+   export a capped `$0` current-positions view with retained source hashes and
+   belief-replacement warnings for session start, and `deepr expert
+   independence-check` / MCP `deepr_check_expert_independence` audit canonical
+   source-origin overlap and echo corroboration across experts at `$0`.
 
 The [correction and context trials](docs/validation/correction-and-context-trials-2026-12-19.md)
 found that a retained correction reached the answer before a restudy, that two
@@ -180,11 +184,15 @@ as delivered, verify package visibility and linkage, two released digests
 and rollback on the same disposable volume. GitHub Releases remains the
 default install path.
 
-**OpenRouter route drift, 2026-12-17.** The [public check](docs/validation/openrouter-2026-12-17.json)
-refused four of seven routes, including the default. Recheck one exact route
-before opening a budget transaction on the attended path. Keep all existing
-caps. Any change in default, upstream or price tolerance needs a separate
-review. Generation reconciliation and the billing export join remain open.
+**OpenRouter route currency and drift (2026-12-17 -> 2026-12-21).** The
+[December 17 public check](docs/validation/openrouter-2026-12-17.json) refused
+four of seven earlier slugs. On 2026-12-21, the catalog moved to 13 current
+upstream routes with default `openai/gpt-6-luna` (retaining 7 historical
+slugs as deprecated) plus `/ultrafast` service-tier exclusion; all 13/13
+routes passed `deepr providers openrouter-check --json` at `$0`
+([December 21 check](docs/validation/openrouter-2026-12-21.json),
+[$0 attended smoke posture](docs/validation/openrouter-attended-smoke-2026-12-21.md)).
+Generation reconciliation and the billing export join remain open.
 
 
 **2026-12-17.** The [matched local comparison](docs/validation/evidence-comparison-2026-12-17.md)
@@ -3064,7 +3072,7 @@ These features work but APIs or behavior may change:
 - **Native Recon instrument** (v2.11.0): auto-discovery and the structured `deepr-recon-evidence-handoff-v1` contract are available when `recon-tool` is installed. Metered agentic-chat invocation is gated; evidence ingestion remains subject to the explicit local or owned-capacity workflow and belief-write verification gates.
 - **Native Distillr instrument** (v2.12): discovery and free `find_insights` corpus search remain available when `distill-mcp` is installed. Paid ingestion through metered expert chat is gated.
 - **Native Primr instrument** (v2.12): discovery and free `quick_lookup` context remain available when `primr-mcp` is installed. Paid deep-dives through metered expert chat are gated.
-- **MCP server**: Functional with 52 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. Deepr does not claim background Tasks support (no `extensions` capability), and the deprecated sampling/roots/logging features remain unadvertised.
+- **MCP server**: Functional with 53 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. Deepr does not claim background Tasks support (no `extensions` capability), and the deprecated sampling/roots/logging features remain unadvertised.
 - **Agentic expert chat**: metered dispatch is gated pending the P1
   per-call lifecycle, output-ceiling, parent-budget, and session-serialization
   contract. Local and explicit plan MCP query remains available as a read-only
@@ -3086,7 +3094,7 @@ These features work but APIs or behavior may change:
 - Read-only and derived expert surfaces: stored beliefs, gaps, contradictions, loop status, memory cards, handoffs, health audits, validation, exports, and local/plan consultation. Metered learning, chat, unsafe lifecycle mutation, and paid portraits remain gated; local portrait generation works.
 - Expert skill inventory and scaffolding: 7 built-in skills with Python and MCP metadata and three-tier storage. Skill execution remains quarantined.
 - Conversations API for browsing stored sessions. Resuming with a new metered turn remains gated.
-- MCP server with 52 tools, persistence, security, multi-runtime configs
+- MCP server with 53 tools, persistence, security, multi-runtime configs
 - Web dashboard (12 pages: overview, research studio, research live, results library, result detail, expert hub, expert profile, cost intelligence, models & benchmarks, trace explorer, help, settings). Protected launches gate the application shell on a read-only authenticated probe, keep the shared HTTP and Socket.IO token within the browser session, and distinguish rejected credentials, missing server authentication, and an unreachable server.
 - CLI trace flags (`--explain`, `--timeline`, `--full-trace`)
 - Output modes (`--verbose`, `--json`, `--quiet`)

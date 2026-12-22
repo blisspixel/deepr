@@ -694,8 +694,11 @@ must not be described as usable capacity.
 - Attended OpenRouter research: explicit
   `deepr research --provider openrouter` after a stored key, owner ceiling,
   wallet credits, and `deepr budget authorize openrouter`. Omitting `--model`
-  defaults to `qwen/qwen3.8-flash`. This default failed the
-  [December 17 public check](validation/openrouter-2026-12-17.json).
+  defaults to `openai/gpt-6-luna`. All 13 active catalog slugs passed the
+  [December 21 public check](validation/openrouter-2026-12-21.json) at `$0`
+  (see also the
+  [$0 attended smoke posture](validation/openrouter-attended-smoke-2026-12-21.md);
+  seven historical slugs remain deprecated).
   Each confirmed request now checks public metadata for the exact slug.
   Failure stops before reservation. Other catalog slugs stay explicit. One
   pinned no-tool completion, cache off, no fallbacks, settlement from
@@ -740,6 +743,18 @@ must not be described as usable capacity.
   links explicit. An optional second trace compares recorded inputs only.
   Inspection creates no files, migrates no profiles, calls no model and makes
   no semantic verdict. See the [decision review design](design/decision-review.md).
+- `deepr expert export-positions NAME` and MCP `deepr_export_expert_positions`:
+  read-only `$0` capped current-positions view with resolved retained source
+  SHA-256 hashes and belief replacement flags for session start.
+- `deepr expert independence-check` and MCP `deepr_check_expert_independence`:
+  read-only `$0` epistemic source-origin audit reporting canonical URL origin
+  deduplication, replacement-chain resolution, echo corroboration, pairwise
+  Jaccard overlap, and source version skew across experts (`writes_canonical_state: false`,
+  `semantic_verdict: false`).
+- `deepr expert consult ... --local --allow-corpus-tools`: opt-in single-expert
+  local lookup loop using Okapi BM25 passage search, SHA-256 verified corpus
+  reads, directive warnings, and duplicate-tool-call guards within finite
+  round and character caps at `$0`.
 - `deepr eval expert-value` template generation and review aggregation. The
   evaluator binds a complete four-arm matrix to the exact operator-attested
   blueprint and frozen source-world hashes, reports separate quality, risk,
@@ -1349,15 +1364,17 @@ must not be described as usable capacity.
 
 ## Visible Or Planned Only
 
-- OpenRouter has seven exact model slugs across OpenAI, Anthropic, Google,
-  xAI, Qwen, MoonshotAI, and DeepSeek. Use
-  `deepr research --provider openrouter --model qwen/qwen3.8-flash --preview`
+- OpenRouter has 13 active exact model slugs (plus 7 retained historical
+  deprecated slugs) across OpenAI, Anthropic, Google, xAI, Qwen, DeepSeek,
+  and MoonshotAI. Use
+  `deepr research --provider openrouter --model openai/gpt-6-luna --preview`
   for a write-free bounded request envelope. These entries are excluded from
   automatic routing, expert routing, and eval targets. Omitting `--preview`
   on an explicit catalog slug can run the attended one-shot path documented
   under Stable Today. `deepr providers openrouter-check` uses bounded public
   metadata and no key to verify one selected endpoint metadata tag, reject
-  additional non-tier variants matched by a base tag, and bound reachable
+  additional non-tier variants matched by a base tag (excluding `/fast`,
+  `/flex`, `/priority`, and `/ultrafast` service tiers), and bound reachable
   text-inference price classes, required parameters, and context limits for
   each route. It proposes response caching off, router metadata on, and
   forbids explicit prompt-cache controls, fallbacks, service tiers, media,

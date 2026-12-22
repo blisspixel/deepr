@@ -521,3 +521,19 @@ class TestIsotonicCalibratorEdgeCases:
             result = calibrator.calibrate(conf)
             assert result >= prev_result - 0.001, f"Monotonicity violated: {prev_result} -> {result} at {conf}"
             prev_result = result
+
+    def test_isotonic_tie_invariance_and_pooled_flat_intervals(self):
+        """Tied confidences and multi-step pooling stay permutation-invariant and flat across blocks."""
+        c1 = IsotonicCalibrator()
+        c2 = IsotonicCalibrator()
+        # Same tied pairs in opposite order at 0.8 plus multi-step backtracking across [0.2, 0.6]
+        c1.fit([0.2, 0.4, 0.6, 0.8, 0.8], [True, False, False, False, True])
+        c2.fit([0.8, 0.6, 0.4, 0.8, 0.2], [True, False, False, False, True])
+
+        # Pooled block [0.2, 0.6] has empirical mean 1/3; [0.8] has mean 0.5.
+        for x in (0.2, 0.4, 0.6, 0.8):
+            assert abs(c1.calibrate(x) - c2.calibrate(x)) < 1e-12
+        assert abs(c1.calibrate(0.2) - (1.0 / 3.0)) < 1e-12
+        assert abs(c1.calibrate(0.5) - (1.0 / 3.0)) < 1e-12
+        assert abs(c1.calibrate(0.6) - (1.0 / 3.0)) < 1e-12
+        assert abs(c1.calibrate(0.8) - 0.5) < 1e-12

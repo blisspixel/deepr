@@ -10,6 +10,7 @@ from rich.markup import escape
 
 from deepr.cli.colors import console, print_error, print_key_value, print_section_header
 from deepr.cli.commands.semantic.experts import expert
+from deepr.cli.validation import ExpertNotFound
 from deepr.experts.conversation_search import search_conversations
 
 
@@ -33,8 +34,7 @@ def expert_search_conversations(name: str, query: str, limit: int, json_output: 
     store = ExpertStore()
     profile = store.load(name)
     if profile is None:
-        print_error(f"Expert not found: {name}")
-        sys.exit(1)
+        raise ExpertNotFound(name)
     result = search_conversations(store.get_conversations_dir(profile.name), query, limit=limit)
     payload = {"expert_name": profile.name, **result.to_dict()}
     if json_output:

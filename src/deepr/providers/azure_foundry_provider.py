@@ -26,6 +26,7 @@ Environment variables:
 """
 
 import asyncio
+import contextlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -702,10 +703,9 @@ class AzureFoundryProvider(DeepResearchProvider):
 
     def __del__(self) -> None:
         """Attempt cleanup on garbage collection."""
-        try:
+        with contextlib.suppress(Exception):
+            # __del__ cleanup must never raise or log during interpreter shutdown.
             self.close()
-        except Exception:
-            pass  # intentional: __del__ cleanup must never raise or log during interpreter shutdown
 
     # =========================================================================
     # Adaptive polling

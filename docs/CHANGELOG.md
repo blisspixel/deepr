@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `deepr expert independence-check` and MCP `deepr_check_expert_independence`
+  provide `$0` read-only cross-expert epistemic independence audits: canonical
+  URL origin deduplication, replacement-chain resolution, `effective_independent_origins`,
+  echo corroboration detection, pairwise Jaccard source overlap, and source
+  version skew (`writes_canonical_state: false`, `semantic_verdict: false`), also
+  surfaced as an optional `evidence_independence` section on multi-expert
+  consult contracts.
+- `deepr expert export-positions` and MCP `deepr_export_expert_positions`
+  export capped `$0` current-positions packets with source SHA-256 hashes and
+  replacement warnings (`belief_replacement_guard`) for session start, with
+  knowledge-linter replacement-chain following.
+- Pi-style durable conversation trees (`deepr expert conversation-tree`, MCP
+  `deepr_expert_conversation_tree`), revision-pinned branch handoffs, and
+  durable priority `steer`/`follow_up` conversation queues (`deepr_queue_conversation_message`,
+  `deepr_list_conversation_queue`).
+- Opt-in `--allow-corpus-tools` for single-expert `--local` consultations with
+  Okapi BM25 (`k1=1.5`, `b=0.75`) passage ranking, sliding-window proximity
+  snippets, SHA-256 verified reads, directive warnings, and a `duplicate_tool_call`
+  guard (`$0`).
+- Proper scoring rules in `deepr.experts.calibration` (`brier_score`, Murphy
+  1973 `brier_decomposition`, `brier_skill_score`, `log_loss`, `adaptive_ece`)
+  plus additive `CalibrationReport` fields.
+- Model currency updates: registered `gemini/gemini-helium` and all 13 live-verified
+  2026-12-21 OpenRouter catalog routes (`all_catalog_eligible: true`,
+  `paid_requests: 0` in `docs/validation/openrouter-2026-12-21.json`), moved the
+  OpenRouter default slug to `openai/gpt-6-luna`, retained 7 earlier OpenRouter
+  slugs with `deprecated=True`, and added `/ultrafast` service-tier exclusion
+  in `openrouter_catalog_check`.
+
+### Fixed
+
+- Fixed tie-handling order dependence in `IsotonicCalibrator.fit()` by pre-aggregating
+  identical predicted-confidence ties before running interval-preserving Barlow
+  PAVA pooling.
+- Exposed Trace Explorer links reliably from web `/api/jobs` and `/api/results`
+  views alongside rebuilt static frontend assets.
+- Hardened `Content-Disposition` filename handling in `web/app.py`, HTML `<title>`
+  escaping in `artifacts.py`, `sys.executable` subprocess invocation in
+  `templates.py`, `ExpertNotFound` (exit code 2) alignment in
+  `expert_conversation_search.py`, explicit `RuntimeError` guards replacing
+  `assert` in `mcp/server.py` and `services/context_index.py`, and targeted
+  exception-suppression hygiene (lowering the Bandit/S ratchet from 47 to 41).
+- Updated frontend `package-lock.json` (`hast-util-from-html` -> `2.1.0`,
+  `parse5` -> `8.1.1`) to resolve `GHSA-wp8c-jm64-5g84` with zero `npm audit`
+  vulnerabilities.
+- Upgraded `docutils` to `>=0.23.1` in `uv.lock` (removing unused `awscli`
+  from the `aws` optional extra) to resolve `CVE-2026-144963` and
+  `CVE-2026-144966`.
+
 ## [2.51.29] - 2026-12-19
 
 ### Added

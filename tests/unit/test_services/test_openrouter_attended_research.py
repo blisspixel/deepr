@@ -42,7 +42,7 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
             manager=manager,
         )
 
-    route_check = Mock(return_value=(SimpleNamespace(model="qwen/qwen3.8-flash", catalog_eligible=True),))
+    route_check = Mock(return_value=(SimpleNamespace(model="qwen/qwen3.8-omni-flash", catalog_eligible=True),))
     monkeypatch.setattr(catalog, "check_openrouter_catalog", route_check)
     parent = SimpleNamespace(close=Mock())
     publish = Mock()
@@ -67,7 +67,7 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
     monkeypatch.setattr(attended, "_print_and_store", publish)
     arguments = dict(
         query="bounded question",
-        model="qwen/qwen3.8-flash",
+        model="qwen/qwen3.8-omni-flash",
         limit=0.01,
         yes=False,
         no_web=True,
@@ -89,7 +89,7 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
         publish.assert_called_once()
         parent.close.assert_called_once()
 
-    route_check.assert_called_once_with(("qwen/qwen3.8-flash",))
+    route_check.assert_called_once_with(("qwen/qwen3.8-omni-flash",))
     events = CostLedger().get_events()
     assert len(events) == 1
     assert events[0].cost_usd == pytest.approx(charge)
@@ -101,7 +101,7 @@ def test_attended_preserves_actual_charge_and_freezes_overrun(monkeypatch, charg
 
 @pytest.mark.parametrize("scenario", ["price", "absent", "ambiguous", "unavailable", "wrong_model", "declined"])
 def test_route_check_precedes_any_hold_or_inference(monkeypatch, scenario):
-    slug = "openai/gpt-5.6-sol"
+    slug = "openai/gpt-6.2-sol"
     # Reproduce the December 17 public prices without sending any traffic.
     endpoint = {
         "tag": "openai",
@@ -134,7 +134,7 @@ def test_route_check_precedes_any_hold_or_inference(monkeypatch, scenario):
         valid = SimpleNamespace(model=slug, catalog_eligible=True)
         check.return_value = (valid, valid)
     if scenario == "wrong_model":
-        check.return_value = (SimpleNamespace(model="x-ai/grok-4.6", catalog_eligible=True),)
+        check.return_value = (SimpleNamespace(model="x-ai/grok-4.7", catalog_eligible=True),)
     if scenario == "unavailable":
         check.side_effect = catalog.OpenRouterCatalogCheckError("untrusted diagnostic")
     monkeypatch.setattr(catalog, "check_openrouter_catalog", check)

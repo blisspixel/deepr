@@ -35,6 +35,7 @@ class TestGeminiProvider:
         assert "gemini-4-carbon" in provider.model_mappings
         assert "gemini-4-neon" in provider.model_mappings
         assert "gemini-4-hydrogen" in provider.model_mappings
+        assert "gemini-helium" in provider.model_mappings
         assert "gemini-4-argon" not in provider.model_mappings
         assert "gemini-3.8-flash" in provider.model_mappings
         assert "gemini-3.5-flash-lite" in provider.model_mappings
@@ -163,6 +164,8 @@ class TestGeminiProvider:
             ("gemini-4-carbon", "easy", types.ThinkingLevel.LOW),
             ("gemini-4-neon", "medium", types.ThinkingLevel.MEDIUM),
             ("gemini-4-hydrogen", "hard", types.ThinkingLevel.HIGH),
+            ("gemini-helium", "medium", types.ThinkingLevel.MEDIUM),
+            ("gemini-helium", "hard", types.ThinkingLevel.HIGH),
             ("gemini-4-argon", "easy", types.ThinkingLevel.LOW),
             ("gemini-4-argon", "medium", types.ThinkingLevel.MEDIUM),
             ("gemini-4-argon", "hard", types.ThinkingLevel.HIGH),

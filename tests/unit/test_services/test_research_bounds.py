@@ -297,7 +297,7 @@ def test_azure_accepts_openai_model_contracts() -> None:
 def test_openrouter_exact_model_can_be_priced_only_for_preview() -> None:
     request = ResearchRequest(
         prompt="Research",
-        model="qwen/qwen3.8-flash",
+        model="qwen/qwen3.8-omni-flash",
         system_message="Test",
         max_input_tokens=8_192,
         max_output_tokens=1_000,
@@ -311,30 +311,36 @@ def test_openrouter_exact_model_can_be_priced_only_for_preview() -> None:
     )
 
     # Ordinary input and a full-input cache write are both reserved.
-    assert estimate.max_cost == pytest.approx(0.0033372)
+    assert estimate.max_cost == pytest.approx(0.0029276)
     assert "cache-write reserve/request" in estimate.reasoning
 
 
 @pytest.mark.parametrize(
-    "model",
+    ("model", "requests"),
     [
-        "openai/gpt-5.6-sol",
-        "anthropic/claude-sonnet-5",
-        "google/gemini-3.6-flash",
-        "x-ai/grok-4.6",
-        "qwen/qwen3.8-flash",
-        "moonshotai/kimi-k3",
-        "deepseek/deepseek-v4-flash-0731",
+        ("openai/gpt-6.2-sol", 3),
+        ("openai/gpt-6-luna", 3),
+        ("openai/gpt-6.3-astra", 1),
+        ("anthropic/claude-sonnet-5.5", 3),
+        ("anthropic/claude-opus-5.5", 2),
+        ("anthropic/claude-haiku-5.5", 3),
+        ("google/gemini-3.8-flash", 3),
+        ("google/gemini-helium", 3),
+        ("x-ai/grok-4.7", 3),
+        ("qwen/qwen3.8-omni-flash", 3),
+        ("qwen/qwen4-max", 3),
+        ("deepseek/deepseek-v4.1-flash-1214", 3),
+        ("moonshotai/kimi-k3.1-pro", 3),
     ],
 )
-def test_every_openrouter_preview_full_envelope_stays_within_absolute_ceiling(model: str) -> None:
+def test_every_openrouter_preview_full_envelope_stays_within_absolute_ceiling(model: str, requests: int) -> None:
     request = ResearchRequest(
         prompt="Research",
         model=model,
         system_message="Test",
         max_input_tokens=128_000,
         max_output_tokens=16_000,
-        max_provider_requests=3,
+        max_provider_requests=requests,
     )
 
     estimate = bounded_research_cost_estimate(
@@ -350,7 +356,7 @@ def test_every_openrouter_preview_full_envelope_stays_within_absolute_ceiling(mo
 def test_openrouter_dispatch_envelope_fails_closed() -> None:
     request = ResearchRequest(
         prompt="Research",
-        model="qwen/qwen3.8-flash",
+        model="openai/gpt-6-luna",
         system_message="Test",
         max_input_tokens=8_192,
         max_output_tokens=1_000,
@@ -367,7 +373,7 @@ def test_openrouter_dispatch_envelope_fails_closed() -> None:
 def test_attended_openrouter_envelope_is_admitted_without_tools() -> None:
     request = ResearchRequest(
         prompt="Research",
-        model="qwen/qwen3.8-flash",
+        model="openai/gpt-6-luna",
         system_message="Test",
         tools=[],
         max_input_tokens=8_000,

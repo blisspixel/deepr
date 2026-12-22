@@ -12,6 +12,7 @@ Security Properties:
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import sys
@@ -298,10 +299,9 @@ class StdioTransport:
                     if not task.done():
                         task.cancel()
                 # Final gather to collect cancellations cleanly.
-                try:
+                with contextlib.suppress(Exception):
+                    # Best-effort drain during shutdown; errors here cannot affect protocol correctness.
                     await asyncio.gather(*self._in_flight, return_exceptions=True)
-                except Exception:
-                    pass  # intentional: final best-effort drain during shutdown; errors here cannot affect protocol correctness
             finally:
                 self._in_flight.clear()
 

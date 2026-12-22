@@ -143,7 +143,9 @@ def _is_deep_research_model(model: str) -> bool:
     return "deep-research" in model or model == DEEP_RESEARCH_AGENT
 
 
-_GEMINI_4_MODELS = frozenset({"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon"})
+_GEMINI_4_MODELS = frozenset(
+    {"gemini-4-carbon", "gemini-4-neon", "gemini-4-hydrogen", "gemini-4-argon", "gemini-helium"}
+)
 _GEMINI_3_THINKING_MODELS = frozenset({"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"})
 
 

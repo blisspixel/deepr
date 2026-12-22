@@ -73,54 +73,49 @@ class IsotonicCalibrator:
         self._breakpoints: list[tuple[float, float]] = []
         self._is_fitted = False
 
+    def _aggregate_tie_blocks(self, confidences: list[float], outcomes: list[bool]) -> list[list[float]]:
+        """Group tied confidence scores into invariant [x_min, x_max, weight, mean_y] blocks."""
+        grouped: dict[float, list[bool]] = defaultdict(list)
+        for conf, outcome in zip(confidences, outcomes, strict=True):
+            grouped[float(conf)].append(bool(outcome))
+        blocks: list[list[float]] = []
+        for conf in sorted(grouped):
+            outs = grouped[conf]
+            weight = float(len(outs))
+            mean_y = sum(1.0 for item in outs if item) / weight
+            blocks.append([conf, conf, weight, mean_y])
+        return blocks
+
     def fit(self, confidences: list[float], outcomes: list[bool]):
-        """Fit isotonic regression model.
+        """Fit tie-invariant PAVA isotonic regression preserving pooled intervals.
 
         Args:
             confidences: Raw confidence scores
             outcomes: Whether each prediction was correct
         """
+        if len(confidences) != len(outcomes):
+            raise ValueError("confidences and outcomes must have equal length")
         if len(confidences) < 2:
+            self._breakpoints = []
             self._is_fitted = False
             return
 
-        # Sort by confidence
-        pairs = sorted(zip(confidences, outcomes, strict=True), key=lambda x: x[0])
+        blocks: list[list[float]] = []
+        for block in self._aggregate_tie_blocks(confidences, outcomes):
+            blocks.append(block)
+            while len(blocks) >= 2 and blocks[-2][3] > blocks[-1][3]:
+                right = blocks.pop()
+                left = blocks.pop()
+                total_weight = left[2] + right[2]
+                merged_val = (left[2] * left[3] + right[2] * right[3]) / total_weight
+                blocks.append([left[0], right[1], total_weight, merged_val])
 
-        # Pool Adjacent Violators Algorithm (PAVA)
-        # Simplified implementation
-        n = len(pairs)
-        weights = [1.0] * n
-        values = [1.0 if correct else 0.0 for _, correct in pairs]
-
-        # Forward pass - merge violating pairs
-        i = 0
-        while i < n - 1:
-            if values[i] > values[i + 1]:
-                # Merge pools
-                total_weight = weights[i] + weights[i + 1]
-                merged_value = (weights[i] * values[i] + weights[i + 1] * values[i + 1]) / total_weight
-
-                values[i] = merged_value
-                weights[i] = total_weight
-
-                # Remove merged element
-                values.pop(i + 1)
-                weights.pop(i + 1)
-                pairs = pairs[: i + 1] + pairs[i + 2 :]
-                n -= 1
-
-                # Check previous pair
-                if i > 0:
-                    i -= 1
-            else:
-                i += 1
-
-        # Create breakpoints
-        self._breakpoints = []
-        for i, (conf, _) in enumerate(pairs):
-            self._breakpoints.append((conf, values[i]))
-
+        breakpoints: list[tuple[float, float]] = []
+        for x_min, x_max, _weight, val in blocks:
+            breakpoints.append((x_min, val))
+            if x_max > x_min:
+                breakpoints.append((x_max, val))
+        self._breakpoints = breakpoints
         self._is_fitted = True
 
     def calibrate(self, confidence: float) -> float:

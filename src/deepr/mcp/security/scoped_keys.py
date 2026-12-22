@@ -60,6 +60,7 @@ _TOOL_EXPERT_ARG_KEYS: dict[str, tuple[str, ...]] = {
     "deepr_list_expert_playbooks": ("expert_name",),
     "deepr_propose_expert_playbook": ("expert_name",),
     "deepr_export_expert_positions": ("expert_name",),
+    "deepr_check_expert_independence": ("experts",),
     "deepr_expert_absorb": ("expert_name",),
     "deepr_agentic_research": ("expert_name",),
 }
@@ -93,6 +94,7 @@ _FIXED_TOOL_COST_ESTIMATES_USD = {
     "deepr_expert_history_diff": 0.0,
     "deepr_expert_history_pack": 0.0,
     "deepr_export_expert_positions": 0.0,
+    "deepr_check_expert_independence": 0.0,
     "deepr_fork_expert_conversation": 0.0,
     "deepr_expert_conversation_tree": 0.0,
     "deepr_queue_conversation_message": 0.0,

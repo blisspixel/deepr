@@ -110,6 +110,7 @@ def test_routes_serve_a_saved_trace_and_refuse_a_bad_id(client, tmp_path):
 
 def test_has_trace_and_jobs_results_routes_expose_trace_links(client, tmp_path, monkeypatch):
     from datetime import UTC, datetime
+
     from deepr.queue.base import JobStatus, ResearchJob
 
     trace_dir = tmp_path / "traces"
@@ -158,3 +159,36 @@ def test_has_trace_and_jobs_results_routes_expose_trace_links(client, tmp_path, 
     assert results[JOB]["has_trace"] is True
     assert results["plainjob123456"]["has_trace"] is False
     assert client.get(f"/api/results/{JOB}").get_json()["result"]["has_trace"] is True
+
+
+def test_export_markdown_sanitizes_content_disposition_filename(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    from deepr.queue.base import JobStatus, ResearchJob
+
+    dirty_id = 'ab_1"2;3\r\n'
+    job = ResearchJob(
+        id=dirty_id,
+        prompt="Sanitize test",
+        model="local-fixture",
+        status=JobStatus.COMPLETED,
+        submitted_at=datetime.now(UTC),
+        completed_at=datetime.now(UTC),
+    )
+
+    class _FakeQueue:
+        async def get_job(self, job_id):
+            return job if job_id == dirty_id else None
+
+    class _FakeStorage:
+        async def get_report(self, job_id, filename="report.md"):
+            return b"# Clean Report"
+
+    monkeypatch.setattr(web_app, "queue", _FakeQueue())
+    monkeypatch.setattr(web_app, "storage", _FakeStorage())
+
+    resp = client.get("/api/results/ab_1%222%3B3%0D%0A/export/markdown")
+    assert resp.status_code == 200
+    assert resp.headers["Content-Disposition"] == 'attachment; filename="report-ab_123.md"'
+    assert "\r" not in resp.headers["Content-Disposition"]
+    assert "\n" not in resp.headers["Content-Disposition"]

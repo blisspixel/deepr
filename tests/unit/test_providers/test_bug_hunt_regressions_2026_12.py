@@ -113,12 +113,12 @@ def test_anthropic_cache_rates_and_snapshot_preservation() -> None:
 
 def test_openrouter_request_pins_only_deny_and_skips_temperature_for_gpt5() -> None:
     body = build_openrouter_completion_request(
-        model="openai/gpt-5.6-sol",
+        model="openai/gpt-6.2-sol",
         system_message="sys",
         prompt="hi",
         max_tokens=32,
-        prompt_max_price=4.0,
-        completion_max_price=20.0,
+        prompt_max_price=2.0,
+        completion_max_price=12.0,
     )
     assert "temperature" not in body
     assert body["provider"]["only"] == ["openai"]

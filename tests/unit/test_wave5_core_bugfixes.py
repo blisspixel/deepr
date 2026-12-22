@@ -314,7 +314,7 @@ def test_consult_context_empty_finding_id_carried_findings_and_whitespace_anchor
 def test_research_bounds_attended_openrouter_tools_not_masked_and_bool_rejected() -> None:
     req = ResearchRequest(
         prompt="hello",
-        model="qwen/qwen3.8-flash",
+        model="openai/gpt-6-luna",
         system_message="test",
         tools=[ToolConfig(type="web_search_preview")],
         max_provider_requests=1,

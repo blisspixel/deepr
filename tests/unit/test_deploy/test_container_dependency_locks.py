@@ -151,6 +151,17 @@ def test_lock_excludes_vulnerable_pyasn1_decoder() -> None:
     assert Version(version("pyasn1")) >= Version("0.6.5")
 
 
+def test_lock_excludes_vulnerable_docutils() -> None:
+    """CVE-2026-144963 and CVE-2026-144966 affect docutils before 0.23.1."""
+    from importlib.metadata import version
+
+    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    packages = [package for package in lock["package"] if package["name"] == "docutils"]
+    assert packages
+    assert all(Version(package["version"]) >= Version("0.23.1") for package in packages)
+    assert Version(version("docutils")) >= Version("0.23.1")
+
+
 def test_dev_lock_excludes_virtualenv_bash_prompt_regression() -> None:
     """GHSA-cx6f-vjhg-g3cc affects generated Bash activators in 21.14.9-12."""
     lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
