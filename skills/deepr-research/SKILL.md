@@ -6,7 +6,7 @@ description: |
   analysis, a research cost preview, a domain expert or expert council, or
   inspection of durable beliefs, gaps, confidence, and provenance.
 metadata:
-  deepr-version: "2.51.30"
+  deepr-version: "2.51.31"
   deepr-mcp-server: "deepr"
 ---
 
