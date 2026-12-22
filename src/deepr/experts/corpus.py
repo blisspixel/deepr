@@ -350,8 +350,8 @@ async def import_corpus(
                 claim = getattr(belief, "claim", str(belief))
                 md_lines.append(f"- [{conf}] {claim}")
             (knowledge_dir / "worldview.md").write_text("\n".join(md_lines), encoding="utf-8")
-        except Exception:
-            pass  # Non-critical: markdown worldview export is best-effort; JSON is authoritative source
+        except Exception as exc:
+            logger.debug("Optional markdown worldview export skipped: %s", exc)
 
     # Copy documents to expert's documents folder
     docs_dir = store.get_documents_dir(new_expert_name)

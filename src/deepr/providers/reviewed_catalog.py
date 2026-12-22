@@ -283,4 +283,18 @@ REVIEWED_CAPABILITIES: dict[str, ModelCapability] = {
         preview_only=False,
         query_cost=0.04,
     ),
+    "gemini/gemini-helium": _candidate(
+        "gemini",
+        "gemini-helium",
+        1_048_576,
+        65_536,
+        1.50,
+        0.075,
+        7.50,
+        None,
+        "Gemini Helium general-purpose model ($1.50/$7.50/$0.075 global paid tier). Thinking output is billable",
+        reviewed_on="2026-12-21",
+        preview_only=False,
+        query_cost=0.04,
+    ),
 }

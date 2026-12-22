@@ -93,7 +93,7 @@ async def test_read_only_discovery_uses_effective_registered_surface(
     registered = {tool.name for tool in read_only_server.registry.all_tools()}
     available = read_only_server.available_tool_names()
 
-    assert len(registered) == 52
+    assert len(registered) == 53
     assert "deepr_route_explain" in registered
     assert "deepr_route_explain" not in available
     assert {

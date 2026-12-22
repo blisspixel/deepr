@@ -265,7 +265,8 @@ class ContextIndex:
         client: Any | None = None
 
         async def create_embedding(text: str) -> Any:
-            assert client is not None
+            if client is None:
+                raise RuntimeError("OpenAI embedding client was not initialized")
             return await client.embeddings.create(model="text-embedding-3-small", input=text)
 
         new_embeddings: list[Any] = []

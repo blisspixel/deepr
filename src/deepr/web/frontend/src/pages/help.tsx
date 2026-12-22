@@ -34,7 +34,7 @@ const API_KEYS: ProviderKey[] = [
     prefix: 'sk-or-v1-...',
     url: 'https://openrouter.ai/keys',
     description: 'Live attended CLI path (`deepr research --provider openrouter`) after key, owner ceiling, wallet credits, and `deepr budget authorize openrouter`',
-    models: ['qwen/qwen3.8-flash'],
+    models: ['openai/gpt-6-luna', 'openai/gpt-6.2-sol', 'anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash'],
     free: false,
   },
   {
@@ -61,7 +61,7 @@ const API_KEYS: ProviderKey[] = [
     prefix: 'AI...',
     url: 'https://aistudio.google.com/apikey',
     description: 'Gemini 4 Carbon is the Pro alias target. Gemini 3.8 Flash and 3.5 Flash-Lite have a free tier. Deep Research Max stays gated',
-    models: ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
+    models: ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'deep-research-max-preview-04-2026'],
     free: true,
   },
   {

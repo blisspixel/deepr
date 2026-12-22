@@ -1654,10 +1654,11 @@ def export_result(job_id, format):
         if format == "markdown" or format == "md":
             from flask import Response
 
+            safe_job_id = re.sub(r"[^A-Za-z0-9_-]", "", str(job_id))[:8] or "report"
             return Response(
                 content_str,
                 mimetype="text/markdown",
-                headers={"Content-Disposition": f"attachment; filename=report-{job_id[:8]}.md"},
+                headers={"Content-Disposition": f'attachment; filename="report-{safe_job_id}.md"'},
             )
         elif format == "json":
             return jsonify(

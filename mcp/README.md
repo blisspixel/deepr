@@ -283,6 +283,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_list_expert_playbooks` | List S3 review-gated non-executable procedural playbooks for an expert | Free |
 | `deepr_propose_expert_playbook` | Stage a draft S3 non-executable procedural playbook (`$0`, operator CLI `--yes` required to approve) | Free |
 | `deepr_export_expert_positions` | Export a capped current-positions view with retained source hashes and replacement flags for session start | Free |
+| `deepr_check_expert_independence` | Analyze cross-expert source origin independence, echo corroboration, and version skew (`$0`, read-only) | Free |
 
 ### Task Management Tools
 
@@ -533,6 +534,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 52 (3 system + 5 research + 38 expert + 4 task management + 2 skills)
+**Tools:** 53 (3 system + 5 research + 39 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

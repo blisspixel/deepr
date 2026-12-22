@@ -1,5 +1,6 @@
 """Templates commands - save and reuse research prompts."""
 
+import sys
 from datetime import UTC
 
 import click
@@ -314,7 +315,7 @@ def use(ctx, name: str, yes: bool, model: str):
         from subprocess import run
 
         result = run(  # Self-invocation of deepr CLI for template-driven research submit. Fully controlled args from validated template.
-            ["python", "-m", "deepr.cli.main", "research", "submit", filled_prompt, "--model", use_model, "--yes"]
+            [sys.executable, "-m", "deepr.cli.main", "research", "submit", filled_prompt, "--model", use_model, "--yes"]
         )
 
         if result.returncode != 0:

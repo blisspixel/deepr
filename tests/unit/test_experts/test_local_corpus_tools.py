@@ -264,3 +264,62 @@ def test_cli_allow_corpus_tools_refusals_and_json_execution(tmp_path: Path, monk
     assert parsed["corpus_tools"]["schema_version"] == CORPUS_TOOLS_SCHEMA_VERSION
     assert parsed["corpus_tools"]["cost_usd"] == 0.0
     assert parsed["corpus_tools"]["cited_sha256"] == [new_sha]
+
+
+@pytest.mark.asyncio
+async def test_bm25_length_normalization_proximity_and_duplicate_guard(tmp_path: Path) -> None:
+    experts_dir = tmp_path / "data" / "experts"
+    store = ExpertStore(str(experts_dir), create=True)
+    profile = ExpertProfile(name="Retrieval Expert", description="BM25 tests", domain="ir", vector_store_id="")
+    store.save(profile)
+    corpus_dir = canonical_expert_dir(profile.name, experts_dir) / "corpus"
+    corpus = CorpusStore(profile.name, storage_dir=corpus_dir, use_index_lock=False)
+
+    # Concise authoritative doc should beat bloated boilerplate doc even with equal term frequency.
+    concise, _ = corpus.add(
+        "Consensus durability requires fsync WAL barriers on quorum commit.",
+        origin_key="url:https://concise.example/spec",
+        title="Concise Quorum Spec",
+        trust_class="primary",
+    )
+    boilerplate, _ = corpus.add(
+        ("unrelated padding text about general systems engineering " * 80)
+        + "quorum "
+        + ("additional unrelated padding filler words " * 80)
+        + "fsync",
+        origin_key="url:https://bloated.example/notes",
+        title="Bloated Notes",
+        trust_class="tertiary",
+    )
+    assert concise.sha256 != boilerplate.sha256
+
+    search = search_retained_corpus("Retrieval Expert", "the quorum and fsync", base_path=experts_dir)
+    assert search["ok"] is True
+    assert len(search["hits"]) == 2
+    assert search["hits"][0]["sha256"] == concise.sha256
+    assert search["hits"][0]["trust_class"] == "primary"
+    # Multi-term proximity snippet places both terms together inside the window.
+    assert "quorum" in search["hits"][0]["snippet"].lower()
+    assert "fsync" in search["hits"][0]["snippet"].lower()
+
+    dup_client = _mark_zero_dollar_client(
+        _FakeLocalCorpusClient(
+            [
+                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": concise.sha256}},
+                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": concise.sha256}},
+                {"action": "final", "summary": "Avoided duplicate loop", "cited_sha256": [concise.sha256]},
+            ]
+        ),
+        capacity_source="local",
+    )
+    res = await run_local_corpus_tool_loop(
+        dup_client,
+        model="qwen3.6:27b",
+        question="Summarize durability.",
+        expert_name="Retrieval Expert",
+        base_path=experts_dir,
+    )
+    assert res.rounds_used == 2
+    assert res.tool_trace[0]["ok"] is True
+    assert res.tool_trace[1]["ok"] is False
+    assert res.tool_trace[1]["error"] == "duplicate_tool_call"

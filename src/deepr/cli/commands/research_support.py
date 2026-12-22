@@ -19,7 +19,7 @@ _PROVIDER_DEFAULT_MODELS = {
     # Shown by an explicit preview. This does not admit Anthropic research dispatch.
     "anthropic": "claude-sonnet-5-5",
     # Cheap attended OpenRouter slug. Frontier OpenRouter slugs stay explicit.
-    "openrouter": "qwen/qwen3.8-flash",
+    "openrouter": "openai/gpt-6-luna",
 }
 ANTHROPIC_RESEARCH_NOT_ADMITTED = (
     "Anthropic is registered, not admitted. Metered Anthropic research stays blocked "

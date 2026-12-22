@@ -331,7 +331,8 @@ Relevant attacker stories:
 Existing controls:
 
 - `src/deepr/web/app.py` requires `DEEPR_API_KEY` bearer or `X-Api-Key` checks
-  for protected API routes. Missing server authentication fails closed.
+  for protected API routes and sanitizes `Content-Disposition` export filenames
+  before writing HTTP response headers. Missing server authentication fails closed.
   Tokenless access requires a separate explicit compatibility flag and is
   accepted only from loopback.
 - Web provider/model overrides are allowlisted before dispatch.
@@ -531,6 +532,10 @@ Existing controls:
   generated files.
 - Portrait writes default to the runtime data root and archive the existing
   portrait before forced replacement.
+- Generated HTML documentation escapes `<title>` values (`html.escape(..., quote=True)`),
+  template submission invokes `sys.executable` instead of relying on bare `PATH`
+  `python` resolution, and MCP/embedding loader helpers raise explicit `RuntimeError`
+  guards instead of Python `-O`-strippable `assert` statements.
 
 Security invariant:
 

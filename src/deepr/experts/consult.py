@@ -20,12 +20,15 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import math
 import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+_logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from deepr.experts.council import ExpertPerspective
@@ -423,6 +426,25 @@ def _dissent_handling(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _optional_evidence_independence(perspectives: list[Any]) -> dict[str, Any] | None:
+    if len(perspectives) < 2:
+        return None
+    names = [
+        str(p.get("expert_name") or p.get("name") or "").strip()
+        for p in perspectives
+        if isinstance(p, dict) and str(p.get("expert_name") or p.get("name") or "").strip()
+    ]
+    if len(names) < 2:
+        return None
+    try:
+        from deepr.experts.epistemic_independence import analyze_expert_independence
+
+        return analyze_expert_independence(names, perspectives=perspectives)
+    except (OSError, ValueError, RuntimeError) as exc:
+        _logger.debug("Skipping evidence_independence in collaboration contract: %s", exc)
+        return None
+
+
 def build_collaboration_contract(
     question: str,
     result: dict[str, Any],
@@ -513,6 +535,11 @@ def build_collaboration_contract(
             "failed_perspective_count": context_sources.get("failed", 0),
             "agreement_count": len(agreements),
             "disagreement_count": len(disagreements),
+            **(
+                {"evidence_independence": independence}
+                if (independence := _optional_evidence_independence(perspectives)) is not None
+                else {}
+            ),
         },
         "dissent_handling": _dissent_handling(result),
         "learning_boundary": {

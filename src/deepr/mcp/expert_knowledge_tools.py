@@ -249,6 +249,29 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
         category="experts",
         cost_tier="free",
     ),
+    ToolSchema(
+        name="deepr_check_expert_independence",
+        description=(
+            "Analyze cross-expert source origin independence, shared echo corroboration, pairwise Jaccard overlap, "
+            "and stale-vs-successor divergence across two or more experts ($0, read-only, writes no canonical state)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "experts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "items": {"type": "string", "minLength": 1},
+                    "description": "List of expert names to analyze for origin overlap and version skew",
+                },
+            },
+            "required": ["experts"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
 )
 
 
@@ -565,6 +588,45 @@ async def export_expert_positions(
         return _error("EXPORT_POSITIONS_FAILED", "Exporting current positions failed safely.")
 
 
+async def check_expert_independence(
+    store: ExpertStore,
+    *,
+    experts: list[str] | tuple[str, ...] | None = None,
+) -> dict[str, Any]:
+    """Measure cross-expert origin overlap, echo corroboration, and version skew ($0, read-only)."""
+    from deepr.experts.epistemic_independence import MAX_EXPERTS_INDEPENDENCE, analyze_expert_independence
+
+    if not isinstance(experts, list | tuple) or not experts:
+        return _error("INVALID_REQUEST", "experts must be a non-empty list of expert names", category="validation")
+    if len(experts) > MAX_EXPERTS_INDEPENDENCE:
+        return _error(
+            "INVALID_REQUEST",
+            f"experts cannot exceed {MAX_EXPERTS_INDEPENDENCE} names",
+            category="validation",
+        )
+    names = [str(item or "").strip() for item in experts]
+    if any(not item for item in names):
+        return _error("INVALID_REQUEST", "every expert name must be non-empty", category="validation")
+
+    def _run() -> dict[str, Any]:
+        canonical_names: list[str] = []
+        for raw_name in names:
+            expert = store.load(raw_name, persist_migration=False)
+            if not expert:
+                return _error("EXPERT_NOT_FOUND", f"Expert '{raw_name}' not found", category="validation")
+            canonical_names.append(expert.name)
+        return analyze_expert_independence(canonical_names)
+
+    try:
+        return await asyncio.to_thread(_run)
+    except ValueError as exc:
+        logger.warning("Invalid epistemic independence check request: %s", exc)
+        return _error("INVALID_REQUEST", "Invalid expert independence request.", category="validation")
+    except OSError as exc:
+        logger.warning("Epistemic independence analysis failed: %s", exc)
+        return _error("INDEPENDENCE_CHECK_FAILED", "Checking expert independence failed safely.")
+
+
 def register_knowledge_tools(registry: ToolRegistry) -> None:
     """Register $0 knowledge lint, S2 history-pack/diff, and S3 playbook MCP tools."""
     for schema in KNOWLEDGE_TOOL_SCHEMAS:
@@ -583,11 +645,13 @@ def knowledge_tool_dispatch(
         "deepr_list_expert_playbooks": lambda args: list_expert_playbooks(store, **args),
         "deepr_propose_expert_playbook": lambda args: propose_expert_playbook(store, **args),
         "deepr_export_expert_positions": lambda args: export_expert_positions(store, **args),
+        "deepr_check_expert_independence": lambda args: check_expert_independence(store, **args),
     }
 
 
 __all__ = [
     "KNOWLEDGE_TOOL_SCHEMAS",
+    "check_expert_independence",
     "export_expert_positions",
     "get_expert_history_diff",
     "get_expert_history_pack",

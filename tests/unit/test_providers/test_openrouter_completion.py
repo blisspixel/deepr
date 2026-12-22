@@ -15,14 +15,14 @@ from deepr.providers.openrouter_completion import (
 
 def test_completion_request_pins_one_route_and_forbids_tools() -> None:
     body = build_openrouter_completion_request(
-        model="qwen/qwen3.8-flash",
+        model="qwen/qwen3.8-omni-flash",
         system_message="sys",
         prompt="hello",
         max_tokens=64,
         prompt_max_price=0.15,
         completion_max_price=0.47,
     )
-    assert body["model"] == "qwen/qwen3.8-flash"
+    assert body["model"] == "qwen/qwen3.8-omni-flash"
     assert body["provider"]["allow_fallbacks"] is False
     assert body["provider"]["order"] == ["alibaba"]
     assert body["provider"]["only"] == ["alibaba"]
@@ -42,14 +42,14 @@ def test_completion_rejects_cache_status_and_byok(monkeypatch: pytest.MonkeyPatc
 
         def iter_content(self, chunk_size: int = 16 * 1024):
             del chunk_size
-            yield json.dumps({"id": "gen-1", "model": "qwen/qwen3.8-flash"}).encode()
+            yield json.dumps({"id": "gen-1", "model": "qwen/qwen3.8-omni-flash"}).encode()
 
     monkeypatch.setattr("deepr.providers.openrouter_completion.pinned_post", lambda *args, **kwargs: _Response())
     monkeypatch.setattr("deepr.providers.openrouter_completion.close_pinned_response", lambda value: None)
     with pytest.raises(OpenRouterCompletionError, match="cache status"):
         complete_openrouter_chat(
             api_key="sk-or-v1-" + "a" * 64,
-            model="qwen/qwen3.8-flash",
+            model="qwen/qwen3.8-omni-flash",
             system_message="sys",
             prompt="hello",
             max_tokens=64,
@@ -61,7 +61,7 @@ def test_completion_rejects_cache_status_and_byok(monkeypatch: pytest.MonkeyPatc
 def test_completion_requires_usage_cost(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = {
         "id": "gen-1",
-        "model": "qwen/qwen3.8-flash",
+        "model": "qwen/qwen3.8-omni-flash",
         "provider": "Alibaba",
         "choices": [{"message": {"content": "hi"}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": 3, "completion_tokens": 2},
@@ -80,7 +80,7 @@ def test_completion_requires_usage_cost(monkeypatch: pytest.MonkeyPatch) -> None
     with pytest.raises(OpenRouterCompletionError, match="usage.cost"):
         complete_openrouter_chat(
             api_key="sk-or-v1-" + "a" * 64,
-            model="qwen/qwen3.8-flash",
+            model="qwen/qwen3.8-omni-flash",
             system_message="sys",
             prompt="hello",
             max_tokens=64,
@@ -92,7 +92,7 @@ def test_completion_requires_usage_cost(monkeypatch: pytest.MonkeyPatch) -> None
 def test_completion_settles_reported_cost(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = {
         "id": "gen-1",
-        "model": "qwen/qwen3.8-flash",
+        "model": "qwen/qwen3.8-omni-flash",
         "provider": "Alibaba",
         "choices": [{"message": {"content": "memo"}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": 10, "completion_tokens": 4, "cost": 0.0012, "is_byok": False},
@@ -116,7 +116,7 @@ def test_completion_settles_reported_cost(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr("deepr.providers.openrouter_completion.close_pinned_response", lambda value: None)
     result = complete_openrouter_chat(
         api_key="sk-or-v1-" + "a" * 64,
-        model="qwen/qwen3.8-flash",
+        model="qwen/qwen3.8-omni-flash",
         system_message="sys",
         prompt="hello",
         max_tokens=64,
@@ -140,7 +140,7 @@ def test_completion_settles_reported_cost(monkeypatch: pytest.MonkeyPatch) -> No
 def test_completion_accepts_list_content_parts(monkeypatch: pytest.MonkeyPatch) -> None:
     payload = {
         "id": "gen-2",
-        "model": "qwen/qwen3.8-flash",
+        "model": "qwen/qwen3.8-omni-flash",
         "provider": "Alibaba",
         "choices": [
             {
@@ -163,7 +163,7 @@ def test_completion_accepts_list_content_parts(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr("deepr.providers.openrouter_completion.close_pinned_response", lambda value: None)
     result = complete_openrouter_chat(
         api_key="sk-or-v1-" + "a" * 64,
-        model="qwen/qwen3.8-flash",
+        model="qwen/qwen3.8-omni-flash",
         system_message="sys",
         prompt="hello",
         max_tokens=64,
@@ -177,7 +177,7 @@ def test_completion_accepts_list_content_parts(monkeypatch: pytest.MonkeyPatch) 
 def test_completion_rejects_invalid_price_limits_before_dispatch(price):
     with pytest.raises(OpenRouterCompletionError, match="provider.max_price.prompt"):
         build_openrouter_completion_request(
-            model="qwen/qwen3.8-flash",
+            model="qwen/qwen3.8-omni-flash",
             system_message="sys",
             prompt="hello",
             max_tokens=64,

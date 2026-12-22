@@ -182,3 +182,37 @@ class TestReport:
         report = measure_calibration(_pairs(lambda c: c), target_grounding=0.8)
         assert report.derived_threshold is not None
         assert 0.6 < report.derived_threshold < 0.95
+
+
+class TestProperScoringAndMurphy:
+    def test_murphy_decomposition_identity_holds_for_binned_predictions(self):
+        from deepr.experts.calibration import (
+            adaptive_ece,
+            brier_decomposition,
+            brier_score,
+            brier_skill_score,
+            log_loss,
+        )
+
+        # Discrete bin-center forecasts: within-bin forecast spread is 0, so Murphy identity holds exactly.
+        pairs = _pairs(lambda c: c)
+        bs = brier_score(pairs)
+        rel, res, unc = brier_decomposition(pairs, n_bins=10)
+        assert abs((rel - res + unc) - bs) < 1e-12
+        bss = brier_skill_score(pairs)
+        assert bss is not None and bss > 0.2
+        assert log_loss(pairs) > 0.0
+        assert adaptive_ece(pairs, n_bins=10) < 0.02
+
+    def test_report_includes_brier_murphy_nll_and_adaptive_ece(self):
+        from deepr.experts.calibration import brier_skill_score
+
+        report = measure_calibration(_pairs(lambda c: c / 2))
+        d = report.to_dict()
+        assert d["brier_score_platt"] < d["brier_score"]
+        assert "brier_decomposition" in d
+        assert d["brier_decomposition"]["uncertainty"] > 0.0
+        assert d["log_loss"] > 0.0
+        assert d["adaptive_ece"] > 0.1
+        # Constant outcome sample has zero uncertainty -> skill score is None
+        assert brier_skill_score([(0.8, True), (0.2, True)]) is None

@@ -139,7 +139,7 @@ def test_cli_prints_turns_and_json(expert_store):
     assert "20261210_140000_bbbb" in plain.output and "Matching turns" in plain.output
     payload = json.loads(as_json.output)
     assert payload["expert_name"] == "Water" and len(payload["hits"]) == 1 and payload["total_hits"] == 3
-    assert missing.exit_code == 1
+    assert missing.exit_code == 2
 
 
 def test_mcp_tool_returns_turns_and_validates_input(expert_store):

@@ -67,6 +67,7 @@ QUALITY_PRIORS: dict[str, float] = {
     "anthropic/claude-opus-4-7": _FRONTIER,
     "anthropic/claude-opus-4-6": _FRONTIER,
     "gemini/gemini-4-carbon": _FRONTIER,
+    "gemini/gemini-helium": _STRONG,
     "gemini/gemini-4-neon": _STRONG,
     "gemini/gemini-4-hydrogen": _EFFICIENT,
     "gemini/gemini-4-argon": _STRONG,

@@ -1,9 +1,11 @@
-"""Bounded $0 local-only corpus inspection primitives and JSON tool loop."""
+"""Bounded $0 local-only corpus inspection primitives (BM25) and JSON tool loop."""
 
 from __future__ import annotations
 
 import json
+import math
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,8 +28,45 @@ MAX_SEARCH_RESULTS = 8
 DEFAULT_READ_CHARS = 4_000
 MAX_READ_CHARS = 8_000
 _SNIPPET_CHARS = 300
+_BM25_K1 = 1.5
+_BM25_B = 0.75
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
 _TERM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}")
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "but",
+        "by",
+        "for",
+        "from",
+        "how",
+        "in",
+        "into",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "that",
+        "the",
+        "this",
+        "to",
+        "was",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "with",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -89,23 +128,85 @@ def _load_corpus_readonly(expert_name: str, base_path: Path | None = None) -> tu
 
 
 def _query_terms(query: str) -> list[str]:
-    seen: set[str] = set()
-    ordered: list[str] = []
-    for match in _TERM_RE.findall(query.lower()):
-        if match not in seen:
-            seen.add(match)
-            ordered.append(match)
-    return ordered
+    raw = list(dict.fromkeys(_TERM_RE.findall(query.lower())))
+    filtered = [token for token in raw if token not in _STOPWORDS]
+    return filtered or raw
 
 
-def _extract_snippet(text: str, terms: Sequence[str]) -> str:
-    lowered = text.lower()
-    first_pos = -1
+def _collect_verified_docs(corpus: CorpusStore) -> list[tuple[CorpusEntry, str, list[str], set[str]]]:
+    docs: list[tuple[CorpusEntry, str, list[str], set[str]]] = []
+    for entry in corpus.active_entries():
+        text = corpus.read_verified(entry.sha256)
+        if text is None:
+            continue
+        body_tokens = _TERM_RE.findall(text.lower())
+        meta_tokens = set(_TERM_RE.findall(f"{entry.title} {entry.url} {entry.origin_key}".lower()))
+        docs.append((entry, text, body_tokens, meta_tokens))
+    return docs
+
+
+def _compute_bm25_idf(
+    docs: Sequence[tuple[CorpusEntry, str, list[str], set[str]]],
+    terms: Sequence[str],
+) -> dict[str, float]:
+    n_docs = len(docs)
+    if n_docs == 0:
+        return {term: 0.0 for term in terms}
+    doc_term_sets = [set(body_tokens) | meta_tokens for _e, _t, body_tokens, meta_tokens in docs]
+    idf: dict[str, float] = {}
     for term in terms:
-        pos = lowered.find(term)
-        if pos != -1 and (first_pos == -1 or pos < first_pos):
-            first_pos = pos
-    start = max(0, first_pos - 60) if first_pos >= 0 else 0
+        df = sum(1 for token_set in doc_term_sets if term in token_set)
+        idf[term] = math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+    return idf
+
+
+def _bm25_score_doc(
+    body_tokens: Sequence[str],
+    meta_tokens: set[str],
+    terms: Sequence[str],
+    idf: Mapping[str, float],
+    avgdl: float,
+) -> float:
+    counts = Counter(body_tokens)
+    dl = len(body_tokens)
+    norm_len = max(1.0, avgdl)
+    score = 0.0
+    for term in terms:
+        weight = idf.get(term, 0.0)
+        if weight <= 0.0:
+            continue
+        tf = counts.get(term, 0)
+        if tf > 0:
+            denom = tf + _BM25_K1 * (1.0 - _BM25_B + _BM25_B * dl / norm_len)
+            score += weight * ((tf * (_BM25_K1 + 1.0)) / denom)
+        if term in meta_tokens:
+            score += weight * 1.5
+    return round(score, 6)
+
+
+def _best_proximity_start(text: str, terms: Sequence[str], idf: Mapping[str, float]) -> int:
+    term_set = set(terms)
+    hits = [(m.start(), m.end(), m.group(0)) for m in _TERM_RE.finditer(text.lower()) if m.group(0) in term_set]
+    if not hits:
+        return 0
+    best_start = hits[0][0]
+    best_score = -1.0
+    right = 0
+    for left in range(len(hits)):
+        anchor = hits[left][0]
+        while right + 1 < len(hits) and hits[right + 1][1] - anchor <= _SNIPPET_CHARS:
+            right += 1
+        span_hits = hits[left : right + 1]
+        distinct = {item[2] for item in span_hits}
+        window_score = len(distinct) * 10.0 + sum(idf.get(tok, 1.0) for tok in distinct) + 0.25 * len(span_hits)
+        if window_score > best_score:
+            best_score = window_score
+            best_start = anchor
+    return max(0, best_start - 30)
+
+
+def _extract_snippet(text: str, terms: Sequence[str], idf: Mapping[str, float] | None = None) -> str:
+    start = _best_proximity_start(text, terms, idf or {})
     window = text[start : start + _SNIPPET_CHARS]
     normalized = " ".join(window.split()).strip()
     if start > 0 and normalized:
@@ -115,18 +216,6 @@ def _extract_snippet(text: str, terms: Sequence[str]) -> str:
     return normalized
 
 
-def _score_entry(entry: CorpusEntry, text: str, terms: Sequence[str]) -> tuple[int, str]:
-    meta_lower = f"{entry.title} {entry.url} {entry.origin_key}".lower()
-    text_lower = text.lower()
-    score = 0
-    for term in terms:
-        if term in meta_lower:
-            score += 3
-        if term in text_lower:
-            score += text_lower.count(term)
-    return score, _extract_snippet(text, terms)
-
-
 def search_retained_corpus(
     expert_name: str,
     query: str,
@@ -134,7 +223,7 @@ def search_retained_corpus(
     max_results: int = DEFAULT_SEARCH_RESULTS,
     base_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Search active, SHA-256 verified retained corpus sources for an expert ($0, read-only)."""
+    """Search active, SHA-256 verified retained corpus sources via Okapi BM25 ($0, read-only)."""
     if not isinstance(query, str) or not query.strip():
         return {"ok": False, "error": "query_required"}
     if isinstance(max_results, bool) or not isinstance(max_results, int) or not 1 <= max_results <= MAX_SEARCH_RESULTS:
@@ -145,14 +234,22 @@ def search_retained_corpus(
         return {"ok": True, "expert_name": canonical_name, "query": query.strip(), "hits": [], "total_active": 0}
 
     terms = _query_terms(query)
-    active = corpus.active_entries()
+    docs = _collect_verified_docs(corpus)
+    if not docs or not terms:
+        return {
+            "ok": True,
+            "expert_name": canonical_name,
+            "query": query.strip(),
+            "hits": [],
+            "total_active": len(corpus.active_entries()),
+        }
+
+    idf = _compute_bm25_idf(docs, terms)
+    avgdl = sum(len(body_tokens) for _e, _t, body_tokens, _m in docs) / len(docs)
     hits: list[dict[str, Any]] = []
-    for entry in active:
-        text = corpus.read_verified(entry.sha256)
-        if text is None:
-            continue
-        score, snippet = _score_entry(entry, text, terms)
-        if score <= 0:
+    for entry, text, body_tokens, meta_tokens in docs:
+        score = _bm25_score_doc(body_tokens, meta_tokens, terms, idf, avgdl)
+        if score <= 0.0:
             continue
         hits.append(
             {
@@ -160,19 +257,21 @@ def search_retained_corpus(
                 "title": entry.title,
                 "url": entry.url,
                 "origin_key": entry.origin_key,
+                "trust_class": entry.trust_class,
                 "fetched_at": entry.fetched_at,
+                "added_at": entry.added_at,
                 "score": score,
                 "chars": len(text),
-                "snippet": snippet,
+                "snippet": _extract_snippet(text, terms, idf),
             }
         )
-    hits.sort(key=lambda item: (-int(item["score"]), str(item["sha256"])))
+    hits.sort(key=lambda item: (-float(item["score"]), str(item["sha256"])))
     return {
         "ok": True,
         "expert_name": canonical_name,
         "query": query.strip(),
         "hits": hits[:max_results],
-        "total_active": len(active),
+        "total_active": len(corpus.active_entries()),
     }
 
 
@@ -220,7 +319,9 @@ def read_retained_source(
         "origin_key": entry.origin_key,
         "title": entry.title,
         "url": entry.url,
+        "trust_class": entry.trust_class,
         "fetched_at": entry.fetched_at,
+        "added_at": entry.added_at,
         "offset": offset,
         "returned_chars": len(excerpt),
         "total_chars": len(text),
@@ -274,7 +375,19 @@ def _dispatch_corpus_tool(
     *,
     base_path: Path | None,
     remaining_chars: int,
+    seen_calls: set[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
+    if tool_name not in {"search_retained_corpus", "read_retained_source"}:
+        return {"ok": False, "error": "unknown_tool", "tool": tool_name}
+    if seen_calls is not None:
+        call_key = (tool_name, json.dumps(dict(arguments), sort_keys=True, separators=(",", ":"), default=str))
+        if call_key in seen_calls:
+            return {
+                "ok": False,
+                "error": "duplicate_tool_call",
+                "hint": "This exact tool call already ran; inspect the prior observation or pick another query/sha.",
+            }
+        seen_calls.add(call_key)
     if tool_name == "search_retained_corpus":
         query = str(arguments.get("query") or "")
         req_limit = arguments.get("max_results", DEFAULT_SEARCH_RESULTS)
@@ -285,21 +398,19 @@ def _dispatch_corpus_tool(
             max_results=max(1, min(limit, MAX_SEARCH_RESULTS)),
             base_path=base_path,
         )
-    if tool_name == "read_retained_source":
-        sha256 = str(arguments.get("sha256") or "")
-        req_chars = arguments.get("max_chars", DEFAULT_READ_CHARS)
-        req_offset = arguments.get("offset", 0)
-        chars = req_chars if isinstance(req_chars, int) and not isinstance(req_chars, bool) else DEFAULT_READ_CHARS
-        offset = req_offset if isinstance(req_offset, int) and not isinstance(req_offset, bool) else 0
-        capped = max(1, min(chars, MAX_READ_CHARS, max(1, remaining_chars)))
-        return read_retained_source(
-            expert_name,
-            sha256,
-            max_chars=capped,
-            offset=max(0, offset),
-            base_path=base_path,
-        )
-    return {"ok": False, "error": "unknown_tool", "tool": tool_name}
+    sha256 = str(arguments.get("sha256") or "")
+    req_chars = arguments.get("max_chars", DEFAULT_READ_CHARS)
+    req_offset = arguments.get("offset", 0)
+    chars = req_chars if isinstance(req_chars, int) and not isinstance(req_chars, bool) else DEFAULT_READ_CHARS
+    offset = req_offset if isinstance(req_offset, int) and not isinstance(req_offset, bool) else 0
+    capped = max(1, min(chars, MAX_READ_CHARS, max(1, remaining_chars)))
+    return read_retained_source(
+        expert_name,
+        sha256,
+        max_chars=capped,
+        offset=max(0, offset),
+        base_path=base_path,
+    )
 
 
 def _system_prompt(expert_name: str, max_rounds: int) -> str:
@@ -402,6 +513,7 @@ async def run_local_corpus_tool_loop(
     trace: list[dict[str, Any]] = []
     passages: list[dict[str, Any]] = []
     verified_shas: set[str] = set()
+    seen_calls: set[tuple[str, str]] = set()
     total_chars = 0
     rounds_used = 0
     summary = ""
@@ -425,6 +537,7 @@ async def run_local_corpus_tool_loop(
             args,
             base_path=base_path,
             remaining_chars=remaining,
+            seen_calls=seen_calls,
         )
         encoded, used_chars = _bounded_tool_payload(payload, remaining)
         total_chars += used_chars

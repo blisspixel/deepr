@@ -122,7 +122,7 @@ def test_exact_catalog_route_is_eligible(model: str) -> None:
 
 
 def test_route_requires_one_exact_upstream_tag() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     missing = evaluate_openrouter_endpoint_document(model, _document(model, tag="azure"))
     assert missing.catalog_eligible is False
     assert "one standard endpoint metadata record" in missing.failures[0]
@@ -136,7 +136,7 @@ def test_route_requires_one_exact_upstream_tag() -> None:
 
 
 def test_base_route_rejects_an_additional_non_tier_variant() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     sibling = _document(model).payload["data"]["endpoints"][0]  # type: ignore[index]
     proof = evaluate_openrouter_endpoint_document(
         model,
@@ -146,9 +146,9 @@ def test_base_route_rejects_an_additional_non_tier_variant() -> None:
     assert "one standard endpoint metadata record" in proof.failures[0]
 
 
-@pytest.mark.parametrize("suffix", ["fast", "flex", "priority"])
+@pytest.mark.parametrize("suffix", ["fast", "flex", "priority", "ultrafast"])
 def test_base_route_excludes_opt_in_service_tiers(suffix: str) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     tier = _document(model).payload["data"]["endpoints"][0]  # type: ignore[index]
     proof = evaluate_openrouter_endpoint_document(
         model,
@@ -169,14 +169,14 @@ def test_base_route_excludes_opt_in_service_tiers(suffix: str) -> None:
     ],
 )
 def test_route_fails_closed_on_endpoint_posture(changes: dict[str, Any], failure: str) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(model, _document(model, **changes))
     assert proof.catalog_eligible is False
     assert any(failure in item for item in proof.failures)
 
 
 def test_route_fails_when_base_price_exceeds_registered_cap() -> None:
-    model = "google/gemini-3.6-flash"
+    model = "google/gemini-3.8-flash"
     capability = OPENROUTER_CAPABILITIES[f"openrouter/{model}"]
     proof = evaluate_openrouter_endpoint_document(
         model,
@@ -192,7 +192,7 @@ def test_route_fails_when_base_price_exceeds_registered_cap() -> None:
 
 
 def test_route_fails_when_cache_write_price_exceeds_registered_cap() -> None:
-    model = "qwen/qwen3.8-flash"
+    model = "qwen/qwen4-max"
     capability = OPENROUTER_CAPABILITIES[f"openrouter/{model}"]
     proof = evaluate_openrouter_endpoint_document(
         model,
@@ -206,7 +206,7 @@ def test_route_fails_when_cache_write_price_exceeds_registered_cap() -> None:
 
 
 def test_route_fails_when_cache_read_price_exceeds_registered_cache_cap() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     capability = OPENROUTER_CAPABILITIES[f"openrouter/{model}"]
     proof = evaluate_openrouter_endpoint_document(
         model,
@@ -220,7 +220,7 @@ def test_route_fails_when_cache_read_price_exceeds_registered_cache_cap() -> Non
     ("changes", "failure"),
     [
         (
-            {"reasoning_price": OPENROUTER_CAPABILITIES["openrouter/openai/gpt-5.6-sol"].output_cost_per_1m + 0.01},
+            {"reasoning_price": OPENROUTER_CAPABILITIES["openrouter/openai/gpt-6.2-sol"].output_cost_per_1m + 0.01},
             "reasoning price",
         ),
         ({"request_price": 0.001}, "fixed request price"),
@@ -230,14 +230,14 @@ def test_route_fails_when_text_inference_price_bucket_exceeds_cap(
     changes: dict[str, Any],
     failure: str,
 ) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(model, _document(model, **changes))
     assert proof.catalog_eligible is False
     assert any(failure in item for item in proof.failures)
 
 
 def test_route_requires_metadata_cache_write_price_when_registered_as_source() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(
         model,
         _document(model, omit_cache_write_price=True),
@@ -249,9 +249,11 @@ def test_route_requires_metadata_cache_write_price_when_registered_as_source() -
 @pytest.mark.parametrize(
     ("model", "expected"),
     [
-        ("x-ai/grok-4.6", 0.0),
-        ("moonshotai/kimi-k3", 0.0),
-        ("deepseek/deepseek-v4-flash-0731", 0.44),
+        ("google/gemini-helium", 0.0),
+        ("x-ai/grok-4.7", 0.0),
+        ("moonshotai/kimi-k3.1-pro", 0.0),
+        ("qwen/qwen3.8-omni-flash", 0.15),
+        ("deepseek/deepseek-v4.1-flash-1214", 0.30),
     ],
 )
 def test_documented_cache_write_fallbacks_are_explicit(model: str, expected: float) -> None:
@@ -261,7 +263,7 @@ def test_documented_cache_write_fallbacks_are_explicit(model: str, expected: flo
 
 
 def test_reachable_override_uses_the_most_expensive_price() -> None:
-    model = "x-ai/grok-4.6"
+    model = "x-ai/grok-4.7"
     proof = evaluate_openrouter_endpoint_document(
         model,
         _document(
@@ -282,7 +284,7 @@ def test_reachable_override_uses_the_most_expensive_price() -> None:
 
 
 def test_reachable_override_uses_the_most_expensive_cache_write_price() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     capability = OPENROUTER_CAPABILITIES[f"openrouter/{model}"]
     write_price = (capability.cache_write_cost_per_1m or 0.0) + 1.0
     proof = evaluate_openrouter_endpoint_document(
@@ -308,20 +310,20 @@ def test_reachable_override_uses_the_most_expensive_cache_write_price() -> None:
         (
             "input_cache_read",
             _per_token(
-                (OPENROUTER_CAPABILITIES["openrouter/openai/gpt-5.6-sol"].cached_input_cost_per_1m or 0.0) + 0.01
+                (OPENROUTER_CAPABILITIES["openrouter/openai/gpt-6.2-sol"].cached_input_cost_per_1m or 0.0) + 0.01
             ),
             "cache-read price",
         ),
         (
             "internal_reasoning",
-            _per_token(OPENROUTER_CAPABILITIES["openrouter/openai/gpt-5.6-sol"].output_cost_per_1m + 0.01),
+            _per_token(OPENROUTER_CAPABILITIES["openrouter/openai/gpt-6.2-sol"].output_cost_per_1m + 0.01),
             "reasoning price",
         ),
         ("request", "0.001", "fixed request price"),
     ],
 )
 def test_reachable_override_checks_auxiliary_text_prices(field: str, value: str, failure: str) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(
         model,
         _document(model, overrides=[{"min_prompt_tokens": 100_000, field: value}]),
@@ -332,7 +334,7 @@ def test_reachable_override_checks_auxiliary_text_prices(field: str, value: str,
 
 @pytest.mark.parametrize("discount", [-0.1, 1.0, "0"])
 def test_route_rejects_unsafe_or_malformed_discount(discount: object) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     document = _document(model)
     document.payload["data"]["endpoints"][0]["pricing"]["discount"] = discount  # type: ignore[index]
     proof = evaluate_openrouter_endpoint_document(model, document)
@@ -341,7 +343,7 @@ def test_route_rejects_unsafe_or_malformed_discount(discount: object) -> None:
 
 
 def test_route_rejects_unclassified_pricing_field() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     document = _document(model)
     document.payload["data"]["endpoints"][0]["pricing"]["new_billable_unit"] = "0.01"  # type: ignore[index]
     proof = evaluate_openrouter_endpoint_document(model, document)
@@ -350,7 +352,7 @@ def test_route_rejects_unclassified_pricing_field() -> None:
 
 
 def test_unreachable_long_context_override_does_not_inflate_bounded_route() -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(
         model,
         _document(
@@ -372,11 +374,11 @@ def test_unreachable_long_context_override_does_not_inflate_bounded_route() -> N
     [
         {},
         {"data": {"id": "wrong/model", "endpoints": []}},
-        {"data": {"id": "openai/gpt-5.6-sol", "endpoints": "opaque"}},
+        {"data": {"id": "openai/gpt-6.2-sol", "endpoints": "opaque"}},
     ],
 )
 def test_malformed_documents_return_non_authorizing_proof(payload: object) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     proof = evaluate_openrouter_endpoint_document(
         model,
         FetchedOpenRouterDocument(payload=payload, source_sha256=_SOURCE_SHA256),
@@ -386,7 +388,7 @@ def test_malformed_documents_return_non_authorizing_proof(payload: object) -> No
 
 
 def test_catalog_check_continues_after_one_fetch_failure() -> None:
-    models = ("openai/gpt-5.6-sol", "qwen/qwen3.8-flash")
+    models = ("openai/gpt-6.2-sol", "qwen/qwen3.8-omni-flash")
 
     def fetcher(model: str) -> FetchedOpenRouterDocument:
         if model == models[0]:
@@ -398,7 +400,7 @@ def test_catalog_check_continues_after_one_fetch_failure() -> None:
     assert proofs[0].failures == ("metadata unavailable",)
 
 
-@pytest.mark.parametrize("models", [(), ("unknown/model",), ("openai/gpt-5.6-sol",) * 2])
+@pytest.mark.parametrize("models", [(), ("unknown/model",), ("openai/gpt-6.2-sol",) * 2])
 def test_catalog_check_rejects_invalid_model_sequences(models: tuple[str, ...]) -> None:
     with pytest.raises(OpenRouterCatalogCheckError):
         check_openrouter_catalog(models, fetcher=lambda model: _document(model))
@@ -424,7 +426,7 @@ class _FakeResponse:
 
 
 def test_fetch_is_public_bounded_and_closes_transport(monkeypatch: pytest.MonkeyPatch) -> None:
-    model = "openai/gpt-5.6-sol"
+    model = "openai/gpt-6.2-sol"
     raw = json.dumps(_document(model).payload).encode()
     response = _FakeResponse(raw, content_length=str(len(raw)))
     captured: dict[str, Any] = {}
@@ -438,7 +440,7 @@ def test_fetch_is_public_bounded_and_closes_transport(monkeypatch: pytest.Monkey
     monkeypatch.setattr("deepr.providers.openrouter_catalog_check.close_pinned_response", closed.append)
     document = fetch_openrouter_endpoint_document(model)
 
-    assert captured["url"].endswith("/openai/gpt-5.6-sol/endpoints")
+    assert captured["url"].endswith("/openai/gpt-6.2-sol/endpoints")
     assert captured["allow_redirects"] is False
     assert captured["stream"] is True
     assert "Authorization" not in captured["headers"]
@@ -464,14 +466,18 @@ def test_fetch_fails_closed_on_untrusted_response(
     monkeypatch.setattr("deepr.providers.openrouter_catalog_check.pinned_get", lambda *args, **kwargs: response)
     monkeypatch.setattr("deepr.providers.openrouter_catalog_check.close_pinned_response", lambda value: None)
     with pytest.raises(OpenRouterCatalogCheckError, match=message):
-        fetch_openrouter_endpoint_document("openai/gpt-5.6-sol")
+        fetch_openrouter_endpoint_document("openai/gpt-6.2-sol")
 
 
-def test_openrouter_sol_cap_matches_the_2026_11_03_openai_route() -> None:
-    capability = OPENROUTER_CAPABILITIES["openrouter/openai/gpt-5.6-sol"]
-    assert capability.input_cost_per_1m == 4.0
-    assert capability.output_cost_per_1m == 20.0
-    assert capability.cached_input_cost_per_1m == 0.4
-    assert capability.cache_write_cost_per_1m == 5.0
-    assert capability.cost_per_query == 0.4
+def test_openrouter_sol_cap_matches_the_live_openai_route() -> None:
+    capability = OPENROUTER_CAPABILITIES["openrouter/openai/gpt-6.2-sol"]
+    assert capability.input_cost_per_1m == 2.0
+    assert capability.output_cost_per_1m == 10.0
+    assert capability.cached_input_cost_per_1m == 0.1
+    assert capability.cache_write_cost_per_1m == 2.5
+    assert capability.cost_per_query == 0.2
     assert capability.preview_only is True
+
+    legacy = OPENROUTER_CAPABILITIES["openrouter/openai/gpt-5.6-sol"]
+    assert legacy.deprecated is True
+    assert legacy.successor == "openrouter/openai/gpt-6.2-sol"

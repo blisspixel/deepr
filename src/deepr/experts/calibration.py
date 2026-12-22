@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -88,6 +88,14 @@ class CalibrationReport:
     methodology_version: str = CALIBRATION_METHODOLOGY_VERSION
     notes: list[str] = field(default_factory=list)
     generated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    brier_score: float = 0.0
+    brier_score_platt: float = 0.0
+    brier_skill_score: float | None = None
+    brier_reliability: float = 0.0
+    brier_resolution: float = 0.0
+    brier_uncertainty: float = 0.0
+    log_loss: float = 0.0
+    adaptive_ece: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +104,16 @@ class CalibrationReport:
             "grounded_rate": round(self.grounded_rate, 3),
             "ece": round(self.ece, 4),
             "ece_platt": round(self.ece_platt, 4),
+            "adaptive_ece": round(self.adaptive_ece, 4),
+            "brier_score": round(self.brier_score, 4),
+            "brier_score_platt": round(self.brier_score_platt, 4),
+            "brier_skill_score": (round(self.brier_skill_score, 4) if self.brier_skill_score is not None else None),
+            "brier_decomposition": {
+                "reliability": round(self.brier_reliability, 4),
+                "resolution": round(self.brier_resolution, 4),
+                "uncertainty": round(self.brier_uncertainty, 4),
+            },
+            "log_loss": round(self.log_loss, 4),
             "platt": {"a": round(self.platt_a, 4), "b": round(self.platt_b, 4)},
             "derived_threshold": (round(self.derived_threshold, 3) if self.derived_threshold is not None else None),
             "target_grounding": self.target_grounding,
@@ -147,6 +165,72 @@ def expected_calibration_error(pairs: list[Pair], n_bins: int = 10) -> float:
         return 0.0
     total = len(pairs)
     return sum((b.count / total) * abs(b.mean_predicted - b.observed_rate) for b in calibration_curve(pairs, n_bins))
+
+
+def brier_score(pairs: Sequence[Pair]) -> float:
+    """Compute proper quadratic scoring rule (lower is better; 0.0 is perfect)."""
+    if not pairs:
+        return 0.0
+    conf = np.array([p for p, _ in pairs], dtype=float)
+    grounded = np.array([1.0 if g else 0.0 for _, g in pairs], dtype=float)
+    return float(np.mean((conf - grounded) ** 2))
+
+
+def brier_decomposition(pairs: Sequence[Pair], n_bins: int = 10) -> tuple[float, float, float]:
+    """Compute Murphy (1973) reliability, resolution, and uncertainty decomposition.
+
+    For discrete binned forecasts, reliability - resolution + uncertainty equals
+    the binned Brier score identically. Uncertainty equals o_bar * (1 - o_bar).
+    """
+    if not pairs:
+        return 0.0, 0.0, 0.0
+    total = len(pairs)
+    base_rate = sum(1.0 for _, g in pairs if g) / total
+    uncertainty = base_rate * (1.0 - base_rate)
+    bins = calibration_curve(list(pairs), n_bins)
+    reliability = sum((b.count / total) * ((b.mean_predicted - b.observed_rate) ** 2) for b in bins)
+    resolution = sum((b.count / total) * ((b.observed_rate - base_rate) ** 2) for b in bins)
+    return float(reliability), float(resolution), float(uncertainty)
+
+
+def brier_skill_score(pairs: Sequence[Pair]) -> float | None:
+    """Compute Brier Skill Score (1 - BS / uncertainty); None if base rate is constant."""
+    if not pairs:
+        return None
+    base_rate = sum(1.0 for _, g in pairs if g) / len(pairs)
+    uncertainty = base_rate * (1.0 - base_rate)
+    if uncertainty <= 0.0:
+        return None
+    return float(1.0 - (brier_score(pairs) / uncertainty))
+
+
+def log_loss(pairs: Sequence[Pair], *, eps: float = 1e-15) -> float:
+    """Compute strictly proper negative log-likelihood over bounded probabilities."""
+    if not pairs:
+        return 0.0
+    conf = np.clip(np.array([p for p, _ in pairs], dtype=float), eps, 1.0 - eps)
+    grounded = np.array([1.0 if g else 0.0 for _, g in pairs], dtype=float)
+    return float(-np.mean(grounded * np.log(conf) + (1.0 - grounded) * np.log(1.0 - conf)))
+
+
+def adaptive_ece(pairs: Sequence[Pair], n_bins: int = 10) -> float:
+    """Compute equal-mass quantile ECE (Nixon et al. 2019), immune to empty bins."""
+    if not pairs:
+        return 0.0
+    ordered = sorted(pairs, key=lambda item: item[0])
+    total = len(ordered)
+    k = max(1, min(int(n_bins), total))
+    conf = np.array([p for p, _ in ordered], dtype=float)
+    grounded = np.array([1.0 if g else 0.0 for _, g in ordered], dtype=float)
+    conf_chunks = np.array_split(conf, k)
+    ground_chunks = np.array_split(grounded, k)
+    return float(
+        sum(
+            (len(c_chunk) / total) * abs(float(c_chunk.mean()) - float(g_chunk.mean()))
+            for c_chunk, g_chunk in zip(conf_chunks, ground_chunks, strict=True)
+            if len(c_chunk) > 0
+        )
+    )
 
 
 def fit_platt(pairs: list[Pair], *, iterations: int = 100, ridge: float = 1e-6) -> tuple[float, float]:
@@ -289,7 +373,10 @@ def render_calibration_markdown(report: CalibrationReport, *, model: str) -> str
         f"- Samples: {report.sample_size}",
         f"- Grounded rate: {report.grounded_rate:.1%}",
         f"- Expected calibration error (ECE): {report.ece:.3f} (lower is better; 0 = perfect)",
+        f"- Adaptive ECE (equal-mass quantiles): {report.adaptive_ece:.3f}",
         f"- ECE after Platt scaling: {report.ece_platt:.3f}",
+        f"- Brier score (raw / Platt): {report.brier_score:.4f} / {report.brier_score_platt:.4f}",
+        f"- Log-loss (NLL): {report.log_loss:.4f}",
         f"- Derived absorb threshold (>= {report.target_grounding:.0%} grounded): {threshold}",
         f"- Extraction precision / recall / F1 @ {report.decision_threshold}: "
         f"{report.precision:.2f} / {report.recall:.2f} / {report.f1:.2f}",
@@ -357,10 +444,16 @@ def measure_calibration(
     grounded_rate = sum(1 for _, g in pairs if g) / n
     bins = calibration_curve(pairs, n_bins)
     ece = expected_calibration_error(pairs, n_bins)
+    ada_ece = adaptive_ece(pairs, n_bins)
+    bs = brier_score(pairs)
+    bss = brier_skill_score(pairs)
+    rel, res, unc = brier_decomposition(pairs, n_bins)
+    nll = log_loss(pairs)
 
     platt_a, platt_b = fit_platt(pairs)
     calibrated = [(float(_sigmoid(np.array([platt_a * c + platt_b]))[0]), g) for c, g in pairs]
     ece_platt = expected_calibration_error(calibrated, n_bins)
+    bs_platt = brier_score(calibrated)
     derived = derive_threshold(platt_a, platt_b, target_grounding)
 
     precision, recall, f1 = precision_recall_f1(pairs, decision_threshold)
@@ -385,4 +478,12 @@ def measure_calibration(
         f1=f1,
         decision_threshold=decision_threshold,
         notes=notes,
+        brier_score=bs,
+        brier_score_platt=bs_platt,
+        brier_skill_score=bss,
+        brier_reliability=rel,
+        brier_resolution=res,
+        brier_uncertainty=unc,
+        log_loss=nll,
+        adaptive_ece=ada_ece,
     )
