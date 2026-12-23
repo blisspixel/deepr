@@ -9,7 +9,7 @@ Feature: mcp-client-agent-interop
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -266,50 +266,129 @@ def _extract_distillr_lineage(
     return {k: v for k, v in lineage.items() if v not in ("", [], {})}
 
 
+def _video_discovery_and_evidence_fields(
+    row: Mapping[str, Any],
+    data: Mapping[str, Any],
+    *,
+    source_kind: str,
+    has_text: bool,
+) -> tuple[dict[str, Any], dict[str, Any], bool]:
+    """Separate discovery/popularity signals from transcript/speaker passage provenance (#315)."""
+    discovery_fields: dict[str, Any] = {}
+    for key in ("video_id", "video_url", "recommendation_permalink", "recommendation_date", "selected_reason"):
+        if val := _clean_str(row.get(key) or data.get(key)):
+            discovery_fields[key] = val
+    rec_count = row.get("recommendation_count") if "recommendation_count" in row else data.get("recommendation_count")
+    if type(rec_count) is int and rec_count >= 0:
+        discovery_fields["recommendation_count"] = rec_count
+
+    evidence_fields: dict[str, Any] = {}
+    for key in ("speaker", "timestamp", "locator"):
+        if val := _clean_str(row.get(key) or data.get(key)):
+            evidence_fields[key] = val
+    missing_transcript = bool(row.get("missing_transcript")) or (
+        source_kind in {"video", "transcript"} and not has_text
+    )
+    if missing_transcript:
+        evidence_fields["transcript_present"] = False
+    elif has_text and (source_kind in {"video", "transcript"} or evidence_fields):
+        evidence_fields["transcript_present"] = True
+    return discovery_fields, evidence_fields, missing_transcript
+
+
+def _stage_distillr_entry(entry: Any, *, key: str, data: Mapping[str, Any], topic: str, tool: str) -> AbsorbedFinding:
+    row = entry if isinstance(entry, dict) else {}
+    content = row.get("text") if isinstance(entry, dict) else entry
+    has_text = isinstance(content, str) and bool(content.strip())
+    display_fields = (content, row.get("preview"), row.get("title"), row.get("path"))
+    summary = next((value for value in display_fields if isinstance(value, str) and value.strip()), "Metadata only")
+    if not isinstance(entry, (str, dict)):
+        summary = str(entry)
+    kinds = {
+        value.strip() for value in (row.get("source_type"), row.get("kind")) if isinstance(value, str) and value.strip()
+    }
+    provenance: dict[str, Any] = {"topic": topic, "entry": entry}
+    if "content_sha256_meaning" in data:
+        provenance["content_sha256_meaning"] = data["content_sha256_meaning"]
+    source_kind = kinds.pop() if len(kinds) == 1 else "unknown"
+    artifact_digest = _extract_artifact_digest(row, data)
+    discovery_fields, evidence_fields, missing_transcript = _video_discovery_and_evidence_fields(
+        row, data, source_kind=source_kind, has_text=has_text
+    )
+    verification = _extract_verification_limits(row, data, artifact_digest=artifact_digest)
+    if missing_transcript:
+        omissions = list(verification.get("omissions") or [])
+        if "missing_transcript_evidence" not in omissions:
+            omissions.append("missing_transcript_evidence")
+        verification = {**verification, "omissions": omissions}
+        if verification.get("status") == "complete":
+            verification["status"] = "partial"
+    lineage = _extract_distillr_lineage(row, data, source_kind=source_kind, artifact_digest=artifact_digest)
+    if discovery_fields:
+        lineage["discovery"] = discovery_fields
+    if evidence_fields:
+        lineage["evidence"] = evidence_fields
+    discovery = key == "results" or not has_text or missing_transcript
+    return AbsorbedFinding(
+        text=str(summary)[:300],
+        category="discovery" if discovery else "source_material",
+        confidence=None,
+        source_type=source_kind,
+        source_tool=tool,
+        raw_data=provenance,
+        verification=verification,
+        lineage=lineage,
+    )
+
+
 def _distillr_entries(data: dict[str, Any], topic: str, tool: str) -> list[AbsorbedFinding]:
     """Stage the first populated list, keeping artifact metadata out of passage text."""
     for key in ("insights", "key_findings", "findings", "results", "items"):
         entries = data.get(key)
         if isinstance(entries, list) and entries:
-            break
-    else:
-        return []
+            return [
+                _stage_distillr_entry(entry, key=key, data=data, topic=topic, tool=tool)
+                for entry in entries[:10]
+                if entry
+            ]
+    return []
 
-    staged = []
-    for entry in entries[:10]:
-        if not entry:
-            continue
-        row = entry if isinstance(entry, dict) else {}
-        content = row.get("text") if isinstance(entry, dict) else entry
-        has_text = isinstance(content, str) and bool(content.strip())
-        discovery = key == "results" or not has_text
-        display_fields = (content, row.get("preview"), row.get("title"), row.get("path"))
-        summary = next((value for value in display_fields if isinstance(value, str) and value.strip()), "Metadata only")
-        if not isinstance(entry, (str, dict)):
-            summary = str(entry)
-        kinds = {
-            value.strip()
-            for value in (row.get("source_type"), row.get("kind"))
-            if isinstance(value, str) and value.strip()
-        }
-        provenance = {"topic": topic, "entry": entry}
-        if "content_sha256_meaning" in data:
-            provenance["content_sha256_meaning"] = data["content_sha256_meaning"]
-        source_kind = kinds.pop() if len(kinds) == 1 else "unknown"
-        artifact_digest = _extract_artifact_digest(row, data)
-        staged.append(
-            AbsorbedFinding(
-                text=str(summary)[:300],
-                category="discovery" if discovery else "source_material",
-                confidence=None,
-                source_type=source_kind,
-                source_tool=tool,
-                raw_data=provenance,
-                verification=_extract_verification_limits(row, data, artifact_digest=artifact_digest),
-                lineage=_extract_distillr_lineage(row, data, source_kind=source_kind, artifact_digest=artifact_digest),
-            )
+
+def summarize_distillr_evidence_origins(findings: Sequence[AbsorbedFinding]) -> dict[str, Any]:
+    """Deduplicate repeated recommendations/comments pointing at one underlying video or origin (#315)."""
+    seen_origins: set[str] = set()
+    recommendation_only_count = 0
+    missing_transcript_count = 0
+    duplicate_origin_mentions = 0
+    for item in findings:
+        lineage = item.lineage if isinstance(item.lineage, Mapping) else {}
+        discovery = lineage.get("discovery") if isinstance(lineage.get("discovery"), Mapping) else {}
+        evidence = lineage.get("evidence") if isinstance(lineage.get("evidence"), Mapping) else {}
+        if item.category == "discovery" or item.source_type == "recommendation":
+            recommendation_only_count += 1
+        if evidence.get("transcript_present") is False or "missing_transcript_evidence" in (
+            item.verification.get("omissions") or []
+        ):
+            missing_transcript_count += 1
+        origin_key = (
+            _clean_str(discovery.get("video_url"))
+            or _clean_str(discovery.get("video_id"))
+            or _clean_str(lineage.get("origin"))
+            or _clean_str(lineage.get("artifact_digest"))
         )
-    return staged
+        if not origin_key or item.category == "discovery":
+            continue
+        if origin_key in seen_origins:
+            duplicate_origin_mentions += 1
+        else:
+            seen_origins.add(origin_key)
+    return {
+        "total_findings": len(findings),
+        "independent_evidence_origins": len(seen_origins),
+        "duplicate_origin_mentions": duplicate_origin_mentions,
+        "recommendation_only_count": recommendation_only_count,
+        "missing_transcript_count": missing_transcript_count,
+    }
 
 
 def _distillr_ingestion_counts(data: dict[str, Any]) -> dict[str, int]:
