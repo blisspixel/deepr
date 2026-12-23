@@ -17,6 +17,7 @@ class StagedAbsorption:
     conflict: Belief | None = None
     verification: str = "lexical_unverified"
     merge_target: tuple[str, str] | None = None
+    source_refs: tuple[str, ...] = ()
     candidate_identity: tuple[str, str] = field(init=False)
 
     def __post_init__(self) -> None:
@@ -89,7 +90,7 @@ def commit_staged_absorptions(
             committed_ids.append(stored.id)
             committed_by_staged_id[item.belief.id] = stored
             outcome = "merged" if stored.id in pre_ids else "added"
-            absorbed.append(AbsorbedClaim(stored.claim, stored.confidence, stored.id, outcome))
+            absorbed.append(AbsorbedClaim(stored.claim, stored.confidence, stored.id, outcome, list(item.source_refs)))
     except Exception as exc:
         raise ReportAbsorberCommitError(
             "Belief commit failed after verification",

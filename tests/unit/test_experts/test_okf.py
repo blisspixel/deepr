@@ -395,3 +395,99 @@ def test_build_okf_ingestion_corpus_rejects_bundle_without_concepts(tmp_path):
 
     with pytest.raises(ValueError, match="No OKF concept"):
         build_okf_ingestion_corpus(tmp_path)
+
+
+def test_build_okf_ingestion_units_packs_concepts_and_maps_replay_catalog(tmp_path):
+    from deepr.experts.okf import build_okf_ingestion_units
+
+    store = _store(tmp_path)
+    topics = ["raft", "tls", "sqlite", "oauth", "dns", "grpc", "wasm", "ebpf", "quic", "cuda"]
+    for idx, topic in enumerate(topics, 1):
+        store.add_belief(
+            Belief(
+                claim=f"Protocol {topic.upper()} service {idx} verifies session nonce-{idx} before dispatch.",
+                confidence=0.84,
+                domain=topic,
+                evidence_refs=[
+                    f"https://docs.example.org/{topic}/v{idx}",
+                    f"https://specs.example.net/{topic}/r{idx}",
+                ],
+            ),
+            check_conflicts=False,
+        )
+    output = tmp_path / "okf"
+    write_okf_bundle(build_okf_bundle(_profile(), store, manifest=_manifest()), output)
+
+    plan = build_okf_ingestion_units(output, max_unit_chars=9_000, max_unit_concepts=4)
+
+    assert plan.concept_count == 12
+    cataloged_units = [u for u in plan.units if u.source_ref_catalog is not None]
+    uncataloged_units = [u for u in plan.units if u.source_ref_catalog is None]
+    assert len(cataloged_units) == 3
+    assert len(uncataloged_units) == 1
+    assert sorted(plan.uncataloged_concepts) == ["contested.md", "gaps.md"]
+    assert sum(len(u.concept_paths) for u in cataloged_units) == 10
+    for unit in cataloged_units:
+        assert unit.source_ref_catalog
+        for label, pointer in unit.source_ref_catalog.items():
+            assert label.startswith("S")
+            assert not any(ch.isspace() for ch in pointer)
+            assert pointer.startswith(f"okf:{plan.bundle_digest}:")
+            assert "#" in pointer
+            assert f"[{label}]" in unit.report_text
+
+
+def test_build_okf_ingestion_units_handles_distillr_shapes_empty_bodies_and_malformed_sources(tmp_path):
+    from deepr.experts.okf import build_okf_ingestion_units
+
+    (tmp_path / "index.md").write_text("---\nokf_version: '0.2'\n---\n# Index\n", encoding="utf-8")
+    (tmp_path / "alpha.md").write_text(
+        "---\n"
+        "type: Concept\n"
+        "title: Alpha Distillr Concept\n"
+        "sources:\n"
+        "  - id: src one\n"
+        "    resource: https://distillr.example.test/alpha\n"
+        "  - https://distillr.example.test/beta\n"
+        "  - {missing_resource: true}\n"
+        "  - 42\n"
+        "---\n"
+        "Distillr extracted claim body.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "empty.md").write_text(
+        "---\ntype: Concept\ntitle: Empty Concept\nsources:\n  - id: s0\n    resource: https://example.org/0\n---\n"
+        "<!-- banner only -->\n   \n",
+        encoding="utf-8",
+    )
+    (tmp_path / "nosrc.md").write_text(
+        "---\ntype: Concept\ntitle: Sourceless Concept\nsources:\n  - {bad: 1}\n---\nUnsourced note body.\n",
+        encoding="utf-8",
+    )
+
+    plan = build_okf_ingestion_units(tmp_path)
+
+    assert plan.concept_count == 3
+    assert [item.to_dict() for item in plan.skipped_concepts] == [{"path": "empty.md", "reason": "no_body"}]
+    assert plan.uncataloged_concepts == ("nosrc.md",)
+    cataloged = [u for u in plan.units if u.source_ref_catalog is not None]
+    assert len(cataloged) == 1
+    assert set(cataloged[0].source_ref_catalog or {}) == {"S1", "S2"}
+    values = sorted((cataloged[0].source_ref_catalog or {}).values())
+    assert any(val.endswith("#src-one") for val in values)
+    assert any("#s-" in val for val in values)
+
+
+def test_independent_source_count_collapses_same_bundle_okf_pointers():
+    from deepr.experts.belief_support import independent_source_count, trust_ceiling
+
+    same_bundle_refs = [f"okf:deadbeef1234:c{i:02d}#source-{i}" for i in range(6)] + ["report:okf:bundle:deadbeef1234"]
+    count_one = independent_source_count(same_bundle_refs)
+    assert count_one == 1
+    assert trust_ceiling("tertiary", count_one) == 0.60
+
+    two_bundles = [*same_bundle_refs, "okf:cafe99998888:c01#source-1"]
+    assert independent_source_count(two_bundles) == 2
+    assert trust_ceiling("tertiary", independent_source_count(two_bundles)) == 0.80
+
+    assert independent_source_count(["okf:concept"]) == 1

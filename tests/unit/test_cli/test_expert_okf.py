@@ -173,3 +173,218 @@ def test_absorb_okf_accepted_write_advances_both_freshness_fields(monkeypatch, t
     assert captured["saved"] is profile
     assert profile.knowledge_cutoff_date == absorption.generated_at
     assert profile.last_knowledge_refresh == absorption.generated_at
+
+
+def test_absorb_okf_roundtrip_more_than_25_beliefs_preserves_replay_pointers_and_tertiary_cap(monkeypatch, tmp_path):
+    import json as json_lib
+    import re
+    from types import SimpleNamespace
+
+    from deepr.cli.commands.semantic import expert_okf
+    from deepr.experts.semantic_model_gate import _mark_zero_dollar_client
+
+    src_profile = ExpertProfile(name="Source OKF", vector_store_id="local-only:src", domain="systems")
+    src_store = BeliefStore("Source OKF", storage_dir=tmp_path / "src_beliefs")
+    domains = [
+        "raft",
+        "tls",
+        "sqlite",
+        "oauth",
+        "dns",
+        "grpc",
+        "wasm",
+        "ebpf",
+        "quic",
+        "cuda",
+        "avx",
+        "zlib",
+        "yaml",
+        "cron",
+        "ldap",
+        "imap",
+        "smtp",
+        "bgpv4",
+        "sctp",
+        "rdma",
+        "nvme",
+        "btrfs",
+        "lvm2",
+        "cgroup",
+        "seccomp",
+        "apparmor",
+        "oidc",
+        "saml",
+        "webauthn",
+        "kerberos",
+    ]
+    for idx, topic in enumerate(domains, 1):
+        src_store.add_belief(
+            Belief(
+                claim=f"Protocol {topic.upper()} module {idx} enforces signature token-{idx} during startup.",
+                confidence=0.85,
+                domain=topic,
+                evidence_refs=[
+                    f"https://docs.example.org/{topic}/v{idx}",
+                    f"https://spec.example.net/{topic}/rfc-{idx}",
+                ],
+            ),
+            check_conflicts=False,
+        )
+    okf_dir = tmp_path / "okf_30"
+    write_okf_bundle(build_okf_bundle(src_profile, src_store, manifest=src_profile.get_manifest()), okf_dir)
+
+    dst_profile = ExpertProfile(
+        name="Target OKF",
+        vector_store_id="local-only:dst",
+        domain="systems",
+        provider="local",
+        model="qwen3.8:27b",
+    )
+    dst_store = BeliefStore("Target OKF", storage_dir=tmp_path / "dst_beliefs")
+    dst_expert_store = SimpleNamespace(load=lambda _n: dst_profile, save=lambda _p: None)
+
+    class FakeCompletions:
+        def __init__(self):
+            self.loops = set()
+
+        async def create(self, **kwargs):
+            import asyncio
+
+            self.loops.add(id(asyncio.get_running_loop()))
+            user_prompt = kwargs["messages"][1]["content"]
+            claims = []
+            sections = user_prompt.split("## OKF concept:")[1:]
+            for section in sections:
+                if "enforces signature" not in section:
+                    continue
+                m_claim = re.search(
+                    r"(Protocol [A-Z0-9]+ module \d+ enforces signature token-\d+ during startup\.)", section
+                )
+                labels = re.findall(r"- \[(S\d+)\]", section)
+                if m_claim and labels:
+                    claims.append(
+                        {
+                            "statement": m_claim.group(1),
+                            "confidence": 0.85,
+                            "evidence": [m_claim.group(1)],
+                            "source_refs": labels,
+                        }
+                    )
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=json_lib.dumps({"claims": claims})))],
+                usage=None,
+            )
+
+    completions = FakeCompletions()
+    fake_client = _mark_zero_dollar_client(
+        SimpleNamespace(chat=SimpleNamespace(completions=completions)),
+        capacity_source="local",
+    )
+
+    from deepr.experts.report_absorber import ReportAbsorber
+
+    monkeypatch.setattr(expert_okf, "_load_expert_or_exit", lambda _n: (dst_expert_store, dst_profile))
+    monkeypatch.setattr(
+        expert_okf,
+        "_make_absorber_or_exit",
+        lambda loaded_profile, **kwargs: (
+            ReportAbsorber(
+                loaded_profile, belief_store=dst_store, model="qwen3.8:27b", client=fake_client, estimated_cost=0.0
+            ),
+            "$0",
+        ),
+    )
+
+    result = CliRunner().invoke(
+        cli,
+        ["expert", "absorb-okf", "Target OKF", str(okf_dir), "--local", "--yes", "--json"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert len(completions.loops) == 1
+    payload = json.loads(result.output)
+    assert payload["coverage"]["concepts_total"] == 32
+    assert payload["coverage"]["concepts_read"] == 32
+    assert payload["coverage"]["units_absorbed"] >= 5
+    assert payload["absorption"]["absorbed_count"] == 30
+    assert payload["coverage"]["pointers_per_belief"]["beliefs_with_pointers"] == 30
+    assert payload["coverage"]["pointers_per_belief"]["min"] == 2
+    assert payload["coverage"]["missing_provenance_refusals"] == 0
+    assert len(dst_store.beliefs) == 30
+    for belief in dst_store.beliefs.values():
+        replay_ptrs = [ref for ref in belief.supporting_refs if ref.startswith("okf:") and "#" in ref]
+        assert len(replay_ptrs) == 2
+        assert belief.trust_class == "tertiary"
+        assert belief._independent_source_count() == 1
+        assert belief._trust_ceiling() == 0.60
+        assert belief.get_current_confidence() <= 0.60
+
+
+def test_absorb_okf_respects_cumulative_budget_and_quotes_plan_in_prompt(monkeypatch, tmp_path):
+    from deepr.cli.commands.semantic import expert_okf
+
+    src_profile = ExpertProfile(name="Budget OKF", vector_store_id="local-only:src", domain="ai")
+    src_store = BeliefStore("Budget OKF", storage_dir=tmp_path / "src_budget")
+    for idx in range(10):
+        src_store.add_belief(
+            Belief(
+                claim=f"Budgeted module {idx} checks token {idx} across distinct domain alpha-{idx}.",
+                confidence=0.85,
+                domain=f"d{idx}",
+                evidence_refs=[f"https://example.org/budget/{idx}"],
+            ),
+            check_conflicts=False,
+        )
+    okf_dir = tmp_path / "okf_budget"
+    write_okf_bundle(build_okf_bundle(src_profile, src_store, manifest=src_profile.get_manifest()), okf_dir)
+
+    dst_profile = ExpertProfile(name="Budget Target", vector_store_id="vs-budget", domain="ai")
+    saved_costs = []
+    dst_store = SimpleNamespace(save=lambda p: saved_costs.append(p.total_research_cost))
+    seen_calls = []
+
+    class FakeMeteredAbsorber:
+        estimated_cost = 0.03
+
+        async def absorb(self, report_id, report_text, *, min_confidence, dry_run, budget, source_ref_catalog=None):
+            seen_calls.append((report_id, budget, bool(source_ref_catalog)))
+            return AbsorptionResult(
+                expert_name="Budget Target",
+                report_id=report_id,
+                dry_run=dry_run,
+                total_candidates=1,
+                absorbed=[
+                    AbsorbedClaim(
+                        "Claim", 0.85, f"b-{len(seen_calls)}", "added", list((source_ref_catalog or {}).values())[:1]
+                    )
+                ],
+                estimated_cost=0.03,
+                actual_cost=0.03,
+                budget=budget,
+            )
+
+    monkeypatch.setattr(expert_okf, "_load_expert_or_exit", lambda _n: (dst_store, dst_profile))
+    monkeypatch.setattr(expert_okf, "_make_absorber_or_exit", lambda *a, **kw: (FakeMeteredAbsorber(), "~$0.03"))
+
+    # Decline confirmation first to verify unit + concept counts appear in prompt
+    cancelled = CliRunner().invoke(
+        cli,
+        ["expert", "absorb-okf", "Budget Target", str(okf_dir), "--api", "--budget", "0.05"],
+        input="n\n",
+    )
+    assert cancelled.exit_code == 0
+    assert "unit(s)" in cancelled.output
+    assert "concept(s)" in cancelled.output
+
+    result = CliRunner().invoke(
+        cli,
+        ["expert", "absorb-okf", "Budget Target", str(okf_dir), "--api", "--budget", "0.05", "--yes", "--json"],
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output)
+    assert len(seen_calls) == 1
+    assert payload["coverage"]["units_absorbed"] == 1
+    over_budget_skips = [item for item in payload["coverage"]["concepts_skipped"] if item["reason"] == "over_budget"]
+    assert len(over_budget_skips) == 4
+    assert abs(dst_profile.total_research_cost - 0.03) < 1e-9
+    assert len(saved_costs) == 1

@@ -34,6 +34,20 @@ def canonical_url_source_key(token: str) -> str | None:
     return f"url:{canonical}" if canonical else None
 
 
+def _okf_bundle_origin_key(lower_token: str) -> str | None:
+    """Collapse replayable OKF pointers and report markers to one origin per bundle."""
+    if lower_token.startswith("okf:"):
+        parts = lower_token.split(":")
+        if len(parts) >= 3 and parts[1] and "#" in ":".join(parts[2:]):
+            return f"okf_bundle:{parts[1]}"
+        return None
+    if lower_token.startswith("report:okf:"):
+        parts = lower_token.split(":")
+        if len(parts) >= 4 and parts[3]:
+            return f"okf_bundle:{parts[3]}"
+    return None
+
+
 def independent_source_count(refs: list[str]) -> int:
     """Count compact identifiers once, excluding quotes and attribution metadata."""
     keys: set[str] = set()
@@ -43,13 +57,16 @@ def independent_source_count(refs: list[str]) -> int:
         token = ref.strip()
         if not token or any(ch.isspace() for ch in token):
             continue
-        if token.lower().startswith(("conflicting:", "attribution:")):
+        lower = token.lower()
+        if lower.startswith(("conflicting:", "attribution:")):
             continue
-        if _URL_SCHEME_RE.match(token):
+        if bundle_key := _okf_bundle_origin_key(lower):
+            keys.add(bundle_key)
+        elif _URL_SCHEME_RE.match(token):
             if source := canonical_url_source_key(token):
                 keys.add(source)
         else:
-            keys.add(token.lower())
+            keys.add(lower)
     return len(keys)
 
 

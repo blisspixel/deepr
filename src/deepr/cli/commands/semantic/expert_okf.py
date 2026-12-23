@@ -24,10 +24,10 @@ def _load_expert_or_exit(name: str):
 
 
 def _build_okf_corpus_or_exit(path: str):
-    from deepr.experts.okf import build_okf_ingestion_corpus
+    from deepr.experts.okf import build_okf_ingestion_units
 
     try:
-        return build_okf_ingestion_corpus(Path(path))
+        return build_okf_ingestion_units(Path(path))
     except ValueError as exc:
         print_error(str(exc))
         sys.exit(2)
@@ -62,15 +62,133 @@ def _make_absorber_or_exit(profile, *, use_local: bool, model: str | None):
     return absorber, f"$0 (local model {local_model})"
 
 
-def _run_okf_absorb_or_exit(
-    absorber,
+def _absorber_accepts_source_catalog(absorber) -> bool:
+    import inspect
+
+    try:
+        sig = inspect.signature(absorber.absorb)
+    except (TypeError, ValueError):
+        return True
+    return "source_ref_catalog" in sig.parameters or any(
+        param.kind == inspect.Parameter.VAR_KEYWORD for param in sig.parameters.values()
+    )
+
+
+def _record_okf_cost_error(exc, settled_so_far: float, profile, store) -> None:
+    increment = settled_so_far + float(getattr(exc, "actual_cost", 0.0) or 0.0)
+    if increment > 0:
+        profile.total_research_cost += increment
+        store.save(profile)
+    print_error(str(exc))
+    sys.exit(2)
+
+
+def _pointer_counts(absorbed, absorber, *, dry_run: bool) -> list[int]:
+    beliefs = getattr(getattr(absorber, "belief_store", None), "beliefs", {}) or {}
+    counts: list[int] = []
+    for claim in absorbed:
+        refs = list(getattr(claim, "source_refs", ()) or ())
+        if not refs and not dry_run:
+            stored = beliefs.get(getattr(claim, "belief_id", ""))
+            if stored is not None:
+                refs = [ref for ref in stored.supporting_refs if str(ref).startswith("okf:") and "#" in str(ref)]
+        counts.append(len(refs))
+    return counts
+
+
+def _summarize_okf_coverage(
     corpus,
+    unit_records: list[dict[str, object]],
+    absorbed: list[object],
+    rejected: list[object],
+    skipped_budget: list[dict[str, str]],
+    absorber,
     *,
-    min_confidence: float,
+    dry_run: bool,
+) -> dict[str, object]:
+    skipped_base = [item.to_dict() for item in getattr(corpus, "skipped_concepts", ())]
+    counts = _pointer_counts(absorbed, absorber, dry_run=dry_run)
+    with_ptrs = sum(1 for n in counts if n > 0)
+    refusals = sum(1 for item in rejected if getattr(item, "reason", "") == "missing_replayable_provenance")
+    return {
+        "concepts_total": getattr(corpus, "concept_count", 0),
+        "concepts_read": sum(len(list(rec["concepts"])) for rec in unit_records),
+        "concepts_skipped": [*skipped_base, *skipped_budget],
+        "units_count": len(getattr(corpus, "units", ())),
+        "units_absorbed": len(unit_records),
+        "uncataloged_concepts": list(getattr(corpus, "uncataloged_concepts", ())),
+        "candidates_per_unit": [
+            {"unit_id": rec["unit_id"], "candidates": rec["candidates"], "concepts": rec["concepts"]}
+            for rec in unit_records
+        ],
+        "admitted_per_unit": [
+            {"unit_id": rec["unit_id"], "absorbed": rec["absorbed"], "flagged": rec["flagged"]} for rec in unit_records
+        ],
+        "pointers_per_belief": {
+            "beliefs_with_pointers": with_ptrs,
+            "min": min(counts) if counts else 0,
+            "max": max(counts) if counts else 0,
+            "avg": round(sum(counts) / len(counts), 3) if counts else 0.0,
+            "total": sum(counts),
+        },
+        "missing_provenance_refusals": refusals,
+    }
+
+
+def _aggregate_okf_unit_results(
+    *,
+    corpus,
+    absorber,
+    profile,
     dry_run: bool,
     budget: float,
-    profile,
-    store,
+    raw_results: list[tuple[object, object]],
+    unit_records: list[dict[str, object]],
+    skipped_budget: list[dict[str, str]],
+    estimated_total: float,
+    settled_total: float,
+):
+    from deepr.experts.report_absorber import AbsorptionResult
+
+    coverage = _summarize_okf_coverage(
+        corpus,
+        unit_records,
+        [claim for _, res in raw_results for claim in list(getattr(res, "absorbed", ()) or ())],
+        [rej for _, res in raw_results for rej in list(getattr(res, "rejected", ()) or ())],
+        skipped_budget,
+        absorber,
+        dry_run=dry_run,
+    )
+    if len(raw_results) == 1 and not skipped_budget and not isinstance(raw_results[0][1], AbsorptionResult):
+        single = raw_results[0][1]
+        single._okf_coverage = coverage  # type: ignore[attr-defined]
+        return single
+
+    combined = AbsorptionResult(
+        expert_name=profile.name,
+        report_id=corpus.report_id,
+        dry_run=dry_run,
+        total_candidates=sum(int(getattr(res, "total_candidates", 0) or 0) for _, res in raw_results),
+        absorbed=[claim for _, res in raw_results for claim in list(getattr(res, "absorbed", ()) or ())],
+        rejected=[rej for _, res in raw_results for rej in list(getattr(res, "rejected", ()) or ())],
+        flagged=[flag for _, res in raw_results for flag in list(getattr(res, "flagged", ()) or ())],
+        insufficient=[item for _, res in raw_results for item in list(getattr(res, "insufficient", ()) or ())],
+        grounding_flagged=[
+            item for _, res in raw_results for item in list(getattr(res, "grounding_flagged", ()) or ())
+        ],
+        checker_trace=[item for _, res in raw_results for item in list(getattr(res, "checker_trace", ()) or ())],
+        estimated_cost=estimated_total,
+        actual_cost=settled_total,
+        budget=budget,
+        contradictions_refuted=sum(int(getattr(res, "contradictions_refuted", 0) or 0) for _, res in raw_results),
+        merges_blocked=sum(int(getattr(res, "merges_blocked", 0) or 0) for _, res in raw_results),
+    )
+    combined._okf_coverage = coverage  # type: ignore[attr-defined]
+    return combined
+
+
+def _run_single_okf_corpus_or_exit(
+    absorber, corpus, *, min_confidence: float, dry_run: bool, budget: float, profile, store
 ):
     import asyncio
 
@@ -87,17 +205,205 @@ def _run_okf_absorb_or_exit(
             )
         )
     except ReportAbsorberCostError as exc:
-        if exc.actual_cost > 0:
-            profile.total_research_cost += exc.actual_cost
-            store.save(profile)
-        print_error(str(exc))
-        sys.exit(2)
+        _record_okf_cost_error(exc, 0.0, profile, store)
     except ReportAbsorberError as exc:
         print_error(str(exc))
         sys.exit(2)
     except Exception as exc:
         print_error(f"OKF absorption failed: {exc}")
         sys.exit(1)
+
+
+def _unit_absorb_kwargs(unit, *, accepts_catalog: bool, min_confidence: float, dry_run: bool, remaining: float):
+    from deepr.experts.report_absorber import ReportAbsorberError
+
+    kwargs: dict[str, object] = {
+        "min_confidence": min_confidence,
+        "dry_run": dry_run,
+        "budget": remaining,
+    }
+    if unit.source_ref_catalog is not None:
+        if not accepts_catalog:
+            raise ReportAbsorberError("absorber does not support source_ref_catalog")
+        kwargs["source_ref_catalog"] = unit.source_ref_catalog
+    elif accepts_catalog:
+        kwargs["source_ref_catalog"] = None
+    return kwargs
+
+
+def _append_over_budget_skips(units, start_index: int, skipped_budget: list[dict[str, str]]) -> None:
+    for rem_unit in units[start_index:]:
+        for cpath in rem_unit.concept_paths:
+            skipped_budget.append({"path": cpath, "reason": "over_budget"})
+
+
+def _record_partial_okf_failure(settled_total: float, profile, store, message: str, code: int) -> None:
+    if settled_total > 0:
+        profile.total_research_cost += settled_total
+        store.save(profile)
+    print_error(message)
+    sys.exit(code)
+
+
+async def _absorb_okf_units_async(
+    absorber,
+    units,
+    *,
+    min_confidence: float,
+    dry_run: bool,
+    budget: float,
+    absorber_estimated_cost,
+    absorption_result_cost,
+):
+    accepts_catalog = _absorber_accepts_source_catalog(absorber)
+    unit_estimate = absorber_estimated_cost(absorber)
+    state: dict[str, object] = {
+        "settled_total": 0.0,
+        "estimated_total": 0.0,
+        "raw_results": [],
+        "unit_records": [],
+        "skipped_budget": [],
+    }
+    try:
+        for index, unit in enumerate(units):
+            settled_total = float(state["settled_total"])  # type: ignore[arg-type]
+            remaining = max(float(budget) - settled_total, 0.0)
+            if unit_estimate > 0 and remaining + 1e-12 < unit_estimate:
+                _append_over_budget_skips(units, index, state["skipped_budget"])  # type: ignore[arg-type]
+                break
+            kwargs = _unit_absorb_kwargs(
+                unit,
+                accepts_catalog=accepts_catalog,
+                min_confidence=min_confidence,
+                dry_run=dry_run,
+                remaining=remaining,
+            )
+            unit_res = await absorber.absorb(unit.report_id, unit.report_text, **kwargs)
+            state["raw_results"].append((unit, unit_res))  # type: ignore[attr-defined]
+            state["settled_total"] = settled_total + absorption_result_cost(unit_res)
+            state["estimated_total"] = float(state["estimated_total"]) + float(  # type: ignore[arg-type]
+                getattr(unit_res, "estimated_cost", 0.0) or 0.0
+            )
+            state["unit_records"].append(  # type: ignore[attr-defined]
+                {
+                    "unit_id": unit.unit_id,
+                    "concepts": list(unit.concept_paths),
+                    "candidates": int(getattr(unit_res, "total_candidates", 0) or 0),
+                    "absorbed": len(list(getattr(unit_res, "absorbed", ()) or ())),
+                    "flagged": len(list(getattr(unit_res, "flagged", ()) or ())),
+                }
+            )
+    except Exception as exc:
+        state["error"] = exc
+    return state
+
+
+def _run_okf_units_loop(
+    absorber,
+    units,
+    *,
+    min_confidence: float,
+    dry_run: bool,
+    budget: float,
+    profile,
+    store,
+):
+    import asyncio
+
+    from deepr.experts.report_absorber import (
+        ReportAbsorberCostError,
+        ReportAbsorberError,
+        absorber_estimated_cost,
+        absorption_result_cost,
+    )
+
+    state = asyncio.run(
+        _absorb_okf_units_async(
+            absorber,
+            units,
+            min_confidence=min_confidence,
+            dry_run=dry_run,
+            budget=budget,
+            absorber_estimated_cost=absorber_estimated_cost,
+            absorption_result_cost=absorption_result_cost,
+        )
+    )
+    settled_total = float(state["settled_total"])  # type: ignore[arg-type]
+    error = state.get("error")
+    if error is not None:
+        if isinstance(error, ReportAbsorberCostError):
+            _record_okf_cost_error(error, settled_total, profile, store)
+        elif isinstance(error, ReportAbsorberError):
+            _record_partial_okf_failure(settled_total, profile, store, str(error), 2)
+        else:
+            _record_partial_okf_failure(settled_total, profile, store, f"OKF absorption failed: {error}", 1)
+
+    return (
+        state["raw_results"],
+        state["unit_records"],
+        state["skipped_budget"],
+        state["estimated_total"],
+        settled_total,
+    )
+
+
+def _run_okf_absorb_or_exit(
+    absorber,
+    corpus,
+    *,
+    min_confidence: float,
+    dry_run: bool,
+    budget: float,
+    profile,
+    store,
+):
+    units = getattr(corpus, "units", None)
+    if units is None:
+        return _run_single_okf_corpus_or_exit(
+            absorber,
+            corpus,
+            min_confidence=min_confidence,
+            dry_run=dry_run,
+            budget=budget,
+            profile=profile,
+            store=store,
+        )
+
+    if not units:
+        return _aggregate_okf_unit_results(
+            corpus=corpus,
+            absorber=absorber,
+            profile=profile,
+            dry_run=dry_run,
+            budget=budget,
+            raw_results=[],
+            unit_records=[],
+            skipped_budget=[],
+            estimated_total=0.0,
+            settled_total=0.0,
+        )
+
+    raw_results, unit_records, skipped_budget, estimated_total, settled_total = _run_okf_units_loop(
+        absorber,
+        units,
+        min_confidence=min_confidence,
+        dry_run=dry_run,
+        budget=budget,
+        profile=profile,
+        store=store,
+    )
+    return _aggregate_okf_unit_results(
+        corpus=corpus,
+        absorber=absorber,
+        profile=profile,
+        dry_run=dry_run,
+        budget=budget,
+        raw_results=raw_results,
+        unit_records=unit_records,
+        skipped_budget=skipped_budget,
+        estimated_total=estimated_total,
+        settled_total=settled_total,
+    )
 
 
 def _settle_okf_absorption(store, profile, result) -> None:
@@ -112,11 +418,17 @@ def _settle_okf_absorption(store, profile, result) -> None:
         store.save(profile)
 
 
-def _emit_okf_absorption(profile, corpus, result) -> None:
+def _emit_okf_absorption(profile, corpus, result, coverage: dict[str, object] | None = None) -> None:
     print_header(f"Absorb OKF into {profile.name}")
     if result.dry_run:
         console.print("[warning]DRY RUN[/warning] - nothing written")
     print_key_value("OKF concepts", str(corpus.concept_count))
+    if coverage is not None:
+        print_key_value("Extraction units", str(coverage.get("units_absorbed", 0)))
+        print_key_value("Concepts read", str(coverage.get("concepts_read", 0)))
+        ptrs = coverage.get("pointers_per_belief") or {}
+        if isinstance(ptrs, dict):
+            print_key_value("Replayable pointers", str(ptrs.get("total", 0)))
     print_key_value("Candidates", str(result.total_candidates))
     print_key_value("Absorbed", str(len(result.absorbed)))
     print_key_value("Flagged contradictions", str(len(result.flagged)))
@@ -254,7 +566,15 @@ def absorb_okf(
 
     if not yes:
         intent = "preview (writes nothing)" if dry_run else f"absorb OKF into '{name}'"
-        if not click.confirm(f"Run extraction ({cost_note}) and {intent}?", default=False):
+        units = getattr(corpus, "units", None)
+        if units is not None:
+            prompt = (
+                f"Run extraction ({cost_note}) across {len(units)} unit(s) "
+                f"({getattr(corpus, 'concept_count', 0)} concept(s)) and {intent}?"
+            )
+        else:
+            prompt = f"Run extraction ({cost_note}) and {intent}?"
+        if not click.confirm(prompt, default=False):
             print_warning("Cancelled.")
             sys.exit(0)
 
@@ -270,9 +590,20 @@ def absorb_okf(
 
     _settle_okf_absorption(store, profile, result)
 
-    payload = {"okf": corpus.to_dict(), "absorption": result.to_dict()}
+    coverage = getattr(result, "_okf_coverage", None)
+    if coverage is None:
+        coverage = _summarize_okf_coverage(
+            corpus,
+            [],
+            list(getattr(result, "absorbed", ()) or ()),
+            list(getattr(result, "rejected", ()) or ()),
+            [],
+            absorber,
+            dry_run=dry_run,
+        )
+    payload = {"okf": corpus.to_dict(), "absorption": result.to_dict(), "coverage": coverage}
     if json_output:
         click.echo(_json.dumps(payload, indent=2))
         return
 
-    _emit_okf_absorption(profile, corpus, result)
+    _emit_okf_absorption(profile, corpus, result, coverage=coverage)

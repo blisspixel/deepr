@@ -15,16 +15,26 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from deepr.experts.belief_edges import Edge
 from deepr.experts.beliefs import Belief, BeliefChange, BeliefStore
 from deepr.experts.maker_checker import CheckAssurance, is_verified_assurance
 from deepr.experts.okf_contract import (
     OKF_VERSION,
-    parse_markdown_frontmatter,
-    read_bounded_markdown_bundle,
     validate_okf_documents,
+)
+from deepr.experts.okf_ingestion import (
+    DEFAULT_OKF_UNIT_MAX_CHARS,
+    DEFAULT_OKF_UNIT_MAX_CONCEPTS,
+    OKFIngestionCorpus,
+    OKFIngestionPlan,
+    OKFIngestionUnit,
+    OKFSkippedConcept,
+    OKFSourceEntry,
+    build_okf_ingestion_corpus,
+    build_okf_ingestion_units,
+    is_okf_concept_doc,
+    parse_okf_frontmatter_sources,
+    split_okf_frontmatter,
 )
 from deepr.experts.okf_publication import publish_okf_directory
 from deepr.experts.perspective import contested as contested_query
@@ -75,25 +85,6 @@ class OKFWriteResult:
             "as_of": self.as_of,
             "schema_version": OKF_SCHEMA_VERSION,
             "okf_version": OKF_VERSION,
-        }
-
-
-@dataclass(frozen=True)
-class OKFIngestionCorpus:
-    """Parsed OKF concept documents prepared for verified absorption."""
-
-    source_path: Path
-    report_id: str
-    report_text: str
-    files: list[str]
-    concept_count: int
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "source_path": str(self.source_path),
-            "report_id": self.report_id,
-            "files": list(self.files),
-            "concept_count": self.concept_count,
         }
 
 
@@ -148,13 +139,6 @@ def _frontmatter(fields: dict[str, Any]) -> str:
         lines.append(f"{key}: {_yaml_value(value)}")
     lines.append("---")
     return "\n".join(lines)
-
-
-def _split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
-    parsed = parse_markdown_frontmatter(text, allow_leading_comments=True)
-    if parsed.error:
-        return {}, text
-    return {str(key): value for key, value in parsed.fields.items()}, parsed.body
 
 
 def _doc(fields: dict[str, Any], body: list[str]) -> str:
@@ -529,87 +513,21 @@ def _build_llms(profile: Any, bundle_name: str) -> str:
     )
 
 
-def _is_concept_doc(relative_path: str, fields: dict[str, Any]) -> bool:
-    return Path(relative_path).name not in {"index.md", "log.md"} and bool(str(fields.get("type", "") or "").strip())
-
-
-def _okf_ingestion_error(violations: tuple[Any, ...]) -> ValueError:
-    detail = "; ".join(
-        f"{violation.path} [{violation.code}]: {violation.detail}"
-        for violation in sorted(
-            violations,
-            key=lambda item: (item.path, item.code, item.detail),
-        )
-    )
-    return ValueError(f"Cannot ingest OKF bundle: {detail}")
-
-
-def build_okf_ingestion_corpus(path: Path) -> OKFIngestionCorpus:
-    """Parse OKF concept Markdown into source text for ReportAbsorber."""
-    bundle_read = read_bounded_markdown_bundle(path)
-    if bundle_read.violations:
-        raise _okf_ingestion_error(bundle_read.violations)
-    if bundle_read.root is None:
-        raise ValueError(f"Cannot ingest OKF bundle: {path} [path_unreadable]: no bundle root")
-
-    base = bundle_read.root
-    content_validation = validate_okf_documents(dict(bundle_read.documents))
-    if content_validation.violations:
-        raise _okf_ingestion_error(content_validation.violations)
-
-    concepts: list[tuple[str, dict[str, Any], str]] = []
-    digest = sha256()
-
-    for relative_path, text in bundle_read.documents:
-        fields, body = _split_frontmatter(text)
-        if not _is_concept_doc(relative_path, fields):
-            continue
-        concepts.append((relative_path, fields, body))
-        digest.update(relative_path.encode("utf-8"))
-        digest.update(b"\0")
-        digest.update(text.encode("utf-8", errors="replace"))
-        digest.update(b"\0")
-
-    if not concepts:
-        raise ValueError(f"No OKF concept documents found in {path}")
-
-    report_id = f"okf:{base.name}:{digest.hexdigest()[:12]}"
-    lines = [
-        "# OKF Import Corpus",
-        "",
-        f"Source path: {base}",
-        f"Concept documents: {len(concepts)}",
-        "",
-        "These OKF concept documents are source text for Deepr's verified absorb gate.",
-        "Only claims grounded in the concept body or frontmatter citations should be absorbed.",
-        "",
-    ]
-    for relative_path, fields, body in concepts:
-        title = str(fields.get("title") or fields.get("description") or Path(relative_path).stem)
-        lines.extend(
-            [
-                f"## OKF concept: {title}",
-                "",
-                f"Source file: {relative_path}",
-                "",
-                "Frontmatter:",
-                "```yaml",
-                yaml.safe_dump(fields, allow_unicode=True, sort_keys=False).strip(),
-                "```",
-                "",
-                "Body:",
-                body or "(empty)",
-                "",
-            ]
-        )
-
-    return OKFIngestionCorpus(
-        source_path=base,
-        report_id=report_id,
-        report_text="\n".join(lines),
-        files=[relative_path for relative_path, _, _ in concepts],
-        concept_count=len(concepts),
-    )
+# Ingestion helpers live in deepr.experts.okf_ingestion and are re-exported here.
+_INGESTION_EXPORTS = (
+    DEFAULT_OKF_UNIT_MAX_CHARS,
+    DEFAULT_OKF_UNIT_MAX_CONCEPTS,
+    OKFIngestionCorpus,
+    OKFIngestionPlan,
+    OKFIngestionUnit,
+    OKFSkippedConcept,
+    OKFSourceEntry,
+    build_okf_ingestion_corpus,
+    build_okf_ingestion_units,
+    is_okf_concept_doc,
+    parse_okf_frontmatter_sources,
+    split_okf_frontmatter,
+)
 
 
 def build_okf_bundle(
