@@ -98,10 +98,10 @@ def _build_cli_synthesis_backend(
     return backend
 
 
-def _render(payload: dict[str, Any]) -> None:
+def _render(payload: dict[str, Any], *, citation_style: str = "footnotes") -> None:
     from deepr.cli.consult_render import render_consult
 
-    render_consult(payload, console)
+    render_consult(payload, console, citation_style=citation_style)
 
 
 def _validate_consult_limits(
@@ -301,14 +301,17 @@ def _execute_cli_consult(
     preparation: Any = None,
     allow_corpus_tools: bool = False,
     per_position_freshness: bool = False,
+    cite_sentences: bool = False,
 ) -> dict[str, Any]:
     captured_corpus_tools: dict[str, Any] = {}
     selected_runner = _make_corpus_tools_runner(captured_corpus_tools) if allow_corpus_tools else run_consult
     try:
         from deepr.experts.briefed_perspective import per_position_freshness_scope
+        from deepr.experts.consult_citations import citation_aliases_scope
 
         with (
             per_position_freshness_scope(per_position_freshness),
+            citation_aliases_scope(cite_sentences),
             run_progress("Consult", phase="preparing experts and capacity") as progress,
             companion_work("Consult synthesis", console=console, enabled=not json_output, report_error=False),
         ):
@@ -428,11 +431,80 @@ def _cli_preparation(
         )
 
 
+def _choose_advisory_checker_model(local_model: str | None) -> str | None:
+    """Pick an installed $0 local checker model, preferring a dedicated guardian classifier."""
+    from deepr.backends.local import available_local_models, default_local_model
+    from deepr.backends.local_fit import model_task_hygiene_class
+
+    try:
+        installed = available_local_models()
+    except Exception:
+        installed = []
+    for candidate in installed:
+        if model_task_hygiene_class(candidate) == "guardian":
+            return candidate
+    if local_model:
+        return local_model
+    return default_local_model(task_class="entailment")
+
+
+def _attach_advisory_citation_checks(payload: dict[str, Any], *, local_model: str | None) -> None:
+    """Run an advisory local $0 sentence-against-delivered-passage check when requested."""
+    delivery = payload.get("context_delivery") if isinstance(payload, dict) else None
+    if not isinstance(delivery, dict):
+        return
+    manifest = delivery.get("delivery_manifest")
+    user_prompt = str(delivery.get("user_prompt") or "")
+    answer = str(payload.get("answer") or "")
+    if not isinstance(manifest, dict) or not answer or not user_prompt:
+        return
+
+    from deepr.backends.local import ollama_chat_client
+    from deepr.cli.commands.semantic.grounding_support import build_grounding_checker
+    from deepr.experts.consult_citations import check_cited_sentences
+
+    checker_model = _choose_advisory_checker_model(local_model)
+    if not checker_model:
+        payload["answer_citation_checks"] = {
+            "schema_version": "deepr-answer-citation-checks-v1",
+            "advisory": True,
+            "checker": "unavailable",
+            "checked_pairs": 0,
+            "supported_count": 0,
+            "unsupported_count": 0,
+            "unverified_count": 0,
+            "results": [],
+        }
+        return
+    checker = build_grounding_checker(
+        enabled=True,
+        checker_plan=None,
+        checker_plan_model=None,
+        maker_vendor="ollama",
+        default_client=ollama_chat_client(),
+        default_vendor="ollama",
+        default_model=checker_model,
+        checker_template="auto",
+    )
+    if checker is None:
+        return
+    payload["answer_citation_checks"] = asyncio.run(
+        check_cited_sentences(
+            answer,
+            manifest,
+            user_prompt=user_prompt,
+            checker=checker,
+            checker_label=f"local:{checker_model}",
+        )
+    )
+
+
 def _emit_consult_result(
     payload: dict[str, Any],
     *,
     json_output: bool,
     output: Path | None,
+    citation_style: str = "footnotes",
 ) -> None:
     if output is not None:
         try:
@@ -449,7 +521,7 @@ def _emit_consult_result(
     if json_output:
         click.echo(_json.dumps(payload, indent=2))
     else:
-        _render(payload)
+        _render(payload, citation_style=citation_style)
         if output is not None:
             click.echo(f"Wrote consult artifact: {output}")
 
@@ -544,6 +616,24 @@ def _emit_consult_result(
     is_flag=True,
     help="Scope brief freshness demotion to affected positions rather than the entire brief.",
 )
+@click.option(
+    "--cite-sentences",
+    is_flag=True,
+    help="Include compact block aliases ([P1], [F1], [S1]) and audit sentence-level citations in the response.",
+)
+@click.option(
+    "--citation-style",
+    type=click.Choice(["footnotes", "hidden", "inline"], case_sensitive=False),
+    default="footnotes",
+    show_default=True,
+    metavar="STYLE",
+    help="How terminal output renders sentence citation aliases: footnotes, hidden, or inline.",
+)
+@click.option(
+    "--check-citations",
+    is_flag=True,
+    help="Run an advisory local $0 check over each cited sentence and delivered passage (implies --cite-sentences).",
+)
 def expert_consult(
     question,
     experts,
@@ -561,6 +651,9 @@ def expert_consult(
     yes,
     confirm_metered_cost,
     per_position_freshness=False,
+    cite_sentences=False,
+    citation_style="footnotes",
+    check_citations=False,
     prepare_python=None,
     allow_corpus_tools=False,
 ):
@@ -633,6 +726,9 @@ def expert_consult(
         json_output=json_output,
         allow_corpus_tools=corpus_tools_enabled,
         per_position_freshness=per_position_freshness,
+        cite_sentences=cite_sentences or check_citations,
         **({"preparation": preparation} if preparation is not None else {}),
     )
-    _emit_consult_result(payload, json_output=json_output, output=output)
+    if check_citations:
+        _attach_advisory_citation_checks(payload, local_model=local_model)
+    _emit_consult_result(payload, json_output=json_output, output=output, citation_style=citation_style.lower())

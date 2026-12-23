@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   consult demotion, delta re-brief reconciliation (`brief_delta.py`,
   `deepr expert brief --delta`), and ledger `REASON_RETIRED`, `change_reason`,
   and `corroboration_events[*]["mode"]` (`"delta_kept"` vs `"independent"`) (#454).
+- Opt-in sentence-level consult citations (`deepr.experts.consult_citations`,
+  `citation_aliases_scope`, `[P*]`/`[F*]`/`[S*]` block aliases in
+  `consult_prompt.py`, deterministic `answer_citations` form audit,
+  alias-excluding word-cap counting in `admit_response_form`, terminal
+  `--cite-sentences`, `--citation-style footnotes|hidden|inline`, and advisory
+  `--check-citations` on `deepr expert consult`) plus Granite Guardian
+  groundedness template support (`--checker-template` on
+  `deepr eval grounding-correctness`, `local_fit.py` `"guardian"` hygiene class
+  guard) (#456, #452).
 - Local MCP `deepr_consult_experts` support for long runs outliving 60-second
   host deadlines (#455):
   - MCP `2026-07-28` Tasks runner (`TASK_ELIGIBLE_TOOLS`, bounded to `2` active

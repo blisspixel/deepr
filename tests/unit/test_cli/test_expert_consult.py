@@ -593,3 +593,59 @@ def test_prepared_cli_failure_exposes_fixed_code_without_private_exception(monke
     payload = json.loads(result.output)
     assert payload["error"]["code"] == "CONSULT_PREPARATION_FAILED"
     assert payload["error"]["retryable"] is False
+
+
+def test_consult_cite_sentences_and_advisory_check_cli(monkeypatch):
+    from deepr.experts.consult_citations import citation_aliases_enabled
+    from deepr.experts.maker_checker import CheckAssurance, CheckVerdict
+
+    seen: dict[str, object] = {}
+
+    async def fake_run_consult(*args, **kwargs):
+        seen["aliases_enabled"] = citation_aliases_enabled()
+        return _result(
+            synthesis="Bounded streaming works [S1].",
+            total_cost=0.0,
+            context_delivery={
+                "user_prompt": "[S1] Bounded buffers limit memory use.\n",
+                "user_prompt_chars": 40,
+                "user_prompt_limit_chars": 1000,
+                "delivery_manifest": {
+                    "block_aliases": {"S1": {"key": "window:f1:abc", "expert": "Alpha", "label": "Source note"}}
+                },
+            },
+            answer_citations={
+                "schema_version": "deepr-answer-citations-v1",
+                "sentence_count": 1,
+                "cited_sentence_count": 1,
+                "resolved_aliases": ["S1"],
+                "unknown_aliases": [],
+                "unknown_alias_count": 0,
+            },
+        )
+
+    async def fake_checker(claim: str, passage: str) -> CheckVerdict:
+        return CheckVerdict(True, CheckAssurance.SAME_VENDOR_FRESH_CONTEXT, "ollama")
+
+    monkeypatch.setattr(mod, "run_consult", fake_run_consult)
+    monkeypatch.setattr("deepr.backends.local.available_local_models", lambda *a, **k: ["granite3-guardian:8b"])
+    monkeypatch.setattr("deepr.backends.local.ollama_chat_client", lambda *a, **k: object())
+    monkeypatch.setattr(
+        "deepr.cli.commands.semantic.grounding_support.build_grounding_checker",
+        lambda **kwargs: fake_checker,
+    )
+
+    hidden_res = CliRunner().invoke(
+        expert_consult, ["q", "-e", "Alpha", "--cite-sentences", "--citation-style", "hidden"]
+    )
+    assert hidden_res.exit_code == 0, hidden_res.output
+    assert seen["aliases_enabled"] is True
+    assert "[S1]" not in hidden_res.output
+    assert "Bounded streaming works." in hidden_res.output
+
+    check_res = CliRunner().invoke(expert_consult, ["q", "-e", "Alpha", "--check-citations", "--json"])
+    assert check_res.exit_code == 0, check_res.output
+    payload = json.loads(check_res.output)
+    assert payload["answer_citation_checks"]["advisory"] is True
+    assert payload["answer_citation_checks"]["checker"] == "local:granite3-guardian:8b"
+    assert payload["answer_citation_checks"]["supported_count"] == 1

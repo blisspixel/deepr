@@ -240,3 +240,51 @@ def test_assurance_short_label_keeps_levels_distinct():
     assert assurance_short_label("unverified") == ""
     assert assurance_short_label(None) == ""
     assert assurance_short_label("mystery") == ""
+
+
+def test_granite_guardian_template_detection_and_inverted_verdict_mapping():
+    import asyncio
+    from types import SimpleNamespace
+
+    from deepr.experts.maker_checker import (
+        build_granite_guardian_messages,
+        is_granite_guardian_model,
+        make_grounding_checker,
+        parse_granite_guardian_verdict,
+    )
+
+    assert is_granite_guardian_model("granite3-guardian:8b") is True
+    assert is_granite_guardian_model("ibm/granite-guardian-3.2-5b") is True
+    assert is_granite_guardian_model("qwen3.8:27b") is False
+
+    messages = build_granite_guardian_messages("Claim B.", "Passage A.")
+    assert messages == [
+        {"role": "system", "content": "groundedness"},
+        {"role": "user", "content": "Passage A."},
+        {"role": "assistant", "content": "Claim B."},
+    ]
+    assert parse_granite_guardian_verdict("No")[0] is True
+    assert parse_granite_guardian_verdict("Yes")[0] is False
+    assert parse_granite_guardian_verdict("unclear")[0] is None
+
+    safe_client = _FakeClient("No")
+    checker = make_grounding_checker(
+        client=safe_client,
+        checker_vendor="ollama",
+        assurance=CheckAssurance.SAME_VENDOR_FRESH_CONTEXT,
+        model="granite3-guardian:8b",
+        checker_template="auto",
+    )
+    verdict = asyncio.run(checker("Claim B.", "Passage A."))
+    assert safe_client.calls[0]["messages"] == messages
+    assert verdict.supported is True
+
+    risk_client = _FakeClient("Yes")
+    risk_checker = make_grounding_checker(
+        client=risk_client,
+        checker_vendor="ollama",
+        assurance=CheckAssurance.SAME_VENDOR_FRESH_CONTEXT,
+        model="granite3-guardian:8b",
+        checker_template="granite-guardian",
+    )
+    assert asyncio.run(risk_checker("Claim B.", "Passage A.")).supported is False

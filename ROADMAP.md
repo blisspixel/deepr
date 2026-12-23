@@ -56,6 +56,23 @@ replacement, `11/11` unchanged ledger preservation on delta rerun, and `1`
 targeted circuit-breaker revision with `0` spurious rewordings vs `10` in full
 re-brief.
 
+**2026-12-22 sentence citations and purpose-trained local checker (#456, #452).**
+Added opt-in compact consult packet aliases (`[P*]`, `[F*]`, `[S*]`) in
+`consult_prompt.py` / `consult_citations.py`, deterministic form audit
+(`audit_answer_citations`), alias-excluding word-cap counting (`admit_response_form`),
+terminal `--cite-sentences` / `--citation-style footnotes|hidden|inline` /
+`--check-citations` options on `deepr expert consult`, and Granite Guardian
+groundedness template support (`--checker-template auto|disconfirm|granite-guardian`)
+on `deepr eval grounding-correctness`. Verified in offline `$0` local trials
+([validation log](docs/validation/consult-sentence-citations-2026-12-22.md)):
+`granite3-guardian:8b` scored `1.0000` on the curated 50-case set (`1.0000` on
+16 Deepr-labeled answers) and `0.6800` vs `0.5100` always-reject on 100
+HaluBench rows (`52.94%` false-support rate, keeping per-pair checks advisory);
+`qwen3.8:27b` multi-sentence panel synthesis produced `0` unknown aliases across
+`14/17` cited sentences with `word-cap` preserved (`met`), and blind
+`gemma4:26b` selected `footnotes` in `3/4` pairs vs unkeyed. This closes `#456`
+and completes the four `#452` evaluation candidates (`#453`, `#454`, `#456`, `#457`).
+
 **Research review, 2026-12-18.** The [review](docs/research/agent-teams-memory-and-harnesses-2026-12-18.md)
 of agent teams, memory systems and harnesses supports the current order.
 Published comparisons favor one strong reader with an independent
