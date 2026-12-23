@@ -415,7 +415,11 @@ class TestAgenticResearch:
     @pytest.mark.asyncio
     async def test_blocked_by_cost_safety(self, mock_server):
         cost_safety = MagicMock()
-        cost_safety.check_operation.return_value = (False, "Estimated cost $1.00 exceeds absolute per-op ceiling $0.00", None)
+        cost_safety.check_operation.return_value = (
+            False,
+            "Estimated cost $1.00 exceeds absolute per-op ceiling $0.00",
+            None,
+        )
         with patch("deepr.experts.cost_safety.get_cost_safety_manager", return_value=cost_safety):
             out = await mock_server.deepr_agentic_research(goal="g", expert_name="e", budget=1.0)
         assert out["error_code"] == "BUDGET_EXCEEDED"
@@ -654,7 +658,7 @@ class TestExpertTools:
             "deepr.mcp.server.ExpertChatSession",
             side_effect=AssertionError("metered chat session must not be constructed"),
         ) as session_cls:
-            out = await mock_server.query_expert("e1", "what?", budget=0.25)
+            out = await mock_server.query_expert("e1", "what?", backend="api", budget=0.25)
         assert out["error_code"] == "metered_expert_chat_accounting_unavailable"
         assert out["status"] == "blocked"
         assert out["provider_work_dispatched"] is False
@@ -818,6 +822,40 @@ class TestExpertTools:
         assert out["message"] == "provider and model are only valid when backend='api'"
 
     @pytest.mark.asyncio
+    async def test_query_expert_defaults_to_local_backend(self, mock_server):
+        expert = MagicMock()
+        mock_server.store.load.return_value = expert
+
+        class FakeBackend:
+            provider = "local"
+            model = "mistral"
+            metered = False
+            supports_tools = False
+            supports_streaming = False
+            supports_prompt_cache = False
+
+            async def complete(self, request):
+                return SimpleNamespace(text="default local answer")
+
+        context = {
+            "schema_version": "deepr-expert-handoff-v1",
+            "kind": "deepr.expert.handoff",
+            "summary": {"claim_count": 1, "open_gap_count": 0, "original_idea_count": 0},
+        }
+        with (
+            patch("deepr.mcp.server.ExpertChatSession") as session_cls,
+            patch("deepr.mcp.query_expert_tool._build_readonly_query_backend", return_value=FakeBackend()) as builder,
+            patch("deepr.mcp.query_expert_tool._compiled_context_for", return_value=context),
+        ):
+            out = await mock_server.query_expert("e1", "what?")
+
+        assert out["backend"] == "local"
+        assert out["answer"] == "default local answer"
+        assert out["cost"] == 0.0
+        session_cls.assert_not_called()
+        builder.assert_called_once_with("local", local_model=None, plan=None, plan_model=None)
+
+    @pytest.mark.asyncio
     async def test_query_expert_api_gate_precedes_legacy_session_errors(self, mock_server):
         expert = MagicMock()
         mock_server.store.load.return_value = expert
@@ -825,7 +863,7 @@ class TestExpertTools:
             "deepr.mcp.server.ExpertChatSession",
             side_effect=AssertionError("legacy session must not be constructed"),
         ) as session_cls:
-            out = await mock_server.query_expert("e1", "q")
+            out = await mock_server.query_expert("e1", "q", backend="api")
         assert out["error_code"] == "metered_expert_chat_accounting_unavailable"
         session_cls.assert_not_called()
 

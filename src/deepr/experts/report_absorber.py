@@ -568,7 +568,15 @@ class ReportAbsorber:
                 merges_blocked += 1
 
             if dry_run:
-                absorbed.append(AbsorbedClaim(cand.statement, cand.confidence, belief.id, "would_add"))
+                absorbed.append(
+                    AbsorbedClaim(
+                        cand.statement,
+                        cand.confidence,
+                        belief.id,
+                        "would_add",
+                        list(cand.source_refs),
+                    )
+                )
                 existing.append(belief)
                 continue
 
@@ -583,7 +591,16 @@ class ReportAbsorber:
                     )
                 )
                 continue
-            staged.append(item)
+            staged.append(
+                StagedAbsorption(
+                    belief=item.belief,
+                    merge_blocked=item.merge_blocked,
+                    conflict=item.conflict,
+                    verification=item.verification,
+                    merge_target=item.merge_target,
+                    source_refs=tuple(cand.source_refs),
+                )
+            )
             existing.append(belief)
 
         if not dry_run:

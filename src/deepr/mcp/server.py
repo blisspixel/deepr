@@ -460,7 +460,7 @@ class DeeprMCPServer:
         question: str,
         budget: float | None = None,
         agentic: bool = False,
-        backend: str = "api",
+        backend: str = "local",
         provider: str | None = None,
         model: str | None = None,
         local_model: str | None = None,
@@ -503,15 +503,10 @@ class DeeprMCPServer:
         allow_metered_api: bool = False,
         confirm_metered_cost: bool = False,
         max_elapsed_seconds: float = DEFAULT_CONSULT_MAX_ELAPSED_SECONDS,
+        idempotency_key: str | None = None,
         preparation: Any = PREPARATION_UNSET,
     ) -> dict[str, Any]:
-        """Consult a team of experts as one bounded knowledge transaction.
-
-        Routes to the relevant experts (or the explicit ``experts`` set), runs
-        the bounded council, and returns the versioned ``deepr-consult-v1``
-        artifact (answer + per-expert perspectives + agreements/dissent + cost).
-        Shares the CLI's code path via ``deepr.experts.consult``.
-        """
+        """Consult a team of experts as one bounded knowledge transaction."""
         return await consult_experts_tool(
             question=question,
             experts=experts,
@@ -526,6 +521,7 @@ class DeeprMCPServer:
             allow_metered_api=allow_metered_api,
             confirm_metered_cost=confirm_metered_cost,
             max_elapsed_seconds=max_elapsed_seconds,
+            idempotency_key=idempotency_key,
             **({"preparation": preparation} if preparation is not PREPARATION_UNSET else {}),
         )
 

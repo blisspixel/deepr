@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Mapping
 from dataclasses import replace
 from math import isfinite
 from typing import Any
@@ -139,6 +140,13 @@ CONSULT_EXPERTS_INPUT_SCHEMA: dict[str, Any] = {
                 "Cumulative ceiling for cancellable consult work and lifecycle checkpoints. "
                 "Durable writes are awaited off the event loop and lock waits are bounded separately; "
                 "no backend fallback occurs."
+            ),
+        },
+        "idempotency_key": {
+            "type": "string",
+            "description": (
+                "Optional caller request key for retry deduplication on synchronous or Tasks calls "
+                "(also accepted via _meta['io.modelcontextprotocol/requestKey'])."
             ),
         },
     },
@@ -328,6 +336,73 @@ def _blocked_consult_backend(backend_mode: str) -> dict[str, Any] | None:
     )
 
 
+def _validate_consult_inputs(
+    *,
+    question: object,
+    synthesis_backend: object,
+    experts: object,
+    budget: object,
+    max_elapsed_seconds: object,
+    provider: object,
+    model: object,
+    local_model: object,
+    plan: object,
+    plan_model: object,
+    max_experts: int,
+) -> tuple[dict[str, Any] | None, str, float]:
+    runtime_error = _runtime_type_error(
+        question=question,
+        synthesis_backend=synthesis_backend,
+        experts=experts,
+        budget=budget,
+        max_elapsed_seconds=max_elapsed_seconds,
+        provider=provider,
+        model=model,
+        local_model=local_model,
+        plan=plan,
+        plan_model=plan_model,
+    )
+    if runtime_error is not None:
+        return runtime_error, "", 0.0
+
+    backend_mode = str(synthesis_backend).strip().lower()
+    blocked = _blocked_consult_backend(backend_mode)
+    if blocked is not None:
+        return blocked, backend_mode, 0.0
+
+    effective_budget = 0.0 if budget is None else float(budget)  # type: ignore[arg-type]
+    validation_error = _request_validation_error(
+        backend_mode=backend_mode,
+        experts=list(experts) if isinstance(experts, list) else None,
+        max_experts=max_experts,
+        budget=effective_budget,
+        provider=provider if isinstance(provider, str) or provider is None else None,
+        model=model if isinstance(model, str) or model is None else None,
+        plan=plan if isinstance(plan, str) or plan is None else None,
+        max_elapsed_seconds=float(max_elapsed_seconds),  # type: ignore[arg-type]
+    )
+    return validation_error, backend_mode, effective_budget
+
+
+def validate_consult_task_arguments(arguments: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Validate consult arguments using the same rules as synchronous execution."""
+    max_experts_raw = arguments.get("max_experts", 3)
+    err, _, _ = _validate_consult_inputs(
+        question=arguments.get("question", ""),
+        synthesis_backend=arguments.get("synthesis_backend", "local"),
+        experts=arguments.get("experts"),
+        budget=arguments.get("budget"),
+        max_elapsed_seconds=arguments.get("max_elapsed_seconds", DEFAULT_CONSULT_MAX_ELAPSED_SECONDS),
+        provider=arguments.get("provider"),
+        model=arguments.get("model"),
+        local_model=arguments.get("local_model"),
+        plan=arguments.get("plan"),
+        plan_model=arguments.get("plan_model"),
+        max_experts=max_experts_raw,
+    )
+    return err
+
+
 async def consult_experts_tool(
     *,
     question: str,
@@ -343,10 +418,21 @@ async def consult_experts_tool(
     allow_metered_api: bool = False,
     confirm_metered_cost: bool = False,
     max_elapsed_seconds: float = DEFAULT_CONSULT_MAX_ELAPSED_SECONDS,
+    idempotency_key: str | None = None,
     preparation: Any = PREPARATION_UNSET,
 ) -> dict[str, Any]:
     """Run the MCP expert council consult tool."""
-    runtime_error = _runtime_type_error(
+    from deepr.mcp.consult_tasks import (
+        build_consult_progress_callback,
+        deduplicate_sync_consult,
+        extract_consult_request_key,
+    )
+
+    request_key, key_err = extract_consult_request_key(idempotency_key)
+    if key_err is not None:
+        return _error("INVALID_IDEMPOTENCY_KEY", key_err)
+
+    validation_error, backend_mode, effective_budget = _validate_consult_inputs(
         question=question,
         synthesis_backend=synthesis_backend,
         experts=experts,
@@ -357,25 +443,7 @@ async def consult_experts_tool(
         local_model=local_model,
         plan=plan,
         plan_model=plan_model,
-    )
-    if runtime_error is not None:
-        return runtime_error
-
-    backend_mode = synthesis_backend.strip().lower()
-    blocked = _blocked_consult_backend(backend_mode)
-    if blocked is not None:
-        return blocked
-    effective_budget = 0.0 if budget is None else float(budget)
-
-    validation_error = _request_validation_error(
-        backend_mode=backend_mode,
-        experts=experts,
         max_experts=max_experts,
-        budget=effective_budget,
-        provider=provider,
-        model=model,
-        plan=plan,
-        max_elapsed_seconds=max_elapsed_seconds,
     )
     if validation_error is not None:
         return validation_error
@@ -417,18 +485,44 @@ async def consult_experts_tool(
         )
         return replace(backend, model_selection=selection) if backend_mode == "local" else backend
 
-    try:
-        return await execute_consult_transaction(
-            question=question,
-            requested_experts=requested_experts,
-            max_experts=max_experts,
-            budget=effective_budget,
-            backend_mode=backend_mode,
-            backend_factory=build_backend,
-            requested_capacity=capacity_request,
-            max_elapsed_seconds=max_elapsed_seconds,
-            run_consult_fn=consult_core.run_consult,
-            **preparation_options,
-        )
-    except Exception as exc:
-        return _consult_exception(exc, prepared=preparation is not PREPARATION_UNSET)
+    progress_cb = build_consult_progress_callback()
+    progress_options: dict[str, Any] = {"on_heartbeat": progress_cb} if progress_cb is not None else {}
+
+    async def _run_once() -> dict[str, Any]:
+        try:
+            return await execute_consult_transaction(
+                question=question,
+                requested_experts=requested_experts,
+                max_experts=max_experts,
+                budget=effective_budget,
+                backend_mode=backend_mode,
+                backend_factory=build_backend,
+                requested_capacity=capacity_request,
+                max_elapsed_seconds=max_elapsed_seconds,
+                run_consult_fn=consult_core.run_consult,
+                **progress_options,
+                **preparation_options,
+            )
+        except Exception as exc:
+            return _consult_exception(exc, prepared=preparation is not PREPARATION_UNSET)
+
+    canonical_args = {
+        "question": question,
+        "experts": requested_experts,
+        "max_experts": max_experts,
+        "budget": effective_budget,
+        "synthesis_backend": backend_mode,
+        "provider": provider,
+        "model": model,
+        "local_model": local_model,
+        "plan": plan,
+        "plan_model": plan_model,
+        "max_elapsed_seconds": max_elapsed_seconds,
+        "preparation": preparation if preparation is not PREPARATION_UNSET else None,
+    }
+    return await deduplicate_sync_consult(
+        request_key=request_key,
+        canonical_args=canonical_args,
+        runner=_run_once,
+        conflict_error=lambda message: _error("IDEMPOTENCY_CONFLICT", message),
+    )

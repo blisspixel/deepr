@@ -74,9 +74,27 @@ inventing expert output:
 deepr expert consult "question" -e "My Domain Expert" --local --budget 0 -y --json
 ```
 
-Set the host tool timeout to at least **600 seconds** for local large-model
-consults. `deepr mcp validate-consult --live` defaults to 60s and can time out
-even when the experts are healthy.
+Set host timeouts conservatively or use MCP Tasks / progress reset for long
+local large-model consults (up to `max_elapsed_seconds`, default 600s, ceiling
+21,600s):
+
+- **Tasks-capable hosts (such as Claude Code on MCP `2026-07-28`)**: declare
+  `io.modelcontextprotocol/tasks` in client capabilities. Local
+  `deepr_consult_experts` immediately returns a durable `taskId` handle and can
+  be polled with `tasks/get` or stopped with `tasks/cancel`.
+- **Codex**: set `tool_timeout_sec = 600` (or higher, above
+  `max_elapsed_seconds`) in your MCP server config; Codex defaults to 60s and
+  does not advertise MCP Tasks or progress timeout reset.
+- **Claude Code**: set per-server `timeout` and `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`
+  (above the 5-minute Streamable HTTP quiet limit when Tasks are not used) and
+  enable progress notifications (`_meta.progressToken`) where supported.
+- **MCP TypeScript SDK clients**: pass `progressToken` alongside
+  `resetTimeoutOnProgress: true` so consult heartbeat notifications reset the
+  60,000 ms request deadline, and pass a stable `idempotency_key` (or
+  `_meta["io.modelcontextprotocol/requestKey"]`) if a host re-issues an
+  interrupted call.
+- `deepr mcp validate-consult --live` defaults to 60s and can time out even
+  when the experts are healthy.
 
 ## Can An Agent Talk To Experts Today?
 
@@ -117,12 +135,11 @@ explicit plan-capacity path.
   consent inputs for compatibility testing. It returns
   `METERED_API_DISABLED` before a consult transaction or provider client is
   created. Use local or plan modes for execution.
-- `deepr_query_expert` stays off metered APIs when the caller sets
-  `backend` to `local` or `plan`. Those modes route one named expert through
-  a read-only compiled-context chat turn, attach `readonly_chat_artifact`, set
-  `research_triggered=0`, and reject `agentic=true`. Omitted or
-  `backend="api"` is blocked before provider work with
-  `metered_expert_chat_accounting_unavailable`.
+- `deepr_query_expert` defaults to `backend="local"` (`$0` read-only
+  compiled-context chat turn) and also supports an explicit safety-eligible
+  `backend="plan"`. Both modes attach `readonly_chat_artifact`, set
+  `research_triggered=0`, and reject `agentic=true`. Explicit `backend="api"` is
+  blocked before provider work with `metered_expert_chat_accounting_unavailable`.
 - `deepr_agentic_research` is always execution-blocked under the same freeze.
   `deepr_research` exposes a bounded metered request contract, but production
   dispatch is blocked by the same provider-account authority gate. Mutating
@@ -271,10 +288,16 @@ stdio, the MCP host starts Deepr as a child process and owns its lifetime. This
 is the simplest local setup and requires no separately managed background
 service.
 
+On synchronous calls (when the client omits `io.modelcontextprotocol/tasks`),
 `deepr_consult_experts` and the durable conversation tools wait for local model
-generation and return the result in the same MCP call. They are cancellable and
-record durable lifecycle evidence, but they are not detached queue jobs. Keep
-the host's tool timeout above the consult's `max_elapsed_seconds` ceiling.
+generation and return the result in the same MCP call, emit `notifications/progress`
+when `_meta.progressToken` is supplied, honor `notifications/cancelled`, and
+deduplicate retries when `idempotency_key` (or `_meta["io.modelcontextprotocol/requestKey"]`)
+matches an active or completed consult. Keep the host's tool timeout above the
+consult's `max_elapsed_seconds` ceiling when Tasks/progress reset are unavailable.
+When the client declares `io.modelcontextprotocol/tasks`, local `deepr_consult_experts`
+returns a durable task handle (`resultType="task"`) up front so the host polls
+`tasks/get` at `$0`.
 
 `deepr_research` uses the separate job interface: submit the bounded job, retain
 its `job_id`, poll with `deepr_check_status`, fetch it with `deepr_get_result`,

@@ -40,7 +40,12 @@ from deepr.experts.consult_transaction_errors import (
     ConsultStorageError,
     ConsultStorageIOError,
     ConsultStorageLockTimeoutError,
+    _attach_durable_completion_failure,
+    _attach_settlement_failure,
+    _attach_trace_id,
     _ConsultDeadlineReached,
+    _public_lifecycle_storage_error,
+    _transfer_settled_cancellation,
 )
 from deepr.experts.preparation_context import verify_finalized_canonical
 from deepr.experts.preparation_privacy import (
@@ -87,6 +92,7 @@ class _TransactionState:
     completed_work_items: set[str] = field(default_factory=set)
     provider_work_started: bool = False
     verify_canonical: Callable[[], None] = field(default=lambda: None, repr=False)
+    on_heartbeat: Callable[[LifecyclePhase], Any | Awaitable[Any]] | None = field(default=None, repr=False)
     progress_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     def progress(self) -> dict[str, int | float]:
@@ -216,22 +222,6 @@ async def _wait_for_durable_task(task: asyncio.Task[_T], cancellation: asyncio.C
     return task.result()
 
 
-def _attach_durable_completion_failure(cancellation: asyncio.CancelledError, error: BaseException) -> None:
-    if isinstance(error, ConsultLifecycleElapsedLimitError | ConsultElapsedLimitError):
-        code = "elapsed_limit_terminal"
-        cancellation.__dict__["consult_lifecycle_terminal"] = "elapsed_limit"
-    elif isinstance(error, ConsultLifecycleLockTimeoutError | ConsultTraceLockTimeoutError):
-        code = "storage_lock_timeout"
-    elif isinstance(error, ConsultLifecycleStorageError | ConsultTraceStorageError):
-        code = "storage_io_error"
-    elif isinstance(error, ConsultLifecycleJournalError):
-        code = "lifecycle_journal_error"
-    else:
-        code = "durable_completion_error"
-    cancellation.__dict__["consult_durable_completion_failure"] = code
-    cancellation.add_note(f"Consult durable completion reported {code} while cancellation was pending.")
-
-
 async def _run_sync_durable(function: Callable[[], _T]) -> _T:
     """Run synchronous durable work off-loop and never abandon it after cancellation."""
     task = asyncio.create_task(asyncio.to_thread(function))
@@ -245,17 +235,18 @@ async def _run_sync_durable(function: Callable[[], _T]) -> _T:
         raise
 
 
-def _transfer_settled_cancellation(source: BaseException, target: BaseException) -> bool:
-    settlement = source.__dict__.get("council_synthesis_settlement")
-    if not isinstance(settlement, Mapping) or settlement.get("settled") is not True:
-        return False
-    cost = settlement.get("cost")
-    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
-        return False
-    if not math.isfinite(float(cost)) or float(cost) < 0:
-        return False
-    target.__dict__["council_synthesis_settlement"] = dict(settlement)
-    return True
+async def _emit_heartbeat_notification(
+    on_heartbeat: Callable[[LifecyclePhase], Any | Awaitable[Any]] | None,
+    current_phase: LifecyclePhase,
+) -> None:
+    if on_heartbeat is None:
+        return
+    try:
+        maybe = on_heartbeat(current_phase)
+        if inspect.isawaitable(maybe):
+            await maybe
+    except Exception as exc:
+        logger.debug("Consult heartbeat notification callback ignored: %s", exc)
 
 
 async def _run_with_heartbeats(
@@ -264,11 +255,14 @@ async def _run_with_heartbeats(
     lifecycle: ConsultLifecycle,
     phase: Callable[[], LifecyclePhase],
     interval_seconds: float,
+    on_heartbeat: Callable[[LifecyclePhase], Any | Awaitable[Any]] | None = None,
 ) -> _T:
     async def heartbeat_loop() -> None:
         while True:
             await asyncio.sleep(interval_seconds)
-            await _run_sync_durable(partial(lifecycle.heartbeat, phase=phase()))
+            current_phase = phase()
+            await _run_sync_durable(partial(lifecycle.heartbeat, phase=current_phase))
+            await _emit_heartbeat_notification(on_heartbeat, current_phase)
 
     operation_task = asyncio.ensure_future(operation)
     heartbeat_task = asyncio.create_task(heartbeat_loop())
@@ -304,6 +298,7 @@ async def _invoke_with_heartbeats(
     lifecycle: ConsultLifecycle,
     phase: Callable[[], LifecyclePhase],
     interval_seconds: float,
+    on_heartbeat: Callable[[LifecyclePhase], Any | Awaitable[Any]] | None = None,
 ) -> Any:
     """Invoke a callable without letting synchronous setup block the event loop."""
     operation: Awaitable[Any]
@@ -316,6 +311,7 @@ async def _invoke_with_heartbeats(
         lifecycle=lifecycle,
         phase=phase,
         interval_seconds=interval_seconds,
+        on_heartbeat=on_heartbeat,
     )
     if inspect.isawaitable(result):
         return await _run_with_heartbeats(
@@ -323,6 +319,7 @@ async def _invoke_with_heartbeats(
             lifecycle=lifecycle,
             phase=phase,
             interval_seconds=interval_seconds,
+            on_heartbeat=on_heartbeat,
         )
     return result
 
@@ -333,39 +330,6 @@ def _record_failed_trace(**kwargs: Any) -> None:
 
 def _record_failed_trace_without_masking(**kwargs: Any) -> None:
     try_record_failed_consult_trace(writer=_record_failed_trace, logger=logger, **kwargs)
-
-
-def _attach_trace_id(error: BaseException, trace_id: str) -> None:
-    try:
-        error.__dict__["consult_trace_id"] = trace_id
-    except Exception as exc:
-        logger.debug("Could not attach consult trace id to %s: %s", type(error).__name__, exc)
-
-
-def _attach_settlement_failure(
-    error: BaseException,
-    settlement_error: ConsultLifecycleLockTimeoutError | ConsultLifecycleJournalError | ConsultLifecycleStorageError,
-    *,
-    trace_id: str,
-) -> None:
-    code = _lifecycle_storage_failure_code(settlement_error)
-    _attach_trace_id(error, trace_id)
-    try:
-        error.__dict__["consult_settlement_failure"] = code
-    except Exception:
-        logger.warning("Consult %s settlement failed (%s)", trace_id, code)
-        return
-    logger.warning("Consult %s settlement failed (%s)", trace_id, code)
-
-
-def _lifecycle_storage_failure_code(
-    error: ConsultLifecycleLockTimeoutError | ConsultLifecycleJournalError | ConsultLifecycleStorageError,
-) -> str:
-    if isinstance(error, ConsultLifecycleLockTimeoutError):
-        return "lifecycle_lock_timeout"
-    if isinstance(error, ConsultLifecycleStorageError):
-        return "lifecycle_storage_io_error"
-    return "lifecycle_journal_error"
 
 
 def _validate_max_elapsed(max_elapsed_seconds: float) -> None:
@@ -431,6 +395,7 @@ async def _construct_backend(
         lifecycle=state.lifecycle,
         phase=lambda: state.phase,
         interval_seconds=heartbeat_interval_seconds,
+        on_heartbeat=state.on_heartbeat,
     )
     state.final_capacity = _resolved_capacity(backend_mode, backend)
     await _run_sync_durable(
@@ -448,6 +413,7 @@ async def _construct_backend(
             lifecycle=state.lifecycle,
             phase=lambda: state.phase,
             interval_seconds=heartbeat_interval_seconds,
+            on_heartbeat=state.on_heartbeat,
         )
     return backend
 
@@ -492,6 +458,7 @@ async def _run_generation(
             lifecycle=state.lifecycle,
             phase=lambda: state.phase,
             interval_seconds=heartbeat_interval_seconds,
+            on_heartbeat=state.on_heartbeat,
         )
         state.preparation_reference = preparation.reference
         prepared_kwargs = preparation.consult_kwargs
@@ -517,6 +484,7 @@ async def _run_generation(
         lifecycle=state.lifecycle,
         phase=lambda: state.phase,
         interval_seconds=heartbeat_interval_seconds,
+        on_heartbeat=state.on_heartbeat,
     )
 
 
@@ -544,6 +512,7 @@ async def _run_inside_deadline(
                     lifecycle=state.lifecycle,
                     phase=lambda: state.phase,
                     interval_seconds=heartbeat_interval_seconds,
+                    on_heartbeat=state.on_heartbeat,
                 )
                 await _run_sync_durable(partial(state.lifecycle.heartbeat, phase=LifecyclePhase.PREFLIGHT))
             backend = await _construct_backend(
@@ -777,31 +746,6 @@ def _settle_trace_storage_error(
     return storage_error
 
 
-def _public_lifecycle_storage_error(
-    trace_id: str,
-    error: ConsultLifecycleLockTimeoutError | ConsultLifecycleJournalError | ConsultLifecycleStorageError,
-    *,
-    provider_work_started: bool,
-) -> ConsultStorageError:
-    if isinstance(error, ConsultLifecycleLockTimeoutError):
-        return ConsultStorageLockTimeoutError(
-            trace_id,
-            "lifecycle",
-            retryable=not provider_work_started,
-            settlement_failure=_lifecycle_storage_failure_code(error),
-        )
-    partial_write_possible = isinstance(error, ConsultLifecycleStorageError) and error.partial_write_possible
-    return ConsultStorageIOError(
-        trace_id,
-        "lifecycle",
-        retryable=not provider_work_started
-        and not partial_write_possible
-        and not isinstance(error, ConsultLifecycleJournalError),
-        partial_write_possible=partial_write_possible,
-        settlement_failure=_lifecycle_storage_failure_code(error),
-    )
-
-
 async def _start_transaction_state_durable(
     request: _ConsultRequest,
     *,
@@ -863,6 +807,7 @@ async def execute_consult_transaction(
     run_consult_fn: Callable[..., Awaitable[dict[str, Any]]] | None = None,
     on_started: Callable[[str], Any | Awaitable[Any]] | None = None,
     on_backend_ready: Callable[[Any], Any | Awaitable[Any]] | None = None,
+    on_heartbeat: Callable[[LifecyclePhase], Any | Awaitable[Any]] | None = None,
     preparation: PreparationAdmission | None = None,
 ) -> dict[str, Any]:
     """Execute one consult with pre-dispatch state, heartbeats, and one terminal event."""
@@ -896,6 +841,7 @@ async def execute_consult_transaction(
             max_elapsed_seconds=max_elapsed_seconds,
             lifecycle_path=lifecycle_path,
         )
+        state.on_heartbeat = on_heartbeat
     except (ConsultLifecycleLockTimeoutError, ConsultLifecycleJournalError, ConsultLifecycleStorageError) as exc:
         raise _public_lifecycle_storage_error(
             shared_trace_id,

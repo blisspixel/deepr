@@ -30,10 +30,11 @@ QUERY_EXPERT_INPUT_SCHEMA: dict[str, Any] = {
         "backend": {
             "type": "string",
             "enum": ["api", "local", "plan"],
-            "default": "api",
+            "default": "local",
             "description": (
+                "Defaults to local ($0 read-only compiled-context turn). "
                 "api is blocked before dispatch until durable per-call accounting ships; "
-                "local and plan run one read-only compiled-context turn."
+                "plan runs one read-only compiled-context turn on explicit plan capacity."
             ),
         },
         "agentic": {
@@ -111,7 +112,7 @@ async def query_expert_tool(
     question: str,
     budget: float | None = None,
     agentic: bool = False,
-    backend: str = "api",
+    backend: str = "local",
     provider: str | None = None,
     model: str | None = None,
     local_model: str | None = None,
@@ -123,7 +124,7 @@ async def query_expert_tool(
 
     if not isinstance(backend, str):
         return _make_error("INVALID_BACKEND", "backend must be one of: api, local, plan", category="validation")
-    backend_mode = (backend or "api").strip().lower()
+    backend_mode = (backend or "local").strip().lower()
     seat_error = seat_local_only_error(backend_mode, field="backend")
     if seat_error is not None:
         return seat_error

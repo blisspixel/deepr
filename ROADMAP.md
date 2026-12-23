@@ -3001,7 +3001,15 @@ design standard, not a closed story.
      third-party registration, and independently evaluated structured panel
      deliberation. Keep LAN-agent smoke tests copyable through `docs/MCP_AGENT_TEST_GUIDE.md`. Deepr remains a role on the team, not the global orchestrator; host agents decide and enact. Why: external agents should be able to ask a durable expert council to collaborate, inspect agreement and dissent, then continue with structured state instead of opaque prose.
    **Protocol migration landed (v2.41.0, 2026-07-31):** the dual-era `2026-07-28` core shipped - per-request `_meta` version and capability negotiation, `server/discover`, modern result envelopes, `subscriptions/listen` on both transports, Streamable HTTP metadata-header and Origin validation, modern `-32602` resource errors, and honest capability advertisement (`logging` over-claim removed, elicitation self-report corrected). Legacy handshake clients are unaffected. Tasks remain unclaimed. Remaining hosted-claims work below still applies before widening remote serving.
-   Treat the final MCP `2026-07-28` specification as the authoritative migration input before widening hosted claims. It defines a stateless protocol core, makes Tasks an optional extension for `tools/call`, deprecates sampling, roots, and logging, requires per-request capability negotiation, and binds task authorization to the originating request authority. Deepr does not ship or claim background Tasks support. Update Deepr's transport compatibility checklist, HTTP smoke tests, hosted endpoint docs, task-auth tests, schema validation assumptions, and conformance expectations in one focused protocol cycle.
+   Treat the final MCP `2026-07-28` specification as the authoritative protocol
+   surface before widening remote/hosted claims. It defines a stateless protocol
+   core, makes Tasks an optional extension for `tools/call` (shipped in
+   v2.51.19 for #367 and extended to local `deepr_consult_experts` for #455),
+   deprecates sampling, roots, and logging, requires per-request capability
+   negotiation, and binds task authorization to the originating request
+   authority. Keep transport compatibility checks, HTTP smoke tests, hosted
+   endpoint docs, task-auth tests, schema validation assumptions, and
+   conformance expectations aligned whenever remote serving widens.
    Add the expert-chat capacity backend contract before widening chat claims:
    consult synthesis defaults to local and can use safety-eligible explicit plan
    capacity today. API consult schemas retain explicit OpenAI or Anthropic
@@ -3102,7 +3110,7 @@ These features work but APIs or behavior may change:
 - **Native Recon instrument** (v2.11.0): auto-discovery and the structured `deepr-recon-evidence-handoff-v1` contract are available when `recon-tool` is installed. Metered agentic-chat invocation is gated; evidence ingestion remains subject to the explicit local or owned-capacity workflow and belief-write verification gates.
 - **Native Distillr instrument** (v2.12): discovery and free `find_insights` corpus search remain available when `distill-mcp` is installed. Paid ingestion through metered expert chat is gated.
 - **Native Primr instrument** (v2.12): discovery and free `quick_lookup` context remain available when `primr-mcp` is installed. Paid deep-dives through metered expert chat are gated.
-- **MCP server**: Functional with 54 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. Deepr does not claim background Tasks support (no `extensions` capability), and the deprecated sampling/roots/logging features remain unadvertised.
+- **MCP server**: Functional with 54 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. The optional MCP Tasks extension shipped in v2.51.19 (#367) with durable SQLite storage and authorization binding, and runs local `$0` `deepr_consult_experts` tasks (#455) alongside `notifications/progress` and `idempotency_key` deduplication; deprecated sampling/roots/logging features remain unadvertised, and production metered `deepr_research` / `deepr_agentic_research` remain blocked.
 - **Agentic expert chat**: metered dispatch is gated pending the P1
   per-call lifecycle, output-ceiling, parent-budget, and session-serialization
   contract. Local and explicit plan MCP query remains available as a read-only
