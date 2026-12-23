@@ -23,10 +23,17 @@ def _section(console: Console, title: str) -> None:
     console.print(Text(title, style=ROLE_STYLES["accent"]))
 
 
-def _grounds(console: Console, perspectives: list[dict[str, Any]]) -> None:
+def _grounds(
+    console: Console,
+    perspectives: list[dict[str, Any]],
+    *,
+    answer_citations: dict[str, Any] | None = None,
+    citation_checks: dict[str, Any] | None = None,
+) -> None:
     _section(console, "Grounds")
     if not perspectives:
         _text(console, "None recorded.")
+        return
     for perspective in perspectives:
         _text(console, perspective.get("expert") or "Unnamed expert")
         context = perspective.get("context") or {}
@@ -45,6 +52,21 @@ def _grounds(console: Console, perspectives: list[dict[str, Any]]) -> None:
             _text(console, context["orientation"])
         if not passages and not context.get("orientation"):
             console.print(Markdown(perspective.get("response") or "None recorded."))
+    if isinstance(citation_checks, dict):
+        _text(
+            console,
+            f"Advisory sentence check ({citation_checks.get('checker', 'local')}): "
+            f"{citation_checks.get('supported_count', 0)} of {citation_checks.get('checked_pairs', 0)} "
+            "cited pair(s) marked supported by delivered passage; not a truth guarantee.",
+        )
+    elif isinstance(answer_citations, dict):
+        _text(
+            console,
+            f"Answer-level citation form check: {answer_citations.get('cited_sentence_count', 0)} of "
+            f"{answer_citations.get('sentence_count', 0)} sentence(s) cited, "
+            f"{answer_citations.get('unknown_alias_count', 0)} unknown key(s); semantic entailment unassessed.",
+        )
+    else:
         _text(console, "These are selected stored grounds; answer-level citation review is unassessed.")
 
 
@@ -136,10 +158,26 @@ def _delivery(console: Console, manifest: object) -> None:
             _text(console, f"Delivered support for {position.get('question') or 'position'}: {status}{detail}.")
 
 
-def render_consult(payload: dict[str, Any], console: Console) -> None:
+def _render_answer(console: Console, payload: dict[str, Any], *, citation_style: str) -> None:
+    answer = payload.get("answer") or "None recorded."
+    citations = payload.get("answer_citations")
+    delivery = payload.get("context_delivery") or {}
+    manifest = delivery.get("delivery_manifest")
+    if isinstance(citations, dict) and isinstance(manifest, dict) and payload.get("answer"):
+        from deepr.experts.consult_citations import render_answer_citations
+
+        body, footnotes = render_answer_citations(str(answer), manifest, style=citation_style)
+        console.print(Markdown(body or "None recorded."))
+        for note in footnotes:
+            _text(console, note)
+    else:
+        console.print(Markdown(answer))
+
+
+def render_consult(payload: dict[str, Any], console: Console, *, citation_style: str = "footnotes") -> None:
     """Never slice the answer or modify the machine-readable artifact."""
     console.print(Text("Position / Synthesis", style="bold"))
-    console.print(Markdown(payload.get("answer") or "None recorded."))
+    _render_answer(console, payload, citation_style=citation_style)
     status = payload.get("synthesis_status") or "unknown"
     if status != "completed":
         reason = payload.get("synthesis_error_type") if status == "failed" else payload.get("synthesis_stop_reason")
@@ -151,7 +189,12 @@ def render_consult(payload: dict[str, Any], console: Console) -> None:
         if reason == "ResponseWordLimit" and isinstance(form, dict):
             _text(console, f"Response form: {form.get('actual_words')} words; maximum {form.get('max_words')}.")
     perspectives = payload.get("perspectives") or []
-    _grounds(console, perspectives)
+    _grounds(
+        console,
+        perspectives,
+        answer_citations=payload.get("answer_citations"),
+        citation_checks=payload.get("answer_citation_checks"),
+    )
     _support(console, perspectives)
     _currency(console, payload)
     _pushback(console, payload)

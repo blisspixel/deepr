@@ -176,6 +176,45 @@ _SYSTEM_PROMPT = (
 )
 
 
+_GRANITE_GUARDIAN_TEMPLATES = ("granite3-guardian", "granite-guardian")
+
+
+def is_granite_guardian_model(model: str) -> bool:
+    """True when ``model`` selects a Granite Guardian groundedness classifier."""
+    normalized = str(model or "").strip().lower()
+    return any(token in normalized for token in _GRANITE_GUARDIAN_TEMPLATES)
+
+
+def build_granite_guardian_messages(claim: str, evidence: str) -> list[dict[str, str]]:
+    """Format claim/evidence for Granite Guardian's built-in groundedness template."""
+    return [
+        {"role": "system", "content": "groundedness"},
+        {"role": "user", "content": evidence.strip() or "(no evidence provided)"},
+        {"role": "assistant", "content": claim.strip()},
+    ]
+
+
+def parse_granite_guardian_verdict(text: str) -> tuple[bool | None, str]:
+    """Map Granite Guardian groundedness risk output (Yes=risk/No=safe) to supported verdict."""
+    lines = [line for line in text.strip().splitlines() if line.strip()]
+    if not lines:
+        return None, ""
+    first = lines[0].strip().lower()
+    if first.startswith("no"):
+        return True, "granite_guardian groundedness risk=No"
+    if first.startswith("yes"):
+        return False, "granite_guardian groundedness risk=Yes"
+    return None, " ".join(lines)[:200]
+
+
+def _resolve_template(checker_template: str, model: str) -> str:
+    if checker_template == "granite-guardian":
+        return "granite-guardian"
+    if checker_template == "disconfirm":
+        return "disconfirm"
+    return "granite-guardian" if is_granite_guardian_model(model) else "disconfirm"
+
+
 def build_disconfirm_messages(claim: str, evidence: str) -> list[dict[str, str]]:
     """Fresh-context, disconfirm-focused prompt: claim + evidence only."""
     user = (
@@ -213,6 +252,7 @@ async def check_claim(
     checker_vendor: str | None,
     assurance: CheckAssurance,
     model: str,
+    checker_template: str = "auto",
 ) -> CheckVerdict:
     """Run a fresh-context, disconfirm-prompted entailment check on one claim.
 
@@ -224,15 +264,19 @@ async def check_claim(
     if client is None or assurance is CheckAssurance.UNVERIFIED:
         return CheckVerdict(None, CheckAssurance.UNVERIFIED, None)
     require_zero_dollar_client(client)
+    resolved = _resolve_template(checker_template, model)
+    messages = (
+        build_granite_guardian_messages(claim, evidence)
+        if resolved == "granite-guardian"
+        else build_disconfirm_messages(claim, evidence)
+    )
     try:
-        response = await client.chat.completions.create(
-            model=model, messages=build_disconfirm_messages(claim, evidence)
-        )
+        response = await client.chat.completions.create(model=model, messages=messages)
         text = response.choices[0].message.content or ""
     except Exception as exc:  # a verdict failure must never become a false refutation
         logger.warning("Cross-vendor check failed (vendor=%s): %s", checker_vendor, exc)
         return CheckVerdict(None, assurance, checker_vendor, "check failed")
-    supported, reason = parse_verdict(text)
+    supported, reason = parse_granite_guardian_verdict(text) if resolved == "granite-guardian" else parse_verdict(text)
     return CheckVerdict(supported, assurance, checker_vendor, reason)
 
 
@@ -242,6 +286,7 @@ def make_grounding_checker(
     checker_vendor: str | None,
     assurance: CheckAssurance,
     model: str,
+    checker_template: str = "auto",
 ) -> GroundingChecker:
     """Adapt an OpenAI-shaped client into ReportAbsorber's checker seam."""
     require_zero_dollar_client(client)
@@ -254,6 +299,7 @@ def make_grounding_checker(
             checker_vendor=checker_vendor,
             assurance=assurance,
             model=model,
+            checker_template=checker_template,
         )
 
     return _grounding_checker

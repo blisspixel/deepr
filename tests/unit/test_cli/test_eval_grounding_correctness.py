@@ -65,3 +65,29 @@ def test_grounding_correctness_no_local_model_exits_2(monkeypatch):
     result = CliRunner().invoke(cli, ["eval", "grounding-correctness"])
     assert result.exit_code == 2
     assert "No local model available" in result.output
+
+
+def test_grounding_correctness_checker_template_flag(monkeypatch):
+    seen: dict[str, object] = {}
+
+    def fake_builder(checker_plan, checker_plan_model, model, checker_template="auto"):
+        seen["model"] = model
+        seen["checker_template"] = checker_template
+        return _credulous_checker()
+
+    monkeypatch.setattr("deepr.cli.commands.eval_grounding_correctness._build_checker", fake_builder)
+    result = CliRunner().invoke(
+        cli,
+        [
+            "eval",
+            "grounding-correctness",
+            "--model",
+            "granite3-guardian:8b",
+            "--checker-template",
+            "granite-guardian",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen == {"model": "granite3-guardian:8b", "checker_template": "granite-guardian"}
+    assert json.loads(result.output)["checker"] == "local:fake"

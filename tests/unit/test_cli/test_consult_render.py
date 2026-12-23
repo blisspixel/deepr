@@ -150,3 +150,64 @@ def test_grounds_show_recorded_or_unrecorded_source_observations():
     text = output.getvalue()
     assert "Source: bread.notes; bakery; retained copy fetched 2026-05-01 (dated)" in text
     assert "Source: other.notes; publisher unrecorded; retained copy fetch time unrecorded (blank)" in text
+
+
+def test_render_consult_citation_styles_and_advisory_disclosure_without_mutating_payload():
+    def _render(payload_obj, *, citation_style: str) -> str:
+        output = StringIO()
+        render_consult(
+            payload_obj,
+            Console(file=output, width=200, force_terminal=False),
+            citation_style=citation_style,
+        )
+        return output.getvalue()
+
+    manifest = {
+        "block_aliases": {
+            "S1": {"key": "window:f1:abc", "expert": "Systems", "label": "Spec note"},
+        }
+    }
+    base_payload = packet()
+    base_payload["answer"] = "Streaming uses bounded buffers [S1] in 2026 [2026]."
+    base_payload["context_delivery"]["delivery_manifest"] = manifest
+    base_payload["answer_citations"] = {
+        "schema_version": "deepr-answer-citations-v1",
+        "sentence_count": 1,
+        "cited_sentence_count": 1,
+        "unknown_alias_count": 0,
+        "resolved_aliases": ["S1"],
+    }
+
+    form_only_snapshot = deepcopy(base_payload)
+    form_only_out = _render(base_payload, citation_style="footnotes")
+    assert "[1]" in form_only_out
+    assert "[1] [S1] Systems: window:f1:abc (Spec note)" in form_only_out
+    assert (
+        "Answer-level citation form check: 1 of 1 sentence(s) cited, 0 unknown key(s); semantic entailment unassessed."
+        in form_only_out
+    )
+    assert base_payload == form_only_snapshot
+
+    base_payload["answer_citation_checks"] = {
+        "advisory": True,
+        "checker": "local:granite3-guardian:8b",
+        "checked_pairs": 1,
+        "supported_count": 1,
+        "unsupported_count": 0,
+        "unverified_count": 0,
+    }
+    snapshot = deepcopy(base_payload)
+    advisory_out = _render(base_payload, citation_style="footnotes")
+    assert (
+        "Advisory sentence check (local:granite3-guardian:8b): "
+        "1 of 1 cited pair(s) marked supported by delivered passage; not a truth guarantee."
+    ) in advisory_out
+    assert advisory_out.count("Advisory sentence check") == 1
+
+    hidden_out = _render(base_payload, citation_style="hidden")
+    assert "[S1]" not in hidden_out
+    assert "[2026]" in hidden_out
+
+    inline_out = _render(base_payload, citation_style="inline")
+    assert "[S1]" in inline_out
+    assert base_payload == snapshot

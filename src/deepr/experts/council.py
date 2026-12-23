@@ -22,9 +22,9 @@ from deepr.experts.belief_replacement_guard import apply_belief_replacements
 from deepr.experts.briefed_perspective import briefed_perspective_without_beliefs, build_briefed_perspective
 from deepr.experts.constants import MAX_COUNCIL_CONCURRENCY, SYNTHESIS_BUDGET_FRACTION, UTILITY_MODEL
 from deepr.experts.consult import build_council_result
+from deepr.experts.consult_citations import finalize_synthesis_response
 from deepr.experts.consult_lifecycle import ConsultLifecycleError
 from deepr.experts.consult_prompt import build_synthesis_packet, synthesis_delivery
-from deepr.experts.consult_response import admit_response_form
 from deepr.experts.council_synthesis_costs import (
     SynthesisCostBound,
     attach_synthesis_settlement,
@@ -621,7 +621,9 @@ class ExpertCouncil:
             raise ValueError("budget must be finite and non-negative")
         selected = experts or await self.select_experts(query)
         if not selected:
-            return self._empty_consult_result(query, budget)
+            return self._unexecuted_consult_result(
+                query, budget, "No experts available for this query.", "skipped_no_valid_perspectives", ""
+            )
         validate_consult_roster(selected)
         if self._prepared is not None:
             progress_callback = self._prepared.admit_council(self, query, selected, progress_callback)
@@ -642,7 +644,10 @@ class ExpertCouncil:
                 budget,
             )
             if not allowed:
-                return self._blocked_consult_result(query, budget, deny_reason)
+                logger.warning("Council blocked by cost-safety: %s", deny_reason)
+                return self._unexecuted_consult_result(
+                    query, budget, f"Council blocked: {deny_reason}", "failed", "CostSafetyDenied"
+                )
         operation_error: BaseException | None = None
         try:
             perspectives = await self._dispatch_perspectives(
@@ -883,30 +888,17 @@ class ExpertCouncil:
                 repeated_cancellations += 1
 
     @staticmethod
-    def _empty_consult_result(query: str, budget: float) -> dict[str, Any]:
+    def _unexecuted_consult_result(
+        query: str, budget: float, synthesis: str, status: str, error_type: str
+    ) -> dict[str, Any]:
         return {
             "query": query,
             "perspectives": [],
-            "synthesis": "No experts available for this query.",
+            "synthesis": synthesis,
             "agreements": [],
             "disagreements": [],
-            "synthesis_status": "skipped_no_valid_perspectives",
-            "synthesis_error_type": "",
-            "requested_budget_usd": budget,
-            "total_cost": 0.0,
-        }
-
-    @staticmethod
-    def _blocked_consult_result(query: str, budget: float, reason: str) -> dict[str, Any]:
-        logger.warning("Council blocked by cost-safety: %s", reason)
-        return {
-            "query": query,
-            "perspectives": [],
-            "synthesis": f"Council blocked: {reason}",
-            "agreements": [],
-            "disagreements": [],
-            "synthesis_status": "failed",
-            "synthesis_error_type": "CostSafetyDenied",
+            "synthesis_status": status,
+            "synthesis_error_type": error_type,
             "requested_budget_usd": budget,
             "total_cost": 0.0,
         }
@@ -981,10 +973,14 @@ class ExpertCouncil:
                 cost_bound=cost_bound,
                 pre_dispatch_callback=mark_dispatch_started,
             )
-            return {
-                **admit_response_form(query, _shape_synthesis_response(response)),
-                "context_delivery": synthesis_delivery(system_prompt, user_prompt, delivery_manifest),
-            }
+            return finalize_synthesis_response(
+                query,
+                _shape_synthesis_response(response),
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                delivery_manifest=delivery_manifest,
+                context_delivery_builder=synthesis_delivery,
+            )
         except asyncio.CancelledError as error:
             if dispatched and cost_bound is not None:
                 settlement = failed_synthesis(error, cost_bound=cost_bound, dispatched=True)

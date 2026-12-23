@@ -145,6 +145,13 @@ class TestPreferLocalModel:
         assert prefer_local_model(["qwen2.5:14b"], task_class="embedding") is None
         assert prefer_local_model(["nomic-embed-text"], task_class="embedding") == "nomic-embed-text"
 
+    def test_guardian_classifier_is_not_chosen_ahead_of_instruct_for_general_tasks(self):
+        installed = ["granite3-guardian:8b", "qwen3.8:27b"]
+        assert model_task_hygiene_class("granite3-guardian:8b") == "guardian"
+        assert prefer_local_model(installed, task_class="extraction") == "qwen3.8:27b"
+        assert prefer_local_model(installed, task_class="entailment") == "qwen3.8:27b"
+        assert prefer_local_model(installed, task_class="grounding_guardian") == "granite3-guardian:8b"
+
 
 # Ollama /api/show metadata for the installed models, retained 2026-10-18.
 _QWEN38_27B_INFO = {

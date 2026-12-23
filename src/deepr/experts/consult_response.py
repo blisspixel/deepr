@@ -8,6 +8,7 @@ explicit supported directive remain instructions for the model and review.
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from typing import Any
 
 _DIRECTIVE = re.compile(r"(?P<directive>Answer in at most (?P<max_words>[1-9][0-9]{0,4}) words\.)$")
@@ -58,10 +59,24 @@ def response_form_instruction(contract: dict[str, Any]) -> str:
     )
 
 
-def admit_response_form(question: str, synthesis: dict[str, Any]) -> dict[str, Any]:
+def admit_response_form(
+    question: str,
+    synthesis: dict[str, Any],
+    *,
+    valid_aliases: Collection[str] | None = None,
+) -> dict[str, Any]:
     """Retain the actual draft and accounting, separating form from meaning."""
     form = response_form_contract(question)
-    form["actual_words"] = len(str(synthesis.get("text", "")).split())
+    raw_text = str(synthesis.get("text", ""))
+    if valid_aliases:
+        from deepr.experts.consult_citations import strip_valid_citation_aliases
+
+        counting_text = strip_valid_citation_aliases(raw_text, valid_aliases)
+        form["actual_words"] = len(counting_text.split())
+        form["raw_words"] = len(raw_text.split())
+        form["counting_rule"] = "visible-whitespace-tokens-excluding-aliases-v1"
+    else:
+        form["actual_words"] = len(raw_text.split())
     form["status"] = "not_checked"
     if form["admission"] == "admitted":
         form["status"] = "met" if form["actual_words"] <= form["max_words"] else "exceeded"

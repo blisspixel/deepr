@@ -149,6 +149,7 @@ def build_grounding_checker(
     default_client: Any | None = None,
     default_vendor: str | None = None,
     default_model: str | None = None,
+    checker_template: str = "auto",
 ) -> GroundingChecker | None:
     """Build an explicit grounding checker without introducing metered fallback."""
 
@@ -181,4 +182,5 @@ def build_grounding_checker(
         checker_vendor=checker_choice.vendor,
         assurance=checker_choice.assurance,
         model=checker_model,
+        checker_template=checker_template,
     )

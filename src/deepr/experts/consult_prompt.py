@@ -362,7 +362,14 @@ class _Packer:
     evidence could crowd every later stance out of a tight prompt.
     """
 
-    def __init__(self, blocks: list[PacketBlock], budget: int) -> None:
+    def __init__(
+        self,
+        blocks: list[PacketBlock],
+        budget: int,
+        *,
+        expert_name: str = "",
+        alias_counters: dict[str, int] | None = None,
+    ) -> None:
         self.blocks = blocks
         self.remaining = budget - _OMISSION_RESERVE
         self.selected: list[str] = []
@@ -374,12 +381,41 @@ class _Packer:
         self.positions: list[dict[str, object]] = []
         self.reserved: dict[str, int] | None = None
         self.unplaced: list[tuple[PacketBlock, list[str], list[str]]] = []
+        self.expert_name = expert_name
+        self.alias_counters = alias_counters
+        self.block_aliases: dict[str, dict[str, str]] = {}
+        self._key_to_alias: dict[str, str] = {}
+
+    def _assign_alias(self, block: PacketBlock) -> str:
+        if self.alias_counters is None or not block.key:
+            return ""
+        if block.key in self._key_to_alias:
+            return self._key_to_alias[block.key]
+        from deepr.experts.consult_citations import allocate_block_alias
+
+        alias = allocate_block_alias(block.key, self.alias_counters)
+        if not alias:
+            return ""
+        self._key_to_alias[block.key] = alias
+        return alias
+
+    def _with_alias(self, block: PacketBlock, body: str) -> tuple[str, str]:
+        alias = self._assign_alias(block)
+        if not alias:
+            return body, ""
+        return f"[{alias}] {body}", alias
+
+    def _record_alias(self, block: PacketBlock, alias: str) -> None:
+        if alias and block.key:
+            label = block.label or block.key.split(":", 1)[-1][:32]
+            self.block_aliases[alias] = {"key": block.key, "expert": self.expert_name, "label": label}
 
     def _cost(self, text: str) -> int:
         return len(text) + (2 if self.selected else 0)
 
     def _place(self, block: PacketBlock, text: str | None = None) -> bool:
-        body = block.text if text is None else text
+        raw_body = block.text if text is None else text
+        body, alias = self._with_alias(block, raw_body)
         if self._cost(body) > self.remaining:
             return False
         self.remaining -= self._cost(body)
@@ -388,6 +424,7 @@ class _Packer:
         self.selected.append(body)
         if block.key:
             self.delivered.add(block.key)
+            self._record_alias(block, alias)
         return True
 
     def _with_support(self, block: PacketBlock, missing: list[str]) -> str:
@@ -395,12 +432,13 @@ class _Packer:
 
     def _reserve_positions(self) -> dict[str, int]:
         reserved: dict[str, int] = {}
+        alias_pad = 8 if self.alias_counters is not None else 0
         for block in self.blocks:
             if not block.key.startswith("position:"):
                 continue
             # Longest ids first: any later missing subset names no more characters than this.
             cited = sorted((fid for fid in block.cites if f"finding:{fid}" in self.findings), key=len, reverse=True)
-            cost = len(self._with_support(block, cited)) + 2
+            cost = len(self._with_support(block, cited)) + alias_pad + 2
             if cost <= self.remaining:
                 self.remaining -= cost
                 reserved[block.key] = cost
@@ -436,15 +474,19 @@ class _Packer:
             return
 
         missing_now = ids([key for key in available if key not in self.delivered])
-        worst = self._with_support(block, sorted(missing_now, key=len, reverse=True))
+        worst, pos_alias = self._with_alias(
+            block, self._with_support(block, sorted(missing_now, key=len, reverse=True))
+        )
         index = len(self.selected)
         self.remaining -= self._cost(worst)
         self.selected.append(worst)
         self.delivered.add(block.key)
+        self._record_alias(block, pos_alias)
         for member in members:
             if not self._place(member):
                 self.omitted.append(member)
-        text = self._with_support(block, ids([key for key in available if key not in self.delivered]))
+        raw_text = self._with_support(block, ids([key for key in available if key not in self.delivered]))
+        text = f"[{pos_alias}] {raw_text}" if pos_alias else raw_text
         self.remaining += len(worst) - len(text)
         self.selected[index] = text
         self._record(block, available, unavailable)
@@ -547,7 +589,7 @@ class _Packer:
 
     def manifest(self) -> dict[str, object]:
         delivered = [block for block in self.blocks if block.key in self.delivered]
-        return {
+        out: dict[str, object] = {
             "positions": self.positions,
             "findings_delivered": [b.key.split(":", 1)[1] for b in delivered if b.key.startswith("finding:")],
             "findings_omitted": [b.key.split(":", 1)[1] for b in self.omitted if b.key.startswith("finding:")],
@@ -556,11 +598,25 @@ class _Packer:
             "blocks_omitted": len(self.omitted),
             "omitted_keys": [block.key for block in self.omitted if block.key],
         }
+        if self.block_aliases:
+            out["block_aliases"] = dict(self.block_aliases)
+        return out
 
 
-def pack_blocks(blocks: list[PacketBlock | str], budget: int) -> tuple[str, dict[str, object]]:
+def pack_blocks(
+    blocks: list[PacketBlock | str],
+    budget: int,
+    *,
+    expert_name: str = "",
+    alias_counters: dict[str, int] | None = None,
+) -> tuple[str, dict[str, object]]:
     """Fit blocks into ``budget`` characters and report what was delivered."""
-    packer = _Packer([block if isinstance(block, PacketBlock) else PacketBlock(block) for block in blocks], budget)
+    packer = _Packer(
+        [block if isinstance(block, PacketBlock) else PacketBlock(block) for block in blocks],
+        budget,
+        expert_name=expert_name,
+        alias_counters=alias_counters,
+    )
     return packer.pack(), packer.manifest()
 
 
@@ -587,6 +643,7 @@ def build_synthesis_packet(
     *,
     prepared: PreparedConsultation | None = None,
     today: date | None = None,
+    include_citation_aliases: bool | None = None,
 ) -> tuple[str, dict[str, object]]:
     """The bounded synthesis prompt and a manifest of what each expert delivered.
 
@@ -594,9 +651,17 @@ def build_synthesis_packet(
     coverage. Neither says the cited evidence entails the stance or that the
     answer used it well.
     """
+    from deepr.experts.consult_citations import CITATION_PROMPT_INSTRUCTION, citation_aliases_enabled
+
+    aliases_on = citation_aliases_enabled(include_citation_aliases)
     eligible = [perspective for perspective in perspectives if perspective.confidence > 0]
     response_form = response_form_contract(query)
-    prefix = _INSTRUCTIONS + response_form_instruction(response_form) + answer_date_line(today)
+    prefix = (
+        _INSTRUCTIONS
+        + (CITATION_PROMPT_INSTRUCTION if aliases_on else "")
+        + response_form_instruction(response_form)
+        + answer_date_line(today)
+    )
     prefix += f"Question: {query}\n\nContributors: {len(eligible)}\n\n"
     if prepared is not None:
         if prepared.capture.question != query:
@@ -618,9 +683,15 @@ def build_synthesis_packet(
         raise ValueError("Prepared view leaves the stored expert context below its floor.")
     parts = []
     experts: list[dict[str, object]] = []
+    shared_aliases: dict[str, int] | None = {"P": 0, "F": 0, "S": 0} if aliases_on else None
     for header, perspective in zip(headers, eligible, strict=True):
         blocks = perspective.synthesis_blocks or [block for block in perspective.response.split("\n\n") if block]
-        text, manifest = pack_blocks(list(blocks), budget)
+        text, manifest = pack_blocks(
+            list(blocks),
+            budget,
+            expert_name=perspective.expert_name,
+            alias_counters=shared_aliases,
+        )
         parts.append(header + text)
         context = perspective.context or {}
         experts.append(

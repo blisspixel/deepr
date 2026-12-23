@@ -70,13 +70,16 @@ _FP16_BYTES = 2
 _CODER_MARKERS = ("-coder", "coder:", "codellama", "deepseek-coder", "qwen3-coder")
 _THINKING_MARKERS = ("thinking", "reasoner", "qwq")
 _EMBED_MARKERS = ("embed", "embedding")
+_GUARDIAN_MARKERS = ("granite-guardian", "granite3-guardian", "shieldgemma")
 
 
 def model_task_hygiene_class(name: str) -> str:
-    """Classify an installed tag for task routing: instruct, code, thinking, or embedding."""
+    """Classify an installed tag for task routing: instruct, code, thinking, embedding, or guardian."""
     lowered = name.lower()
     if any(marker in lowered for marker in _EMBED_MARKERS):
         return "embedding"
+    if any(marker in lowered for marker in _GUARDIAN_MARKERS):
+        return "guardian"
     if any(marker in lowered for marker in _CODER_MARKERS):
         return "code"
     if any(marker in lowered for marker in _THINKING_MARKERS):
@@ -99,13 +102,20 @@ def prefer_local_model(names: list[str], *, task_class: str = "extraction") -> s
     if task_class == "embedding":
         embeds = [name for name in usable if classes[name] == "embedding"]
         return embeds[0] if embeds else None
+    if task_class == "grounding_guardian":
+        guardians = [name for name in usable if classes[name] == "guardian"]
+        if guardians:
+            return guardians[0]
     instruct = [name for name in usable if classes[name] == "instruct"]
     if task_class in {"entailment", "verification"}:
         return instruct[0] if instruct else None
     if instruct:
         return instruct[0]
-    non_embed = [name for name in usable if classes[name] != "embedding"]
-    return non_embed[0] if non_embed else None
+    non_embed = [name for name in usable if classes[name] not in {"embedding", "guardian"}]
+    if non_embed:
+        return non_embed[0]
+    fallback = [name for name in usable if classes[name] != "embedding"]
+    return fallback[0] if fallback else None
 
 
 @dataclass(frozen=True)

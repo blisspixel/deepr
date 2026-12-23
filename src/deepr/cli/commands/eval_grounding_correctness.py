@@ -23,7 +23,12 @@ from deepr.cli.commands.eval import evaluate
 from deepr.evals.benchmark_adapters import BENCHMARK_ADAPTERS, load_benchmark_cases
 
 
-def _build_checker(checker_plan: str | None, checker_plan_model: str | None, model: str | None):
+def _build_checker(
+    checker_plan: str | None,
+    checker_plan_model: str | None,
+    model: str | None,
+    checker_template: str = "auto",
+):
     """Build a grounding checker (local $0 by default, or an explicit plan CLI). No metered fallback.
 
     Reuses the canonical ``build_grounding_checker`` (the same builder the absorb/
@@ -40,6 +45,7 @@ def _build_checker(checker_plan: str | None, checker_plan_model: str | None, mod
                 checker_plan=checker_plan,
                 checker_plan_model=checker_plan_model,
                 maker_vendor="local",
+                checker_template=checker_template,
             )
             return checker, f"plan:{checker_plan}"
 
@@ -56,6 +62,7 @@ def _build_checker(checker_plan: str | None, checker_plan_model: str | None, mod
             default_client=ollama_chat_client(),
             default_vendor="local",
             default_model=local_model,
+            checker_template=checker_template,
         )
         return checker, f"local:{local_model}"
     except ValueError as exc:
@@ -133,6 +140,13 @@ def _resolve_cases(
 @click.option("--checker-plan-model", default=None, help="Model to pass to the checker plan CLI")
 @click.option("--model", default=None, help="Local Ollama model to check with (default: auto)")
 @click.option(
+    "--checker-template",
+    type=click.Choice(["auto", "disconfirm", "granite-guardian"]),
+    default="auto",
+    show_default=True,
+    help="Checker prompt template (auto detects granite3-guardian models cleanly).",
+)
+@click.option(
     "--set",
     "case_set",
     type=click.Choice(["baseline", "hard", "all"]),
@@ -167,6 +181,7 @@ def grounding_correctness(
     checker_plan: str | None,
     checker_plan_model: str | None,
     model: str | None,
+    checker_template: str,
     case_set: str,
     cases_path: Path | None,
     benchmark_file: Path | None,
@@ -199,7 +214,11 @@ def grounding_correctness(
     cases, case_source = _resolve_cases(benchmark_file, benchmark_format, cases_path, case_set)
 
     try:
-        checker, checker_label = _build_checker(checker_plan, checker_plan_model, model)
+        checker, checker_label = (
+            _build_checker(checker_plan, checker_plan_model, model)
+            if checker_template == "auto"
+            else _build_checker(checker_plan, checker_plan_model, model, checker_template)
+        )
     except click.ClickException as exc:
         print_error(exc.message)
         sys.exit(2)
