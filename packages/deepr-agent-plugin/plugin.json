@@ -1,5 +1,5 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "deepr-research",
   "version": "2.51.31",
   "description": "Bounded research and persistent expert discovery through an Agent Skill and a local read-only MCP capability profile.",

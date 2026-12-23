@@ -35,7 +35,7 @@ def test_agent_plugin_schemas_match_immutable_upstream_bytes() -> None:
     standards = _pins()["standards"]
     agent_plugins = standards["agent_plugins"]
 
-    assert agent_plugins["version"] == "1.0.0"
+    assert agent_plugins["version"] == "1.1.0"
     assert agent_plugins["status"] == "Published"
     revision = agent_plugins["upstream_revision"]
     for artifact in agent_plugins["artifacts"]:

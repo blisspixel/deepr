@@ -9,7 +9,7 @@ from typing import Any
 
 import yaml
 
-AGENT_SKILLS_REVISION = "69ef37e9424c0a7ea9dd2293b559e43ec8176379"
+AGENT_SKILLS_REVISION = "83021e2be457a9b6679148719c1f6074f0ad975e"
 AGENT_SKILLS_SPEC_SHA256 = "b9079c0c10b7930e8c6a20ff2bc10cda2a3343c55185120e3f1116a1a529b220"
 AGENT_SKILLS_SPEC_URL = (
     f"https://raw.githubusercontent.com/agentskills/agentskills/{AGENT_SKILLS_REVISION}/docs/specification.mdx"

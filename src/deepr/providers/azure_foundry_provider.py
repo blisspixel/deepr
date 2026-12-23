@@ -198,9 +198,10 @@ class AzureFoundryProvider(DeepResearchProvider):
         try:
             project_client = self._get_project_client()
             connection = project_client.connections.get(name=self.bing_resource_name)
-            self._bing_connection_id = connection.id
-            logger.info("Resolved Bing connection: %s", self._bing_connection_id)
-            return self._bing_connection_id
+            conn_id: str | None = str(connection.id) if connection.id is not None else None
+            self._bing_connection_id = conn_id
+            logger.info("Resolved Bing connection: %s", conn_id)
+            return conn_id
         except Exception as e:
             logger.warning("Failed to resolve Bing connection '%s': %s", self.bing_resource_name, e)
             return None
@@ -233,9 +234,10 @@ class AzureFoundryProvider(DeepResearchProvider):
             ),
             tools=deep_research_tool.definitions,
         )
-        self._deep_research_agent_id = agent.id
-        logger.info("Created Foundry deep research agent: %s", self._deep_research_agent_id)
-        return self._deep_research_agent_id
+        agent_id = str(agent.id)
+        self._deep_research_agent_id = agent_id
+        logger.info("Created Foundry deep research agent: %s", agent_id)
+        return agent_id
 
     def _ensure_regular_agent(self, model: str) -> str:
         """Create or return a reusable regular agent (no DeepResearchTool) for a model."""

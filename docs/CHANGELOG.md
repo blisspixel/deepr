@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the pinned `uv` toolchain version from `0.13.8` to `0.14.0` across
+  CI workflows, release/mutation workflows, container Dockerfiles,
+  `pyproject.toml`, and runtime docs, with a lockstep drift test in
+  `tests/unit/test_deploy/test_container_dependency_locks.py` (#458).
+- Updated pinned external interoperability standards to 2026-12-22: Agent
+  Plugins `1.1.0` (`3d00b03a`, vendored schemas, package manifests, `SHA256SUMS`,
+  and `deepr.skills.agent_plugin` optional string metadata validation), Agent
+  Skills (`83021e2b`), MCP `2026-07-28` (`2bbace55`), MCP Skills (`1556add7`),
+  and MCP Tasks (`09781e83`).
+- Updated compatible Python and frontend dependencies in `uv.lock` and
+  `src/deepr/web/frontend/package-lock.json` (clearing npm advisories on
+  `axios`, `es-toolkit`, and `postcss-selector-parser`, keeping `anthropic` at
+  `1.13.0` while `1.14.0+`/`2.x` mandate `opentelemetry-api`, keeping
+  `typescript` at `^6.0.3` while `@typescript-eslint/parser` requires
+  `<6.1.0`, and reviewing `ddgs` at `9.16.1` which uses `primp` and removes
+  `brotli`/`brotlicffi` from `uv.lock`; updated `AzureFoundryProvider` return
+  narrowing for `mypy 2.5.0`, #335).
+
 ## [2.51.31] - 2026-12-21
 
 ### Added

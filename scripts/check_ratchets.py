@@ -22,7 +22,7 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# Baselines measured with ruff 0.16.0 over deepr/. These are
+# Baselines measured with ruff 0.17.8 over deepr/. These are
 # ceilings: the count may fall (then lower the baseline) but never rise.
 BASELINES: dict[str, int] = {
     "C901": 133,  # functions over the mccabe complexity cap (max-complexity 10)

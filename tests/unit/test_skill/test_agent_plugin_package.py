@@ -1,4 +1,4 @@
-"""Agent Plugins 1.0.0 package conformance and reproducibility tests."""
+"""Agent Plugins 1.1.0 package conformance and reproducibility tests."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from deepr.skills.agent_plugin import build_agent_plugin, validate_agent_plugin
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = ROOT / "packages" / "deepr-agent-plugin"
-SCHEMAS = ROOT / "docs" / "schemas" / "vendor" / "agent-plugins" / "1.0.0"
+SCHEMAS = ROOT / "docs" / "schemas" / "vendor" / "agent-plugins" / "1.1.0"
 
 
 def _tree_digest(root: Path) -> str:
@@ -129,6 +129,9 @@ def test_tampering_or_undeclared_files_fail_closed(tmp_path: Path) -> None:
         ("keywords", 42),
         ("keywords", None),
         ("keywords", [None]),
+        ("displayName", 42),
+        ("privacyPolicyUrl", None),
+        ("termsOfServiceUrl", 42),
         ("extensions", None),
         ("extensions", {"com.test": None}),
     ],

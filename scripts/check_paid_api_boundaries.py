@@ -198,7 +198,7 @@ _REQUIRED_SAFETY_FRAGMENTS = {
     "src/deepr/storage/blob.py": ("_require_blob_storage_accounting()",),
     "src/deepr/tools/search_backend.py": ("SearXNG dispatch is disabled",),
     "src/deepr/tools/web_search.py": (
-        '_REVIEWED_DDGS_VERSION = "9.14.4"',
+        '_REVIEWED_DDGS_VERSION = "9.16.1"',
         'ddgs_class(proxy=None).text(query, max_results=num_results, backend="duckduckgo")',
     ),
     "src/deepr/webhooks/tunnel.py": ("Ngrok tunnel startup is disabled",),

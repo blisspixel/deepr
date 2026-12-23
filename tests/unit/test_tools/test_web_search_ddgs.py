@@ -8,6 +8,8 @@ behavior: prefer ``ddgs``, map its fields, and degrade gracefully on error.
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import sys
 import types
 
@@ -16,28 +18,33 @@ import pytest
 
 from deepr.tools.web_search import WebSearchTool, _retry_async
 
-try:
-    import brotli
-except ImportError:
-    import brotlicffi as brotli
 
+def test_httpx_brotli_decoder_security_posture_offline():
+    """Verify httpx brotli decoding safety or complete absence of brotli packages.
 
-@pytest.mark.parametrize("chunk_size", [1, 7, 4096])
-def test_httpx_decodes_brotli_search_responses_offline(chunk_size):
+    ddgs 9.16.1 switched HTTP transport from httpx[brotli] to primp, dropping
+    brotli/brotlicffi from uv.lock. If neither package is installed, GHSA-9v8h-qqgm-4m35
+    is unreachable; if either is present in an environment, verify chunked decode and
+    invalid-stream rejection.
+    """
+    spec = importlib.util.find_spec("brotli") or importlib.util.find_spec("brotlicffi")
+    if spec is None:
+        assert importlib.util.find_spec("brotli") is None
+        assert importlib.util.find_spec("brotlicffi") is None
+        return
+
+    brotli_mod = importlib.import_module(spec.name)
     payload = b'{"results":[{"title":"Python release","url":"https://example.com/"}]}'
-    compressed = brotli.compress(payload)
-    chunks = [compressed[offset : offset + chunk_size] for offset in range(0, len(compressed), chunk_size)]
-    response = httpx.Response(200, headers={"Content-Encoding": "br"}, content=chunks)
+    compressed = brotli_mod.compress(payload)
+    for chunk_size in (1, 7, 4096):
+        chunks = [compressed[offset : offset + chunk_size] for offset in range(0, len(compressed), chunk_size)]
+        response = httpx.Response(200, headers={"Content-Encoding": "br"}, content=chunks)
+        assert response.read() == payload
+        assert response.json()["results"][0]["title"] == "Python release"
 
-    assert response.read() == payload
-    assert response.json()["results"][0]["title"] == "Python release"
-
-
-def test_httpx_rejects_invalid_brotli_search_response_offline():
-    response = httpx.Response(200, headers={"Content-Encoding": "br"}, content=[b"not a brotli stream"])
-
+    bad_response = httpx.Response(200, headers={"Content-Encoding": "br"}, content=[b"not a brotli stream"])
     with pytest.raises(httpx.DecodingError):
-        response.read()
+        bad_response.read()
 
 
 @pytest.fixture(autouse=True)
@@ -167,7 +174,7 @@ class TestDuckDuckGoBackend:
         result = await WebSearchTool()._search_duckduckgo("q", 3)
 
         assert result.success is False
-        assert "requires reviewed ddgs 9.14.4" in result.error
+        assert "requires reviewed ddgs 9.16.1" in result.error
         assert sys.modules["ddgs"].DDGS.init_kwargs == []
 
 

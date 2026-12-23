@@ -33,19 +33,19 @@ exercise those installed entry points. See the official
 [environment activation](https://docs.python.org/3/library/venv.html#how-venvs-work)
 and [lock/sync behavior](https://docs.astral.sh/uv/concepts/projects/sync/).
 
-Toolchain security: use uv >=0.13.8 and pip >=26.2.2. The frozen dev extra
+Toolchain security: use uv >=0.14.0 and pip >=26.2.2. The frozen dev extra
 includes the pip floor. Existing environments and container layers require an
 explicit refresh; follow [the installer trust repair](docs/INSTALL.md#installer-trust-repair-2026-10-22)
 and the [2026-11-15 runtime pin](docs/design/maintained-runtime-support.md).
 
 Requires Python 3.11.5+ (tested on 3.11 / 3.12 / 3.13 / 3.14 / 3.15).
-The development default is final 3.15.2. CI uses uv 0.13.8. `uv` is the canonical toolchain; plain `pip`
+The development default is final 3.15.2. CI uses uv 0.14.0. `uv` is the canonical toolchain; plain `pip`
 works too.
 
-The locked Brotli 1.2.1 release includes Windows CPython 3.15 wheels. Install a
-C toolchain (for Windows, Visual Studio Build Tools with C++ support) when an
-optional dependency has no wheel for your platform. The Windows/macOS platform
-matrix exercises the full environment and a separate core wheel installation.
+Install a C toolchain (for Windows, Visual Studio Build Tools with C++ support)
+when an optional dependency has no wheel for your platform. The Windows/macOS
+platform matrix exercises the full environment and a separate core wheel
+installation.
 
 Runtime setup uses `deepr init` and the per-user `~/.deepr/.env`. For an
 explicit checkout configuration, use `deepr init --local-env` and set

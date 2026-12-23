@@ -6,7 +6,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN python -c "import pip; assert tuple(map(int, pip.__version__.split('.'))) >= (26, 2, 2)"
-RUN python -m pip install --no-cache-dir uv==0.13.8
+RUN python -m pip install --no-cache-dir uv==0.14.0
 COPY pyproject.toml uv.lock setup.py README.md LICENSE MANIFEST.in ./
 COPY src/ src/
 COPY skills/ skills/
