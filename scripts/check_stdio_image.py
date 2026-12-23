@@ -10,7 +10,7 @@ from typing import Any
 
 PACKAGE = "ghcr.io/blisspixel/deepr"
 SOURCE = "https://github.com/blisspixel/deepr"
-PROTOCOL = "2026-07-28"
+PROTOCOL = "2025-06-18"  # Legacy initialize version; 2026-07-28 is verified via mcp conformance.
 REQUESTS = [
     {
         "jsonrpc": "2.0",

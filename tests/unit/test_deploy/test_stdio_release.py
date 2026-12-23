@@ -94,7 +94,7 @@ def test_offline_entrypoint_and_label_contract(monkeypatch: pytest.MonkeyPatch) 
         "notifications/initialized",
         "tools/list",
     ]
-    assert check.PROTOCOL == "2026-07-28"
+    assert check.PROTOCOL == "2025-06-18"
 
     vol_run = Mock(side_effect=[json.dumps([image_info()]), "", '{"summary":{"ok":true}}', replies(), ""])
     monkeypatch.setattr(check, "docker", vol_run)

@@ -95,11 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<6.1.0`, and reviewing `ddgs` at `9.16.1` which uses `primp` and removes
   `brotli`/`brotlicffi` from `uv.lock`; updated `AzureFoundryProvider` return
   narrowing for `mypy 2.5.0`, #335).
-- Updated `scripts/check_stdio_image.py` (`PROTOCOL = "2026-07-28"`) to exercise
-  disposable `ExpertStore` persistence and reopen verification across
-  `--rollback` container smoke runs, and documented opt-in GHCR publishing
-  (`DEEPR_STDIO_FIRST_TAG`) and `/app/data` rollback steps in
-  `docs/INSTALL.md` (#412).
+- Updated `scripts/check_stdio_image.py` to exercise disposable `ExpertStore`
+  persistence and reopen verification across `--rollback` container smoke runs,
+  and documented opt-in GHCR publishing (`DEEPR_STDIO_FIRST_TAG`) and `/app/data`
+  rollback steps in `docs/INSTALL.md` (#412).
 
 ### Fixed
 
