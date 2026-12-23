@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   catalogs (`okf:<bundle_digest>:<concept_digest>#<id>`), `no_body` and
   cumulative `over_budget` skips, single-bundle origin collapse for tertiary
   trust ceilings (`0.60`), and `--json` `coverage` metrics (#457).
+- Incremental study cache (`deepr-study-chunk-cache-v2` in `study_checkpoint.py`),
+  `append_stable` packing with predecessor slot pinning on `replace_active`
+  (`corpus_store.py`), CLI flags `--incremental/--full-restudy`, `--repack`,
+  `--card-pass` (`run_cross_source_card_pass` in `card_pass.py`), Ollama
+  `cached_prompt_tokens`/`load_duration_ns` accounting, and extracted
+  `expert_corpus_cmd.py` CLI module (#453).
+- Per-position brief freshness receipts (`position_source_shas` shared with
+  `belief_retraction.py`, `BriefFreshnessReceipt.position_sources`,
+  `BriefFreshnessVerdict.position_statuses`), `--per-position-freshness` scoped
+  consult demotion, delta re-brief reconciliation (`brief_delta.py`,
+  `deepr expert brief --delta`), and ledger `REASON_RETIRED`, `change_reason`,
+  and `corroboration_events[*]["mode"]` (`"delta_kept"` vs `"independent"`) (#454).
 - Local MCP `deepr_consult_experts` support for long runs outliving 60-second
   host deadlines (#455):
   - MCP `2026-07-28` Tasks runner (`TASK_ELIGIBLE_TOOLS`, bounded to `2` active

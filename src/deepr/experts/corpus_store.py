@@ -413,11 +413,42 @@ class CorpusStore:
             publishers=publishers,
         )
 
-    def load_study_material(self, *, max_chars: int = 0) -> list[tuple[CorpusEntry, str]]:
+    def _append_stable_order_keys(self) -> dict[str, str]:
+        """Pin active replacements to their predecessor's earliest added_at slot."""
+        predecessor: dict[str, str] = {}
+        for entry in sorted(self.entries.values(), key=lambda e: (e.added_at or "", e.sha256)):
+            if entry.superseded_by:
+                predecessor.setdefault(entry.superseded_by, entry.sha256)
+        keys: dict[str, str] = {}
+        for entry in self.active_entries():
+            cursor = entry
+            seen: set[str] = set()
+            while cursor.sha256 in predecessor and cursor.sha256 not in seen:
+                seen.add(cursor.sha256)
+                prev = self.entries.get(predecessor[cursor.sha256])
+                if prev is None:
+                    break
+                cursor = prev
+            keys[entry.sha256] = cursor.added_at or entry.added_at or ""
+        return keys
+
+    def _ordered_active_entries(self, packing: str) -> list[CorpusEntry]:
+        if packing not in {"sorted_greedy", "append_stable"}:
+            raise ValueError(f"Unsupported study packing mode: {packing!r}")
+        if packing == "append_stable":
+            order_keys = self._append_stable_order_keys()
+            return sorted(self.active_entries(), key=lambda e: (order_keys.get(e.sha256, ""), e.sha256))
+        return sorted(self.active_entries(), key=lambda e: (e.origin_key, e.sha256))
+
+    def load_study_material(
+        self, *, max_chars: int = 0, packing: str = "sorted_greedy"
+    ) -> list[tuple[CorpusEntry, str]]:
         """Active sources with their text, ordered deterministically.
 
-        Ordering is by (origin_key, sha) so two study runs over an unchanged
-        corpus see identical material and stay comparable.
+        Ordering is by ``(origin_key, sha)`` under ``sorted_greedy`` (default) so
+        unmodified runs compare identically, or by ``(added_at, sha)`` under
+        ``append_stable`` so appending or replacing sources preserves earlier
+        chunk slots.
 
         ``max_chars`` is a hard ceiling on the total returned, including within a
         single source. An earlier version refused to split a source, reasoning
@@ -428,7 +459,7 @@ class CorpusStore:
         prose instead. Splitting is handled by the caller, which chunks and
         merges; this method's job is to respect the number it was given.
         """
-        ordered = sorted(self.active_entries(), key=lambda e: (e.origin_key, e.sha256))
+        ordered = self._ordered_active_entries(packing)
         out: list[tuple[CorpusEntry, str]] = []
         used = 0
         for entry in ordered:
@@ -445,7 +476,9 @@ class CorpusStore:
             used += len(text)
         return out
 
-    def iter_study_chunks(self, *, chunk_chars: int, max_chars: int = 0) -> list[list[tuple[CorpusEntry, str]]]:
+    def iter_study_chunks(
+        self, *, chunk_chars: int, max_chars: int = 0, packing: str = "sorted_greedy"
+    ) -> list[list[tuple[CorpusEntry, str]]]:
         """Group the corpus into slices small enough for one model call.
 
         A lens given more than its capacity can hold stops following its output
@@ -469,7 +502,7 @@ class CorpusStore:
                 chunks.append(current)
                 current, used = [], 0
 
-        for entry, text in self.load_study_material(max_chars=max_chars):
+        for entry, text in self.load_study_material(max_chars=max_chars, packing=packing):
             if chunk_chars > 0 and len(text) > chunk_chars:
                 # Too big to share a slice with anything; split it alone.
                 flush()

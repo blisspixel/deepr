@@ -44,6 +44,7 @@ from deepr.experts.record_identity import finding_thread_id
 from deepr.experts.study_checkpoint import (
     StudyCheckpoint,
     StudyExecutionStopped,
+    chunk_cache_key,
     decode_json,
     identity,
     material_identity,
@@ -540,6 +541,48 @@ async def _run_lenses(
             break
 
 
+def _build_chunk_contracts(
+    lenses: Any,
+    chunks: list[list[tuple[CorpusEntry, str]]],
+    *,
+    max_output_tokens: int | None,
+    model_digest: str,
+) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    prompts: dict[str, str] = {}
+    chunk_specs: dict[str, dict[str, Any]] = {}
+    for lens in lenses:
+        lens_prompt_sha = identity(
+            {
+                "prompt": lens.prompt,
+                "output_field": lens.output_field,
+                "max_output_tokens": max_output_tokens,
+            }
+        )
+        for index, chunk in enumerate(chunks, 1):
+            key = f"{lens.key}-{index:04d}"
+            prompts[key] = hashlib.sha256(
+                build_study_prompt(lens, chunk, max_output_tokens=max_output_tokens).encode()
+            ).hexdigest()
+            chunk_mat_sha = identity(material_identity(chunk))
+            chunk_specs[key] = {
+                "lens": lens.key,
+                "output_field": lens.output_field,
+                "lens_prompt_sha256": lens_prompt_sha,
+                "chunk_material_sha256": chunk_mat_sha,
+                "model_digest": model_digest,
+                "max_output_tokens": max_output_tokens,
+                "cache_key": chunk_cache_key(
+                    lens_key=lens.key,
+                    output_field=lens.output_field,
+                    lens_prompt_sha256=lens_prompt_sha,
+                    chunk_material_sha256=chunk_mat_sha,
+                    model_digest=model_digest,
+                    max_output_tokens=max_output_tokens,
+                ),
+            }
+    return prompts, chunk_specs
+
+
 async def run_study(
     *,
     expert_name: str,
@@ -548,6 +591,7 @@ async def run_study(
     lens_keys: list[str] | tuple[str, ...] | None = None,
     max_corpus_chars: int = _DEFAULT_MAX_CORPUS_CHARS,
     chunk_chars: int = _DEFAULT_CHUNK_CHARS,
+    packing: str = "sorted_greedy",
     capacity_source: str = "",
     model: str = "",
     max_output_tokens: int | None = None,
@@ -574,7 +618,7 @@ async def run_study(
     """
     output_budget_contract = _validated_output_budget_contract(max_output_tokens)
     lenses = resolve_lenses(lens_keys)
-    material = corpus.load_study_material(max_chars=max_corpus_chars)
+    material = corpus.load_study_material(max_chars=max_corpus_chars, packing=packing)
     stats = corpus.stats()
     started = time.monotonic()
 
@@ -611,16 +655,19 @@ async def run_study(
     # its output contract - measured, a 163k-char prompt produced a prose
     # summary where a 43k-char prompt produced valid structured output from the
     # same model - so the corpus is sliced and findings are merged.
-    chunks = corpus.iter_study_chunks(chunk_chars=chunk_chars, max_chars=max_corpus_chars) or [material]
-    prompts = {
-        f"{lens.key}-{index:04d}": hashlib.sha256(
-            build_study_prompt(lens, chunk, max_output_tokens=max_output_tokens).encode()
-        ).hexdigest()
-        for lens in lenses
-        for index, chunk in enumerate(chunks, 1)
-    }
+    chunks = corpus.iter_study_chunks(chunk_chars=chunk_chars, max_chars=max_corpus_chars, packing=packing) or [
+        material
+    ]
+    model_digest = str(chunk_checkpoint.model_contract.get("digest") or "") if chunk_checkpoint else ""
+    prompts, chunk_specs = _build_chunk_contracts(
+        lenses,
+        chunks,
+        max_output_tokens=max_output_tokens,
+        model_digest=model_digest,
+    )
     contract = {
         "schema_version": "deepr-study-contract-v2",
+        "packing": packing,
         "material": material_identity(material),
         "chunks": [material_identity(chunk) for chunk in chunks],
         "chunk_chars": chunk_chars,
@@ -646,11 +693,13 @@ async def run_study(
         for index, lens in enumerate(lenses)
     }
     if chunk_checkpoint is not None:
-        chunk_checkpoint.prepare(contract, prompts)
+        chunk_checkpoint.prepare(contract, prompts, chunk_specs=chunk_specs)
         result.limitations.extend(chunk_checkpoint.notes)
         if chunk_checkpoint.reused:
+            newly_read = max(0, len(prompts) - chunk_checkpoint.reused)
             result.limitations.append(
-                f"Resumed: {chunk_checkpoint.reused} completed chunk(s) reused from verified checkpoints."
+                f"Incremental study: {chunk_checkpoint.reused} completed chunk(s) reused from verified "
+                f"checkpoints; {newly_read} chunk(s) read."
             )
         if on_chunk_progress:
             on_chunk_progress(chunk_checkpoint.progress())
@@ -731,12 +780,15 @@ async def _run_lens_over_chunks(
     failures: list[str] = []
     failure_types: set[str] = set()
     successful = 0
+    reused_count = 0
+    read_count = 0
 
     for index, chunk in enumerate(chunks, 1):
         key = f"{lens.key}-{index:04d}"
         if chunk_checkpoint is not None and (cached := chunk_checkpoint.lookup(key)) is not None:
             _absorb(findings, build_findings(lens, cached, chunk))
             successful += 1
+            reused_count += 1
             continue
         if on_progress:
             on_progress(f"chunk {index}/{len(chunks)}")
@@ -753,8 +805,11 @@ async def _run_lens_over_chunks(
                 detail=f"{str(exc)[:1000]} Refused chunk {index}/{len(chunks)}; later chunks were not attempted.",
                 chunks_total=len(chunks),
                 chunks_failed=len(failures) + 1,
+                chunks_reused=reused_count,
+                chunks_read=read_count,
             )
         if isinstance(parsed, _ChunkFailure):
+            read_count += 1
             failure_types.add(parsed.status)
             failures.append(f"chunk {index}: {parsed.detail}")
             continue
@@ -772,6 +827,7 @@ async def _run_lens_over_chunks(
                 on_chunk_progress(chunk_checkpoint.progress())
         _absorb(findings, accepted)
         successful += 1
+        read_count += 1
 
     if successful or not failures:
         detail = f"{len(failures)} of {len(chunks)} chunk(s) failed: " + "; ".join(failures[:2]) if failures else ""
@@ -786,6 +842,8 @@ async def _run_lens_over_chunks(
             detail=detail,
             chunks_total=len(chunks),
             chunks_failed=len(failures),
+            chunks_reused=reused_count,
+            chunks_read=read_count,
         )
     return LensOutcome(
         lens=lens.key,
@@ -794,6 +852,8 @@ async def _run_lens_over_chunks(
         detail="; ".join(failures[:3]),
         chunks_total=len(chunks),
         chunks_failed=len(failures),
+        chunks_reused=reused_count,
+        chunks_read=read_count,
     )
 
 

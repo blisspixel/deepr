@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 import click
 
 from deepr.cli.colors import console, print_header, print_key_value, print_next, print_success, print_warning
+from deepr.cli.commands.semantic import expert_corpus_cmd as _expert_corpus_cmd  # noqa: F401
 from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.study_backend import StudyBackendError, build_study_backend
 from deepr.cli.companion import companion_work, print_companion
@@ -45,8 +46,16 @@ from deepr.utils.atomic_io import atomic_write_json
 _MAX_SOURCE_CHARS = 400_000
 
 
-def _study_chunk_run(name: str, contract: dict[str, Any], rebuild: bool) -> tuple[StudyCheckpoint, Any]:
-    directory = canonical_expert_dir(name) / "noticed/runs"
+def _study_chunk_run(
+    name: str,
+    contract: dict[str, Any],
+    rebuild: bool,
+    *,
+    reuse_incremental: bool = True,
+) -> tuple[StudyCheckpoint, Any]:
+    expert_dir = canonical_expert_dir(name)
+    directory = expert_dir / "noticed/runs"
+    cache_dir = expert_dir / "noticed/chunk_cache"
     current = directory / "current.json"
     previous = None
     if not rebuild:
@@ -57,7 +66,13 @@ def _study_chunk_run(name: str, contract: dict[str, Any], rebuild: bool) -> tupl
         except (OSError, ValueError):
             pass
     operation = uuid.uuid4().hex
-    chunks = StudyCheckpoint(directory / operation / "study-chunks", previous=previous, model_contract=contract)
+    chunks = StudyCheckpoint(
+        directory / operation / "study-chunks",
+        previous=previous,
+        model_contract=contract,
+        cache_dir=cache_dir,
+        reuse_incremental=reuse_incremental and not rebuild,
+    )
 
     def progress(_progress: dict[str, Any]) -> None:
         # Called only after prepare has durably copied every verified record.
@@ -104,7 +119,15 @@ class PositionLedgerWriteError(RuntimeError):
     """The current brief cannot be recorded into durable position history."""
 
 
-def _record_positions(expert_name: str, brief: Any, result: Any) -> dict[str, int]:
+def _record_positions(
+    expert_name: str,
+    brief: Any,
+    result: Any,
+    *,
+    retired_reasons: dict[str, str] | None = None,
+    revision_reasons: dict[str, str] | None = None,
+    corroboration_mode: str = "independent",
+) -> dict[str, int]:
     """Fold this brief into the position ledger. Returns what changed.
 
     A brief file without a matching ledger write looks like a first brief on
@@ -117,16 +140,21 @@ def _record_positions(expert_name: str, brief: Any, result: Any) -> dict[str, in
     path = canonical_position_ledger_path(expert_name)
     try:
         ledger = load_ledger(path, expert_name=expert_name)
-        # The corpus state this brief was formed over, so survival counts
-        # distinct material rather than distinct runs. Taken from the newest
-        # lens: all lenses in a completed pass share one fingerprint.
         fingerprint = ""
         for outcome in reversed(list(getattr(result, "outcomes", []) or [])):
             if candidate := str(getattr(outcome, "corpus_fingerprint", "") or ""):
                 fingerprint = candidate
                 break
 
-        changed = record_brief(ledger, list(brief.positions), at=utc_now(), corpus_fingerprint=fingerprint)
+        changed = record_brief(
+            ledger,
+            list(brief.positions),
+            at=utc_now(),
+            corpus_fingerprint=fingerprint,
+            retired_reasons=retired_reasons,
+            revision_reasons=revision_reasons,
+            corroboration_mode=corroboration_mode,
+        )
         atomic_write_json(path, ledger.to_dict(), fsync=True)
         return changed
     except LedgerUnreadableError:
@@ -372,130 +400,6 @@ def expert_retain(
         console.print("Next: " + list2cmdline(action["command_argv"][0]), markup=False)
 
 
-@expert.command(name="acquire")
-@click.argument("name")
-@click.option("--url", "urls", multiple=True, help="URL to fetch (repeatable)")
-@click.option(
-    "--from-file",
-    type=click.Path(exists=True, dir_okay=False, path_type=str),
-    default=None,
-    help="File of URLs, one per line (# comments allowed)",
-)
-@click.option(
-    "--trust-class",
-    type=click.Choice(["primary", "secondary", "tertiary"]),
-    default="secondary",
-    help="Trust tier for everything fetched in this run",
-)
-@click.option("--json", "as_json", is_flag=True, help="Emit JSON")
-def expert_acquire(name: str, urls: tuple[str, ...], from_file: str | None, trust_class: str, as_json: bool) -> None:
-    """Fetch sources into NAME's corpus (network only, no model, $0).
-
-    The expert does its own acquisition: it fetches, extracts, and retains,
-    rather than waiting for someone to hand it files. Idempotent by content, so
-    re-running after a source changes retains the new revision and re-running
-    against an unchanged one writes nothing.
-
-    One failed URL does not abort the run; failures are reported.
-
-    EXAMPLES:
-
-      deepr expert acquire "My Expert" --url https://example.org/spec
-      deepr expert acquire "My Expert" --from-file sources.txt
-    """
-    profile = _load_profile(name)
-    target_urls = list(urls)
-    if from_file:
-        for line in Path(from_file).read_text(encoding="utf-8").splitlines():
-            candidate = line.strip()
-            if candidate and not candidate.startswith("#"):
-                target_urls.append(candidate)
-    if not target_urls:
-        click.echo("Error: pass --url (repeatable) or --from-file", err=True)
-        sys.exit(2)
-
-    from deepr.experts.corpus_acquire import acquire_sources, default_fetch_page
-
-    store = CorpusStore(profile.name)
-    if not as_json:
-        print_header(f"Acquire: {profile.name}")
-        console.print(f"[muted]{len(target_urls)} URL(s), network only, $0[/muted]\n")
-
-    result = asyncio.run(
-        acquire_sources(
-            expert_name=profile.name,
-            urls=target_urls,
-            corpus=store,
-            fetch_page=default_fetch_page(),
-            trust_class=trust_class,
-        )
-    )
-
-    if as_json:
-        click.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
-        sys.exit(result.exit_code)
-
-    _render_acquire_result(result, store, profile.name)
-    sys.exit(result.exit_code)
-
-
-def _render_acquire_result(result: Any, store: CorpusStore, expert_name: str) -> None:
-    for source in result.sources:
-        if source.status == "retained":
-            console.print(f"  [success]retained[/success]  {source.byte_len:>7,}b  {source.url}")
-        elif source.status == "unchanged":
-            console.print(f"  [muted]unchanged[/muted]           {source.url}")
-        else:
-            console.print(f"  [error]{source.status}[/error]  {source.url}  [muted]{source.detail}[/muted]")
-
-    console.print("")
-    print_key_value("Retained", str(len(result.retained)))
-    print_key_value("Distinct origins", str(store.stats().distinct_origins))
-    for item in result.limitations:
-        print_warning(item)
-    print_next(f'deepr expert study "{expert_name}" --local')
-
-
-@expert.command(name="corpus")
-@click.argument("name")
-@click.option("--json", "as_json", is_flag=True, help="Emit JSON")
-def expert_corpus(name: str, as_json: bool) -> None:
-    """Show what NAME has retained ($0, no model).
-
-    Counts are structural. They say what is held, never whether it is any good.
-    """
-    profile = _load_profile(name)
-    store = CorpusStore(profile.name)
-    stats = store.stats()
-
-    if as_json:
-        click.echo(json.dumps({**stats.to_dict(), "cost_usd": 0.0}, indent=2, sort_keys=True))
-        return
-
-    print_header(f"Corpus: {profile.name}")
-    print_key_value("Sources retained", str(stats.active_count))
-    if stats.entry_count > stats.active_count:
-        print_key_value("Replaced, text kept", str(stats.entry_count - stats.active_count))
-    print_key_value("Distinct origins", str(stats.distinct_origins))
-    print_key_value("Total bytes", f"{stats.total_bytes:,}")
-    print_key_value("Trust mix", str(stats.trust_mix) if stats.trust_mix else "-")
-    if not stats.active_count:
-        console.print("\n[warning]Nothing retained yet.[/warning] A study pass over an empty corpus finds nothing.")
-        console.print(f'[muted]Retain a source: deepr expert retain "{profile.name}" ./doc.md[/muted]')
-        return
-
-    from deepr.experts.corpus_independence import measure_independence
-
-    independence = measure_independence(store.active_entries())
-    print_key_value("Independent origins", f"{independence.effective_source_count:.1f} effective")
-    for concern in independence.concerns():
-        print_warning(concern)
-    console.print("\n[bold]Origins[/bold]")
-    for origin in sorted(store.distinct_origins()):
-        count = sum(entry.is_active for entry in store.entries_for_origin(origin))
-        console.print(f"  {origin}  ({count} source(s))")
-
-
 @expert.command(name="study")
 @click.argument("name")
 @click.option(
@@ -524,6 +428,22 @@ def expert_corpus(name: str, as_json: bool) -> None:
     is_flag=True,
     help="Re-read every lens instead of resuming ones an earlier pass completed",
 )
+@click.option(
+    "--incremental/--full-restudy",
+    default=True,
+    show_default=True,
+    help="Reuse verified chunk checkpoints for unchanged material (--full-restudy re-reads every chunk)",
+)
+@click.option(
+    "--repack",
+    is_flag=True,
+    help="Repack chunks in sorted (origin_key, sha256) order instead of append-stable ordering",
+)
+@click.option(
+    "--card-pass",
+    is_flag=True,
+    help="Update source cards incrementally and run one bounded cross-source synthesis over cards",
+)
 @click.option("--json", "as_json", is_flag=True, help="Emit the study JSON to stdout")
 def expert_study(
     name: str,
@@ -538,6 +458,9 @@ def expert_study(
     write_notebook: bool,
     keep_warm: bool,
     rebuild: bool,
+    incremental: bool,
+    repack: bool,
+    card_pass: bool,
     as_json: bool,
 ) -> None:
     """Read NAME's retained corpus through several lenses ($0 local or plan).
@@ -578,7 +501,10 @@ def expert_study(
             backend,
             max_corpus_chars=max_corpus_chars,
             as_json=as_json,
-            rebuild=rebuild,
+            rebuild=rebuild or not incremental,
+            incremental=incremental and not rebuild,
+            repack=repack,
+            card_pass=card_pass,
             keep_warm=keep_warm,
         )
     )
@@ -680,8 +606,13 @@ def _render_study_summary(result: Any) -> None:
     for outcome in result.outcomes:
         marker = "[success]ok[/success]" if outcome.status == "ok" else f"[error]{outcome.status}[/error]"
         detail = f" - {outcome.detail}" if outcome.detail else ""
+        reused_note = (
+            f" [{outcome.chunks_reused} reused, {outcome.chunks_read} read]"
+            if getattr(outcome, "chunks_reused", 0)
+            else ""
+        )
         console.print(
-            f"  {outcome.lens:16s} {outcome.elapsed_s:7.1f}s  {marker}  {len(outcome.findings)} finding(s){detail}"
+            f"  {outcome.lens:16s} {outcome.elapsed_s:7.1f}s  {marker}  {len(outcome.findings)} finding(s){reused_note}{detail}"
         )
 
     console.print("")
@@ -726,6 +657,54 @@ def _write_notebook(profile: Any, result: Any, store: CorpusStore, *, quiet: boo
         print_success(f"Notebook: {path}")
 
 
+def _run_brief_synthesis(
+    *,
+    profile: Any,
+    result: Any,
+    store: CorpusStore,
+    backend: Any,
+    prior_positions: list[Any],
+    delta: bool,
+) -> tuple[Any, dict[str, str] | None, dict[str, str] | None, str]:
+    from deepr.experts.brief import build_brief
+
+    if delta:
+        from deepr.experts.brief_delta import DeltaRebriefError, delta_rebrief
+        from deepr.experts.consult_context import load_brief
+
+        prior_brief = load_brief(canonical_brief_path(profile.name))
+        if prior_brief is not None and prior_brief.positions:
+            try:
+                d_res = asyncio.run(
+                    delta_rebrief(
+                        expert_name=profile.name,
+                        prior_brief=prior_brief,
+                        prior_positions=list(prior_brief.positions),
+                        result=result,
+                        corpus=store,
+                        completion=backend.completion,
+                        domain=getattr(profile, "domain", "") or "",
+                    )
+                )
+            except DeltaRebriefError as exc:
+                click.echo(f"Error: {exc}", err=True)
+                sys.exit(2)
+            return d_res.brief, d_res.retired_threads or None, d_res.revised_threads or None, "delta_kept"
+
+    brief = asyncio.run(
+        build_brief(
+            expert_name=profile.name,
+            result=result,
+            corpus=store,
+            completion=backend.completion,
+            domain=getattr(profile, "domain", "") or "",
+            prior_positions=prior_positions,
+            **_brief_allowance(backend),
+        )
+    )
+    return brief, None, None, "independent"
+
+
 @expert.command(name="brief")
 @click.argument("name")
 @click.option(
@@ -737,10 +716,22 @@ def _write_notebook(profile: Any, result: Any, store: CorpusStore, *, quiet: boo
 @click.option("--local", is_flag=True, help="Force local capacity")
 @click.option("--plan", default=None, help="Prepaid plan backend id")
 @click.option("--model", default=None, help="Explicit local model")
+@click.option(
+    "--delta",
+    is_flag=True,
+    help="Reconcile prior positions via keep/revise/retire/add operations instead of regenerating all positions",
+)
 @click.option("--out", type=click.Path(dir_okay=False, path_type=str), default=None)
 @click.option("--json", "as_json", is_flag=True, help="Emit the brief JSON")
 def expert_brief(
-    name: str, from_study: str | None, local: bool, plan: str | None, model: str | None, out: str | None, as_json: bool
+    name: str,
+    from_study: str | None,
+    local: bool,
+    plan: str | None,
+    model: str | None,
+    delta: bool,
+    out: str | None,
+    as_json: bool,
 ) -> None:
     """Synthesize NAME's study into a consultable brief ($0 local or plan).
 
@@ -756,6 +747,7 @@ def expert_brief(
     EXAMPLES:
 
       deepr expert brief "My Expert"
+      deepr expert brief "My Expert" --delta
       deepr expert brief "My Expert" --plan claude --out brief.md
     """
     profile = _load_profile(name)
@@ -781,7 +773,7 @@ def expert_brief(
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
 
-    from deepr.experts.brief import build_brief, render_brief
+    from deepr.experts.brief import render_brief
 
     store = CorpusStore(profile.name)
     if not as_json:
@@ -790,29 +782,15 @@ def expert_brief(
         print_key_value("From findings", str(len(result.findings)))
         console.print("")
 
-    # Show the brief the questions this expert already takes a position on.
-    # Without it a re-brief is non-deterministic in phrasing, which silently
-    # destroys position identity: measured, the same corpus briefed twice
-    # produced seven differently-worded questions and restated none of the nine
-    # already held, so every thread closed and reopened and survival could
-    # never accumulate.
-    brief = asyncio.run(
-        build_brief(
-            expert_name=profile.name,
-            result=result,
-            corpus=store,
-            completion=backend.completion,
-            domain=getattr(profile, "domain", "") or "",
-            prior_positions=prior_positions,
-            **_brief_allowance(backend),
-        )
+    brief, retired_reasons, revision_reasons, corrob_mode = _run_brief_synthesis(
+        profile=profile,
+        result=result,
+        store=store,
+        backend=backend,
+        prior_positions=prior_positions,
+        delta=delta,
     )
 
-    # A brief with no cited positions is a failed brief. Check before any
-    # write: recording an empty or uncited brief would close every live
-    # ledger thread as not_restated, and --json used to return 0 after
-    # writing the empty file. Status already requires every position to cite
-    # a finding; the command has to refuse the same way.
     from deepr.experts.stage_contract import STAGE_BRIEF, get_stage
 
     brief_stage = get_stage(STAGE_BRIEF)
@@ -824,17 +802,17 @@ def expert_brief(
         )
         sys.exit(2)
 
-    # Record what changed before writing the new brief. Every run used to
-    # discard the previous positions - likelihood bands, falsifiers, carried
-    # dissent - and derive fresh ones, so an expert that had existed six months
-    # had concluded nothing that outlived its last run. The ledger keeps the
-    # versions; brief.json stays the current view, because every reader in the
-    # system loads it and changing its shape to serve one new reader would
-    # break all of them.
     from deepr.experts.position_ledger import LedgerUnreadableError
 
     try:
-        changed = _record_positions(profile.name, brief, result)
+        changed = _record_positions(
+            profile.name,
+            brief,
+            result,
+            retired_reasons=retired_reasons,
+            revision_reasons=revision_reasons,
+            corroboration_mode=corrob_mode,
+        )
     except (LedgerUnreadableError, PositionLedgerWriteError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
@@ -853,12 +831,10 @@ def expert_brief(
     console.print(text)
 
     if changed and any(changed.values()):
-        # What moved is the interesting part of a re-brief, and it was
-        # previously invisible: the file was overwritten and nothing said
-        # whether the expert had changed its mind or merely restated itself.
         console.print(
             f"\n[muted]Positions: {changed.get('new', 0)} new, {changed.get('revised', 0)} revised, "
-            f"{changed.get('unchanged', 0)} unchanged, {changed.get('not_restated', 0)} not restated.[/muted]"
+            f"{changed.get('unchanged', 0)} unchanged, {changed.get('retired', 0)} retired, "
+            f"{changed.get('not_restated', 0)} not restated.[/muted]"
         )
         if changed.get("not_restated"):
             print_warning(
@@ -907,44 +883,22 @@ def _load_study_result(profile: Any, from_study: str | None) -> Any:
     return result
 
 
-@expert.command(name="notebook")
-@click.argument("name")
-@click.option(
-    "--from-study",
-    type=click.Path(exists=True, dir_okay=False, path_type=str),
-    default=None,
-    help="Render a saved study JSON",
-)
-@click.option(
-    "--out", type=click.Path(dir_okay=False, path_type=str), default=None, help="Write here instead of the expert dir"
-)
-def expert_notebook(name: str, from_study: str | None, out: str | None) -> None:
-    """Render NAME's latest study as a notebook ($0, no model).
-
-    A derived view: the retained corpus and the study record are canonical, and
-    this file is safe to delete.
-    """
-    profile = _load_profile(name)
-
-    result = _load_study_result(profile, from_study)
-    store = CorpusStore(profile.name)
-    text = build_notebook(
-        result,
-        expert_name=profile.name,
-        domain=getattr(profile, "domain", "") or "",
-        purpose=getattr(profile, "description", "") or "",
-        corpus_entries=store.active_entries(),
-    )
-    target = Path(out) if out else canonical_expert_dir(profile.name) / "notebook.md"
-    target.write_text(text, encoding="utf-8")
-    print_success(f"Notebook: {target}")
-
-
-async def _prepare_local_chunk_run(name: str, backend: Any, rebuild: bool, quiet: bool) -> tuple[Any, Any]:
+async def _prepare_local_chunk_run(
+    name: str,
+    backend: Any,
+    rebuild: bool,
+    quiet: bool,
+    *,
+    reuse_incremental: bool = True,
+) -> tuple[Any, Any]:
     if backend.preflight:
         await backend.preflight()
     await _warn_if_cpu_bound(backend.model, quiet=quiet)
-    return _study_chunk_run(name, backend.model_contract(), rebuild) if backend.model_contract else (None, None)
+    return (
+        _study_chunk_run(name, backend.model_contract(), rebuild, reuse_incremental=reuse_incremental)
+        if backend.model_contract
+        else (None, None)
+    )
 
 
 async def _run_study_with_capacity(
@@ -957,9 +911,13 @@ async def _run_study_with_capacity(
     as_json: bool,
     rebuild: bool,
     keep_warm: bool,
+    incremental: bool = True,
+    repack: bool = False,
+    card_pass: bool = False,
 ) -> Any:
     local_model = backend.capacity_source.removeprefix("local:") if backend.capacity_source.startswith("local:") else ""
     cleanup_eligible = False
+    packing = "sorted_greedy" if (repack or not incremental) else "append_stable"
     try:
         with expert_verb_lock(profile.name, "study") as acquired:
             if not acquired:
@@ -967,7 +925,9 @@ async def _run_study_with_capacity(
             chunks = None
             progress = None
             if local_model:
-                chunks, progress = await _prepare_local_chunk_run(profile.name, backend, rebuild, as_json)
+                chunks, progress = await _prepare_local_chunk_run(
+                    profile.name, backend, rebuild, as_json, reuse_incremental=incremental and not rebuild
+                )
                 cleanup_eligible = True
             with companion_work("Study retained sources", console=console, enabled=not as_json) as status:
                 result = await run_study(
@@ -978,6 +938,7 @@ async def _run_study_with_capacity(
                     lens_keys=[lens.key for lens in resolved],
                     max_corpus_chars=max_corpus_chars,
                     chunk_chars=backend.chunk_chars,
+                    packing=packing,
                     capacity_source=backend.capacity_source,
                     model=backend.model,
                     on_progress=None if as_json else status.update if status else _echo_progress,
@@ -985,6 +946,28 @@ async def _run_study_with_capacity(
                     resume_from=None if chunks else _resume_source(profile.name, rebuild=rebuild),
                     chunk_checkpoint=chunks,
                     on_chunk_progress=progress,
+                )
+            if card_pass and not any(outcome.status == "capacity_refused" for outcome in result.outcomes):
+                from deepr.experts.card_pass import run_card_pass, run_cross_source_card_pass
+
+                exp_dir = canonical_expert_dir(profile.name)
+                c_res = await run_card_pass(
+                    expert_name=profile.name,
+                    corpus=store,
+                    expert_dir=exp_dir,
+                    completion=backend.completion,
+                    rebuild=rebuild,
+                )
+                cross = await run_cross_source_card_pass(
+                    cards=c_res.cards,
+                    corpus=store,
+                    completion=backend.completion,
+                )
+                cross.corpus_fingerprint = result.outcomes[-1].corpus_fingerprint if result.outcomes else ""
+                result.outcomes.append(cross)
+                result.limitations.append(
+                    f"Card pass: {c_res.built} card(s) built, {c_res.reused} reused; "
+                    f"cross-source pass status={cross.status} ({len(cross.findings)} finding(s))."
                 )
             if any(outcome.status == "capacity_refused" for outcome in result.outcomes):
                 cleanup_eligible = False

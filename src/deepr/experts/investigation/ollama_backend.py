@@ -202,6 +202,8 @@ class NativeOllamaInvestigationBackend:
             usage = SimpleNamespace(
                 prompt_tokens=max(0, int(data.get("prompt_eval_count", 0) or 0)),
                 completion_tokens=max(0, int(data.get("eval_count", 0) or 0)),
+                cached_prompt_tokens=max(0, int(data.get("prompt_eval_cached_count", 0) or 0)),
+                load_duration_ns=max(0, int(data.get("load_duration", 0) or 0)),
             )
             result = ExpertChatResult(
                 message=SimpleNamespace(content=text, tool_calls=[]),
@@ -220,7 +222,13 @@ class NativeOllamaInvestigationBackend:
             )
             attempt.finish(status, error_type=type(error).__name__)
             raise
-        attempt.finish("returned", tokens_input=usage.prompt_tokens, tokens_output=usage.completion_tokens)
+        attempt.finish(
+            "returned",
+            tokens_input=usage.prompt_tokens,
+            tokens_output=usage.completion_tokens,
+            cached_prompt_tokens=usage.cached_prompt_tokens,
+            load_duration_ns=usage.load_duration_ns,
+        )
         return result
 
     def stream(self, request: ExpertChatRequest) -> AsyncIterator[ExpertChatStreamChunk]:

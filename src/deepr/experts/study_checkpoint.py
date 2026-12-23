@@ -18,7 +18,31 @@ from deepr.experts.study_lenses import LENSES
 from deepr.utils.atomic_io import atomic_write_json
 
 SCHEMA = "deepr-study-chunks-v1"
+CACHE_SCHEMA = "deepr-study-chunk-cache-v2"
 _MAX_BYTES = 2_000_000
+
+
+def chunk_cache_key(
+    *,
+    lens_key: str,
+    lens_prompt_sha256: str,
+    chunk_material_sha256: str,
+    model_digest: str,
+    max_output_tokens: int | None,
+    output_field: str = "",
+) -> str:
+    """Content-addressed cache key binding lens prompt, chunk material, digest, and output cap."""
+    return identity(
+        {
+            "schema_version": CACHE_SCHEMA,
+            "lens": lens_key,
+            "output_field": output_field,
+            "lens_prompt_sha256": lens_prompt_sha256,
+            "chunk_material_sha256": chunk_material_sha256,
+            "model_digest": model_digest,
+            "max_output_tokens": max_output_tokens,
+        }
+    )
 
 
 class CheckpointWriteError(OSError):
@@ -98,12 +122,22 @@ def material_identity(material: list[Any]) -> list[dict[str, Any]]:
 
 
 class StudyCheckpoint:
-    """One immutable candidate's successful chunks and measured durations."""
+    """One immutable candidate's successful chunks and per-chunk incremental cache."""
 
-    def __init__(self, directory: Path, *, previous: Path | None = None, model_contract: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        directory: Path,
+        *,
+        previous: Path | None = None,
+        model_contract: dict[str, Any] | None = None,
+        cache_dir: Path | None = None,
+        reuse_incremental: bool = True,
+    ):
         self.directory = directory
         self.previous = previous
         self.model_contract = model_contract or {}
+        self.cache_dir = cache_dir
+        self.reuse_incremental = bool(reuse_incremental)
         self.records: dict[str, dict[str, Any]] = {}
         self.notes: list[str] = []
         if os.name == "nt":
@@ -112,16 +146,37 @@ class StudyCheckpoint:
             )
         self.manifest: dict[str, Any] = {}
         self.reused = 0
+        self.reused_incremental = 0
+        self._reused_keys: set[str] = set()
+        self._chunk_specs: dict[str, dict[str, Any]] = {}
 
-    def prepare(self, contract: dict[str, Any], prompts: dict[str, str]) -> str:
+    def _attested_digest(self) -> str | None:
+        digest = self.model_contract.get("digest")
+        if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+            return digest
+        return None
+
+    def prepare(
+        self,
+        contract: dict[str, Any],
+        prompts: dict[str, str],
+        *,
+        chunk_specs: dict[str, dict[str, Any]] | None = None,
+    ) -> str:
         self.manifest = {
             "schema_version": SCHEMA,
             "contract": contract,
             "contract_id": identity(contract),
             "prompts": prompts,
         }
+        self._chunk_specs = dict(chunk_specs or {})
+        self._reused_keys.clear()
+        self.reused_incremental = 0
         if self.previous:
             self._load_previous()
+            self._reused_keys.update(self.records.keys())
+        if self.reuse_incremental and self.cache_dir is not None and self._chunk_specs:
+            self._load_incremental_cache()
         self._write(self.directory / "manifest.json", self.manifest)
         # Copy verified evidence before dispatch, so another interrupted retry
         # cannot lose chunks that belonged to a later lens in the prior run.
@@ -136,8 +191,7 @@ class StudyCheckpoint:
         try:
             if self.previous.is_symlink() or self.previous.parent.is_symlink():
                 raise ValueError("checkpoint candidate directory must not be a symbolic link")
-            digest = self.model_contract.get("digest")
-            if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            if self._attested_digest() is None:
                 raise ValueError("no attested model digest")
             previous = read_record(self.previous / "manifest.json")
             if identity(previous) != identity(self.manifest):
@@ -157,6 +211,74 @@ class StudyCheckpoint:
                 self.records[key] = record
             except (OSError, ValueError, TypeError, KeyError):
                 self.notes.append(f"Rejected malformed chunk checkpoint {key}; this chunk will be read again.")
+
+    def _load_incremental_cache(self) -> None:
+        if self.cache_dir is None:
+            return
+        if self._attested_digest() is None:
+            return
+        if self.cache_dir.is_symlink() or self.cache_dir.parent.is_symlink():
+            self.notes.append("Chunk cache directory is a symbolic link; ignoring cached chunks.")
+            return
+        for key, spec in self._chunk_specs.items():
+            if key in self.records:
+                continue
+            cache_key = str(spec.get("cache_key") or "")
+            if not cache_key:
+                continue
+            path = self.cache_dir / f"{cache_key}.json"
+            if not path.exists():
+                continue
+            try:
+                cached = read_record(path)
+                self._validate_cached(cached, spec)
+                record = {
+                    "schema_version": SCHEMA,
+                    "contract_id": self.manifest["contract_id"],
+                    "chunk_id": key,
+                    "prompt_sha256": self.manifest["prompts"][key],
+                    "response": cached["response"],
+                    "response_sha256": cached["response_sha256"],
+                    "elapsed_seconds": cached["elapsed_seconds"],
+                }
+                self._validate(key, record)
+                self.records[key] = record
+                self._reused_keys.add(key)
+                self.reused_incremental += 1
+            except (OSError, ValueError, TypeError, KeyError):
+                self.notes.append(f"Rejected malformed cached chunk {key}; this chunk will be read again.")
+
+    def _validate_cached(self, record: dict[str, Any], spec: dict[str, Any]) -> None:
+        if set(record) != {
+            "schema_version",
+            "cache_key",
+            "lens",
+            "lens_prompt_sha256",
+            "chunk_material_sha256",
+            "model_digest",
+            "max_output_tokens",
+            "response",
+            "response_sha256",
+            "elapsed_seconds",
+        }:
+            raise ValueError("unexpected chunk cache fields")
+        if (
+            record["schema_version"] != CACHE_SCHEMA
+            or record["cache_key"] != spec["cache_key"]
+            or record["lens"] != spec["lens"]
+            or record["lens_prompt_sha256"] != spec["lens_prompt_sha256"]
+            or record["chunk_material_sha256"] != spec["chunk_material_sha256"]
+            or record["model_digest"] != spec["model_digest"]
+            or record["max_output_tokens"] != spec["max_output_tokens"]
+        ):
+            raise ValueError("chunk cache key mismatch")
+        response = record["response"]
+        duration = record["elapsed_seconds"]
+        if not isinstance(response, dict) or record["response_sha256"] != identity(response):
+            raise ValueError("cached response identity changed")
+        response_items(response, str(spec["output_field"]))
+        if type(duration) not in (int, float) or not math.isfinite(duration) or not 0 <= duration <= 21_600:
+            raise ValueError("invalid cached chunk timing")
 
     def _validate(self, key: str, record: dict[str, Any]) -> None:
         if set(record) != {
@@ -201,23 +323,45 @@ class StudyCheckpoint:
                 "Completed chunk could not be durably checkpointed; execution stopped."
             ) from error
 
+    def is_reused(self, key: str) -> bool:
+        return key in self._reused_keys
+
     def lookup(self, key: str) -> dict[str, Any] | None:
         record = self.records.get(key)
         return record["response"] if record else None
 
     def complete(self, key: str, parsed: dict[str, Any], duration: float) -> None:
+        resp_sha = identity(parsed)
+        rounded = round(duration, 6)
         record = {
             "schema_version": SCHEMA,
             "contract_id": self.manifest["contract_id"],
             "chunk_id": key,
             "prompt_sha256": self.manifest["prompts"][key],
             "response": parsed,
-            "response_sha256": identity(parsed),
-            "elapsed_seconds": round(duration, 6),
+            "response_sha256": resp_sha,
+            "elapsed_seconds": rounded,
         }
         self._validate(key, record)
         self._write(self.directory / f"{key}.json", record)
         self.records[key] = record
+        if self.cache_dir is not None and self._attested_digest() is not None and key in self._chunk_specs:
+            if not (self.cache_dir.is_symlink() or self.cache_dir.parent.is_symlink()):
+                spec = self._chunk_specs[key]
+                cached = {
+                    "schema_version": CACHE_SCHEMA,
+                    "cache_key": spec["cache_key"],
+                    "lens": spec["lens"],
+                    "lens_prompt_sha256": spec["lens_prompt_sha256"],
+                    "chunk_material_sha256": spec["chunk_material_sha256"],
+                    "model_digest": spec["model_digest"],
+                    "max_output_tokens": spec["max_output_tokens"],
+                    "response": parsed,
+                    "response_sha256": resp_sha,
+                    "elapsed_seconds": rounded,
+                }
+                self._validate_cached(cached, spec)
+                self._write(self.cache_dir / f"{spec['cache_key']}.json", cached)
 
     def progress(self) -> dict[str, Any]:
         durations = [float(record["elapsed_seconds"]) for record in self.records.values()]

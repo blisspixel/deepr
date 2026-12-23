@@ -300,11 +300,15 @@ def _execute_cli_consult(
     json_output: bool = False,
     preparation: Any = None,
     allow_corpus_tools: bool = False,
+    per_position_freshness: bool = False,
 ) -> dict[str, Any]:
     captured_corpus_tools: dict[str, Any] = {}
     selected_runner = _make_corpus_tools_runner(captured_corpus_tools) if allow_corpus_tools else run_consult
     try:
+        from deepr.experts.briefed_perspective import per_position_freshness_scope
+
         with (
+            per_position_freshness_scope(per_position_freshness),
             run_progress("Consult", phase="preparing experts and capacity") as progress,
             companion_work("Consult synthesis", console=console, enabled=not json_output, report_error=False),
         ):
@@ -535,6 +539,11 @@ def _emit_consult_result(
     is_flag=True,
     help="Legacy compatibility flag. It cannot enable metered API synthesis.",
 )
+@click.option(
+    "--per-position-freshness",
+    is_flag=True,
+    help="Scope brief freshness demotion to affected positions rather than the entire brief.",
+)
 def expert_consult(
     question,
     experts,
@@ -551,6 +560,7 @@ def expert_consult(
     output,
     yes,
     confirm_metered_cost,
+    per_position_freshness=False,
     prepare_python=None,
     allow_corpus_tools=False,
 ):
@@ -622,6 +632,7 @@ def expert_consult(
         report_backend=report_backend,
         json_output=json_output,
         allow_corpus_tools=corpus_tools_enabled,
+        per_position_freshness=per_position_freshness,
         **({"preparation": preparation} if preparation is not None else {}),
     )
     _emit_consult_result(payload, json_output=json_output, output=output)
