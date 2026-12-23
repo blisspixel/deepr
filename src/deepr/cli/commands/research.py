@@ -1,11 +1,12 @@
-from typing import Any, cast
-
-# research.py
 """Research commands - submit and manage individual research jobs."""
 
+import logging
 from datetime import UTC
+from typing import Any, cast
 
 import click
+
+logger = logging.getLogger(__name__)
 
 from deepr.cli.colors import console, print_error, print_section_header, print_success, print_warning
 from deepr.cli.commands import research_support
@@ -19,7 +20,6 @@ _resolve_job_id = research_support.resolve_job_id
 @click.group()
 def research():
     """Submit and manage research jobs."""
-    pass
 
 
 @research.command()
@@ -98,8 +98,8 @@ def submit(
             if model == "gpt-6.2-sol":  # default value
                 model = resolved_model if resolved_model in ["gpt-6.2-sol", "gpt-6.1-terra"] else model
             console.print(f"[muted]Provider router selected: {resolved_provider}/{resolved_model}[/muted]")
-        except Exception:
-            pass  # Fall back to config (router optional)
+        except Exception as exc:
+            logger.debug("Optional provider router selection failed: %s", exc)
 
     resolved_provider = provider or config.get("provider", "openai")
     web_search = research_support.clamp_openai_web_search(resolved_provider, model, web_search)
@@ -324,8 +324,8 @@ def submit(
         # Record failure in metadata
         try:
             emitter.fail_task(op, str(e))
-        except Exception:
-            pass  # secondary tracing must never mask primary submit error
+        except Exception as exc:
+            logger.debug("Secondary task failure telemetry skipped: %s", exc)
         print_error(f"Error: {e}")
         raise click.Abort()
 
@@ -628,8 +628,8 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
                     success=False,
                     error=getattr(job, "last_error", "Unknown error"),
                 )
-            except Exception:
-                pass  # secondary metrics must never mask primary failure path
+            except Exception as exc:
+                logger.debug("Secondary metrics failure recording skipped: %s", exc)
             if getattr(job, "last_error", None):
                 console.print(f"Error: {job.last_error}")
             raise click.Abort()
@@ -653,8 +653,8 @@ def wait(job_id: str, timeout: int, progress: bool, poll_interval: int):
                 latency_ms=elapsed_ms,
                 cost=cost,
             )
-        except Exception:
-            pass  # Don't fail on metrics recording (secondary)
+        except Exception as exc:
+            logger.debug("Secondary metrics success recording skipped: %s", exc)
 
         console.print()
         if getattr(response, "output", None):

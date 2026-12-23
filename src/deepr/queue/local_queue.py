@@ -252,11 +252,10 @@ class SQLiteQueue(QueueBackend):
                 ("routing_decision", "ALTER TABLE research_queue ADD COLUMN routing_decision TEXT"),
                 ("batch_id", "ALTER TABLE research_queue ADD COLUMN batch_id TEXT"),
             ]
+            cursor.execute("PRAGMA table_info(research_queue)")
+            existing_cols = {row[1] for row in cursor.fetchall()}
             for col_name, alter_sql in _migrations:
-                try:
-                    # col_name comes from the hardcoded trusted _migrations list above; no user input.
-                    cursor.execute(f"SELECT {col_name} FROM research_queue LIMIT 1")
-                except sqlite3.OperationalError:
+                if col_name not in existing_cols:
                     cursor.execute(alter_sql)
                     conn.commit()
 

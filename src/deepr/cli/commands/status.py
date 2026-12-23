@@ -1,10 +1,13 @@
 """Job status and management commands."""
 
 import json
+import logging
 from datetime import UTC
 from pathlib import Path
 
 import click
+
+logger = logging.getLogger(__name__)
 
 from deepr.cli.async_runner import run_async_command
 from deepr.cli.colors import console, print_deprecation
@@ -364,13 +367,11 @@ async def _refresh_job_statuses(queue, jobs):
 
                 # If still queued/processing, leave it (no update needed)
 
-            except Exception:
-                # Silently skip jobs that fail to refresh (best-effort status sync)
-                pass
+            except Exception as exc:
+                logger.debug("Best-effort status refresh failed for job: %s", exc)
 
-    except Exception:
-        # If provider init fails, silently skip refresh (best-effort status sync)
-        pass
+    except Exception as exc:
+        logger.debug("Best-effort provider status refresh skipped: %s", exc)
 
 
 async def _list_jobs(status_filter: str, limit: int, output_context: OutputContext | None = None):

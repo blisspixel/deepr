@@ -1065,8 +1065,8 @@ Budget remaining: ${budget_remaining:.2f}
                         with open(filepath, encoding="utf-8") as f:
                             content = f.read()
                         new_documents.append({"path": filepath.name, "content": content})
-                    except Exception:
-                        # One bad document must not abort synthesis for the entire expert; continue with the rest.
+                    except Exception as exc:
+                        logger.debug("Skipping unreadable context document %s: %s", filepath, exc)
                         continue
 
             if not new_documents:
@@ -2290,8 +2290,8 @@ Budget remaining: ${budget_remaining:.2f}
             if self._compact_callback and (len(self.messages) > 30 or self._estimate_tokens() > 80000):
                 try:
                     self._compact_callback(len(self.messages), self._estimate_tokens())
-                except Exception:
-                    pass  # Don't crash on callback failure (compaction is optional UX)
+                except Exception as exc:
+                    logger.debug("Compaction callback ignored error: %s", exc)
 
             return final_message or ""
 

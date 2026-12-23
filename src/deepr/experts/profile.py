@@ -14,11 +14,14 @@ ExpertStore is re-exported here for backwards compatibility.
 Requirements: 1.2 - ExpertProfile Refactoring
 """
 
+import logging
 import shlex
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from deepr.core.contracts import ExpertManifest
@@ -411,8 +414,8 @@ class ExpertProfile:
                     if claim.statement not in seen_statements:
                         claims.append(claim)
                         seen_statements.add(claim.statement)
-        except Exception:
-            pass  # best-effort load of one source (beliefs/worldview/gaps/logs); missing or corrupt artifacts do not prevent manifest assembly
+        except Exception as exc:
+            logger.debug("Best-effort expert manifest source load failed for %s: %s", self.name, exc)
 
         # Load worldview beliefs from synthesis
         try:
@@ -427,8 +430,8 @@ class ExpertProfile:
                     if claim.statement not in seen_statements:
                         claims.append(claim)
                         seen_statements.add(claim.statement)
-        except Exception:
-            pass  # best-effort load of one source (beliefs/worldview/gaps/logs); missing or corrupt artifacts do not prevent manifest assembly
+        except Exception as exc:
+            logger.debug("Best-effort expert manifest source load failed for %s: %s", self.name, exc)
 
         gaps: list[Gap] = []
         seen_topics: set[str] = set()
@@ -445,8 +448,8 @@ class ExpertProfile:
                     score_gap(gap, domain_velocity=velocity)
                     gaps.append(gap)
                     seen_topics.add(gap.topic)
-        except Exception:
-            pass  # best-effort load of one source (beliefs/worldview/gaps/logs); missing or corrupt artifacts do not prevent manifest assembly
+        except Exception as exc:
+            logger.debug("Best-effort expert manifest source load failed for %s: %s", self.name, exc)
 
         # Load gaps from synthesis worldview
         try:
@@ -462,8 +465,8 @@ class ExpertProfile:
                         score_gap(gap, domain_velocity=velocity)
                         gaps.append(gap)
                         seen_topics.add(gap.topic)
-        except Exception:
-            pass  # best-effort load of one source (beliefs/worldview/gaps/logs); missing or corrupt artifacts do not prevent manifest assembly
+        except Exception as exc:
+            logger.debug("Best-effort expert manifest source load failed for %s: %s", self.name, exc)
 
         # Load decision records from ThoughtStream logs
         decisions = []
@@ -481,8 +484,8 @@ class ExpertProfile:
                     for rec_data in records:
                         decisions.append(DecisionRecord.from_dict(rec_data))
                     break  # Only load most recent
-        except Exception:
-            pass  # best-effort load of one source (beliefs/worldview/gaps/logs); missing or corrupt artifacts do not prevent manifest assembly
+        except Exception as exc:
+            logger.debug("Best-effort expert manifest source load failed for %s: %s", self.name, exc)
 
         return ExpertManifest(
             expert_name=self.name,

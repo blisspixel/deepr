@@ -3,7 +3,9 @@
 import asyncio
 import json
 import logging
-import random
+import secrets
+
+_RNG = secrets.SystemRandom()
 import time
 from collections.abc import Callable
 from enum import Enum
@@ -210,7 +212,7 @@ class ContentFetcher:
             FetchResult
         """
         request_headers = {
-            "User-Agent": self.config.user_agent or random.choice(USER_AGENTS),
+            "User-Agent": self.config.user_agent or _RNG.choice(USER_AGENTS),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.5",
             "Accept-Encoding": "gzip, deflate",
@@ -505,7 +507,7 @@ class ContentFetcher:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(headless=True)
                 context = await browser.new_context(
-                    user_agent=self.config.user_agent or random.choice(USER_AGENTS),
+                    user_agent=self.config.user_agent or _RNG.choice(USER_AGENTS),
                     viewport={"width": 1920, "height": 1080},
                 )
 
@@ -676,7 +678,7 @@ class ContentFetcher:
             WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.TAG_NAME, "body")))
 
             # Small delay to appear more human-like
-            time.sleep(random.uniform(1.0, 2.0))
+            time.sleep(_RNG.uniform(1.0, 2.0))
 
             html = driver.page_source
 

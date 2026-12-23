@@ -237,8 +237,8 @@ class TaskPlanner:
             if status_callback:
                 try:
                     status_callback(step.id, step.title, "running")
-                except Exception:
-                    pass  # status callback failure must never abort plan step execution or tracking
+                except Exception as exc:
+                    logger.debug("Plan step start callback error ignored for %s: %s", step.id, exc)
 
             cost_before = self.session.cost_accumulated
             try:
@@ -268,8 +268,8 @@ class TaskPlanner:
                 if status_callback:
                     try:
                         status_callback(step.id, step.title, step.status.value)
-                    except Exception:
-                        pass  # status callback failure must never abort plan step execution or tracking
+                    except Exception as exc:
+                        logger.debug("Plan step completion callback error ignored for %s: %s", step.id, exc)
 
         # Topological execution with bounded concurrency
         from deepr.mcp.state.async_dispatcher import AsyncTaskDispatcher

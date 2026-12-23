@@ -94,6 +94,19 @@ def test_offline_entrypoint_and_label_contract(monkeypatch: pytest.MonkeyPatch) 
         "notifications/initialized",
         "tools/list",
     ]
+    assert check.PROTOCOL == "2025-06-18"
+
+    vol_run = Mock(side_effect=[json.dumps([image_info()]), "", '{"summary":{"ok":true}}', replies(), ""])
+    monkeypatch.setattr(check, "docker", vol_run)
+    check.smoke("candidate", VERSION, REVISION, VOLUME, rollback=False)
+    assert "StdioRollbackCheck" in vol_run.call_args_list[1].args[-1]
+    assert "ExpertStore(create=False).load('StdioRollbackCheck')" in vol_run.call_args_list[4].args[-1]
+
+    rb_run = Mock(side_effect=[json.dumps([image_info()]), "", '{"summary":{"ok":true}}', replies(), ""])
+    monkeypatch.setattr(check, "docker", rb_run)
+    check.smoke("previous", VERSION, REVISION, VOLUME, rollback=True)
+    assert "StdioRollbackCheck" not in rb_run.call_args_list[1].args[-1]
+    assert "ExpertStore(create=False).load('StdioRollbackCheck')" in rb_run.call_args_list[4].args[-1]
 
 
 @pytest.mark.parametrize("field", ["Architecture", "User", "Entrypoint", "revision", "version", "source"])

@@ -6,9 +6,12 @@ Uses Rich for beautiful terminal UI with panels, tables, and styled prompts.
 
 import asyncio
 import inspect
+import logging
 import shlex
 from datetime import UTC
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 import click
 from rich import box
@@ -169,8 +172,8 @@ def _get_home_status() -> tuple[str, str, str]:
         settings = get_settings()
         provider = (settings.default_provider or "").strip() or "auto"
         provider_label = f"provider: {provider}"
-    except Exception:
-        pass  # best-effort status enrichment for menu; non-fatal if settings unavailable
+    except Exception as exc:
+        logger.debug("Settings lookup failed for interactive header: %s", exc)
 
     try:
         from deepr.queue import JobStatus, SQLiteQueue
@@ -183,8 +186,8 @@ def _get_home_status() -> tuple[str, str, str]:
 
         total_spent = sum(j.cost or 0 for j in jobs)
         budget_label = f"spent: ${total_spent:.2f}"
-    except Exception:
-        pass  # best-effort queue/budget enrichment for menu; non-fatal on any queue error
+    except Exception as exc:
+        logger.debug("Queue status lookup failed for interactive header: %s", exc)
 
     return provider_label, budget_label, queue_label
 
@@ -606,8 +609,8 @@ def _costs_menu():
 
         if total_cost > 0:
             console.print(f"[muted]Total spent (recent):[/muted] [money]${total_cost:.2f}[/money]")
-    except Exception:
-        pass  # best-effort cost summary for help text; non-fatal if queue unavailable
+    except Exception as exc:
+        logger.debug("Recent cost lookup failed for help summary: %s", exc)
 
 
 def _config_menu():
