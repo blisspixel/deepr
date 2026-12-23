@@ -40,7 +40,7 @@ from deepr.mcp.tasks_store import (
 if TYPE_CHECKING:
     from deepr.mcp.server import DeeprMCPServer
 
-TASK_ELIGIBLE_TOOLS: frozenset[str] = frozenset({"deepr_research", "deepr_agentic_research"})
+TASK_ELIGIBLE_TOOLS: frozenset[str] = frozenset({"deepr_research", "deepr_agentic_research", "deepr_consult_experts"})
 
 
 @dataclass
@@ -212,6 +212,10 @@ async def maybe_dispatch_task_tool_call(
         return None
     tool_name = str(params.get("name", ""))
     runner = server._task_runners.get(tool_name)
+    if runner is None and tool_name == "deepr_consult_experts":
+        from deepr.mcp.consult_tasks import admit_local_consult_task
+
+        runner = admit_local_consult_task
     if runner is None:
         return None
     raw_args = params.get("arguments")

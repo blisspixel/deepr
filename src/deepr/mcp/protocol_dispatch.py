@@ -135,6 +135,19 @@ async def dispatch_protocol_method(
     version, missing required ``_meta`` fields, unknown method, modern
     resource-read failure).
     """
+    from deepr.mcp.consult_tasks import mcp_request_meta_scope
+
+    raw_meta = params.get("_meta") if isinstance(params, dict) else None
+    meta = raw_meta if isinstance(raw_meta, dict) else None
+    with mcp_request_meta_scope(meta):
+        return await _dispatch_protocol_method_in_scope(server, method, params)
+
+
+async def _dispatch_protocol_method_in_scope(
+    server: DeeprMCPServer,
+    method: str,
+    params: dict[str, Any],
+) -> dict[str, Any]:
     context = pm.modern_request_context(params)
     modern = context is not None
 

@@ -197,7 +197,15 @@ def _estimate_expert_consult_cost(arguments: dict[str, Any]) -> float | None:
 
 
 def _estimate_expert_query_cost(arguments: dict[str, Any]) -> float:
-    backend = str(arguments.get("backend") or "api").strip().lower()
+    raw_backend = arguments.get("backend")
+    if raw_backend is None or not str(raw_backend).strip():
+        requested_budget = _coerce_nonnegative_float(arguments.get("budget"))
+        if requested_budget is not None and requested_budget > 0:
+            return requested_budget
+        if arguments.get("agentic") or arguments.get("provider") or arguments.get("model"):
+            return 10.0
+        return 0.0
+    backend = str(raw_backend).strip().lower()
     if backend in {"local", "plan"}:
         return 0.0
     requested_budget = _coerce_nonnegative_float(arguments.get("budget"))

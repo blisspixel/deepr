@@ -261,10 +261,18 @@ class TestScopedMCPAuthorization:
         assert not denied.allowed
         assert denied.error_code == "KEY_BUDGET_EXCEEDED"
 
-    def test_plain_expert_query_defaults_to_cost_capable(self):
-        context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED, budget_limit_usd=1.0)
+    def test_plain_expert_query_defaults_to_local_zero_cost(self):
+        context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED, budget_limit_usd=0.0)
 
         decision = authorize_scoped_mcp_budget(context, "deepr_query_expert", {}, spent_usd=0.0)
+
+        assert decision.allowed
+        assert decision.estimated_cost_usd == 0.0
+
+    def test_explicit_api_expert_query_requires_cost_capacity(self):
+        context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED, budget_limit_usd=1.0)
+
+        decision = authorize_scoped_mcp_budget(context, "deepr_query_expert", {"backend": "api"}, spent_usd=0.0)
 
         assert not decision.allowed
         assert decision.estimated_cost_usd == 10.0
@@ -401,10 +409,17 @@ class TestRemoteMCPAuditLog:
         log = RemoteMCPAuditLog(path)
         context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED, ("PRIVATE_EXPERT",))
         log.record_tool_call(
-            context, tool="deepr_consult_experts",
-            arguments={"preparation": preparation, "question": "PRIVATE_QUESTION", "experts": ["PRIVATE_EXPERT"],
-                       "trace_id": "PRIVATE_TRACE", "job_id": "PRIVATE_JOB"},
-            outcome="error", error_code="PRIVATE_ERROR",
+            context,
+            tool="deepr_consult_experts",
+            arguments={
+                "preparation": preparation,
+                "question": "PRIVATE_QUESTION",
+                "experts": ["PRIVATE_EXPERT"],
+                "trace_id": "PRIVATE_TRACE",
+                "job_id": "PRIVATE_JOB",
+            },
+            outcome="error",
+            error_code="PRIVATE_ERROR",
         )
         raw = path.read_text()
         assert "PRIVATE_" not in raw
@@ -416,14 +431,20 @@ class TestRemoteMCPAuditLog:
         log = RemoteMCPAuditLog(tmp_path / "remote.jsonl")
         context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED)
         log.record_tool_call(
-            context, tool="deepr_consult_experts", arguments={"preparation": {}, "trace_id": "consult_aaaaaaaaaaaa"},
-            outcome="success", prepared_service_trace_id="consult_bbbbbbbbbbbb",
+            context,
+            tool="deepr_consult_experts",
+            arguments={"preparation": {}, "trace_id": "consult_aaaaaaaaaaaa"},
+            outcome="success",
+            prepared_service_trace_id="consult_bbbbbbbbbbbb",
         )
         assert log.read_recent()[0].trace_id == "consult_bbbbbbbbbbbb"
         with pytest.raises(ValueError):
             log.record_tool_call(
-                context, tool="deepr_consult_experts", arguments={"preparation": {}},
-                outcome="success", prepared_service_trace_id="private-trace-prose",
+                context,
+                tool="deepr_consult_experts",
+                arguments={"preparation": {}},
+                outcome="success",
+                prepared_service_trace_id="private-trace-prose",
             )
 
     def test_records_tool_call_without_storing_arguments(self, tmp_path):

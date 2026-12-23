@@ -386,11 +386,11 @@ def create_default_registry() -> ToolRegistry:
         ToolSchema(
             name="deepr_query_expert",
             description=(
-                "Single-expert question path. In v2.36 backend='api' is blocked before "
-                "provider dispatch until durable per-call accounting ships. "
-                "backend='local' or backend='plan' runs one read-only compiled-context "
-                "turn through owned or explicit non-metered plan capacity with live "
-                "metered fallback disabled and research_triggered=0."
+                "Single-expert question path. Defaults to backend='local'. In v2.36 "
+                "backend='api' is blocked before provider dispatch until durable "
+                "per-call accounting ships. backend='local' or backend='plan' runs one "
+                "read-only compiled-context turn through owned or explicit non-metered "
+                "plan capacity with live metered fallback disabled and research_triggered=0."
             ),
             input_schema=QUERY_EXPERT_INPUT_SCHEMA,
             category="experts",

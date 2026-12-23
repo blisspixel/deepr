@@ -7,7 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Packed concept-by-concept OKF ingestion (`build_okf_ingestion_units` in
+  `deepr.experts.okf_ingestion`, `DEFAULT_OKF_UNIT_MAX_CHARS=14000`,
+  `DEFAULT_OKF_UNIT_MAX_CONCEPTS=8`) with replayable frontmatter `sources`
+  catalogs (`okf:<bundle_digest>:<concept_digest>#<id>`), `no_body` and
+  cumulative `over_budget` skips, single-bundle origin collapse for tertiary
+  trust ceilings (`0.60`), and `--json` `coverage` metrics (#457).
+- Local MCP `deepr_consult_experts` support for long runs outliving 60-second
+  host deadlines (#455):
+  - MCP `2026-07-28` Tasks runner (`TASK_ELIGIBLE_TOOLS`, bounded to `2` active
+    local consult tasks, elapsed-scaled TTL, cooperative `tasks/cancel`, and
+    `unattended_paid_api_scope()` execution; `api` and `plan` stay excluded).
+  - `notifications/progress` emission on consult heartbeats whenever
+    `_meta.progressToken` is supplied.
+  - Synchronous `idempotency_key` / `_meta["io.modelcontextprotocol/requestKey"]`
+    deduplication (attaching to in-flight runs or cached terminal payloads
+    without retrying failures).
+  - `StdioTransport` / `StdioServer` `notifications/cancelled` cancellation for
+    active JSON-RPC requests without sending a late response.
+
 ### Changed
+
+- Changed `deepr_query_expert` default `backend` from `"api"` to `"local"` ($0
+  read-only compiled-context chat turn) in schema, server method, tool
+  registry description, and scoped-key cost estimation; explicit
+  `backend="api"` remains blocked before provider dispatch.
+- Updated `docs/MCP_AGENT_TEST_GUIDE.md` with host timeout configuration for
+  Codex (`tool_timeout_sec`), Claude Code (`timeout` /
+  `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`), and MCP TypeScript SDK
+  (`resetTimeoutOnProgress`), and refreshed `ROADMAP.md` MCP Tasks status.
 
 - Updated the pinned `uv` toolchain version from `0.13.8` to `0.14.0` across
   CI workflows, release/mutation workflows, container Dockerfiles,

@@ -223,6 +223,30 @@ class StdioTransport:
         # in __init__ rather than lazily inside _read_loop so callers that
         # interrogate the transport before the first message still see the set.
         self._in_flight: set[asyncio.Task[None]] = set()
+        self._in_flight_by_id: dict[tuple[type[str] | type[int], str | int], asyncio.Task[None]] = {}
+        self._cancelled_request_ids: set[tuple[type[str] | type[int], str | int]] = set()
+
+    @staticmethod
+    def _tracking_key(request_id: Any) -> tuple[type[str] | type[int], str | int] | None:
+        if isinstance(request_id, bool):
+            return None
+        if isinstance(request_id, int):
+            return (int, request_id)
+        if isinstance(request_id, str):
+            return (str, request_id)
+        return None
+
+    def cancel_request(self, request_id: Any) -> bool:
+        """Cancel a non-streaming in-flight request by raw JSON-RPC id."""
+        key = self._tracking_key(request_id)
+        if key is None:
+            return False
+        task = self._in_flight_by_id.get(key)
+        if task is None or task.done():
+            return False
+        self._cancelled_request_ids.add(key)
+        task.cancel()
+        return True
 
     def on_message(self, handler: Callable[[Message], Awaitable[Message | None]]) -> None:
         """
@@ -360,22 +384,42 @@ class StdioTransport:
                 # Handle message - dispatch in a background task so the
                 # next line can be read immediately.
                 if self._handler:
+                    track_key = self._tracking_key(message.id) if not message.is_notification() else None
 
-                    async def _dispatch(msg: Message = message, _handler: Any = self._handler) -> None:
+                    async def _dispatch(
+                        msg: Message = message,
+                        _handler: Any = self._handler,
+                        _track_key: tuple[type[str] | type[int], str | int] | None = track_key,
+                    ) -> None:
                         try:
                             response = await _handler(msg)
+                            if _track_key is not None and _track_key in self._cancelled_request_ids:
+                                return
                             if response:
                                 await self.send(response)
+                        except asyncio.CancelledError:
+                            if _track_key is not None and _track_key in self._cancelled_request_ids:
+                                return
+                            raise
                         except Exception:
                             # Log locally, return a generic message: exception
                             # text carries filesystem paths and provider
                             # strings the host client must not see.
                             logger.exception("Stdio handler failed for method %s", msg.method)
                             self._stats.record_error()
+                            if _track_key is not None and _track_key in self._cancelled_request_ids:
+                                return
                             if msg.id is not None:
                                 await self._send_error(msg.id, -32603, "Internal error")
+                        finally:
+                            if _track_key is not None:
+                                if self._in_flight_by_id.get(_track_key) is asyncio.current_task():
+                                    self._in_flight_by_id.pop(_track_key, None)
+                                self._cancelled_request_ids.discard(_track_key)
 
                     task = asyncio.create_task(_dispatch())
+                    if track_key is not None:
+                        self._in_flight_by_id[track_key] = task
                     self._in_flight.add(task)
                     task.add_done_callback(self._in_flight.discard)
 
@@ -496,7 +540,9 @@ class StdioServer:
             return Message(id=mcp_response_id(message.to_dict()), error=exc.to_error())
         if message.is_notification():
             if message.method == "notifications/cancelled":
-                await self._cancel_stream((message.params or {}).get("requestId"))
+                req_id = (message.params or {}).get("requestId")
+                await self._cancel_stream(req_id)
+                self._transport.cancel_request(req_id)
             return None
         if not message.is_request():
             return None
@@ -541,8 +587,11 @@ class StdioServer:
         if method not in self._methods:
             return Message(id=message.id, error={"code": -32601, "message": f"Method not found: {method}"})
 
+        from deepr.mcp.consult_tasks import mcp_progress_emitter_scope
+
         try:
-            result = await self._methods[method](message.params or {})
+            with mcp_progress_emitter_scope(self._send_payload):
+                result = await self._methods[method](message.params or {})
             return Message(id=message.id, result=result)
         except JsonRpcProtocolError as exc:
             return Message(id=message.id, error=exc.to_error())
