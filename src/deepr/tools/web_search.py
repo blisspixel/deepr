@@ -17,7 +17,7 @@ _T = TypeVar("_T")
 # unattended $0 work; a wrong "no sources" is not.
 _DDG_MAX_ATTEMPTS = 3
 _DDG_BACKOFF_BASE_S = 1.5
-_REVIEWED_DDGS_VERSION = "9.14.4"
+_REVIEWED_DDGS_VERSION = "9.16.1"
 _DDG_PROXY_ENV_VARS = (
     "DDGS_PROXY",
     "HTTP_PROXY",

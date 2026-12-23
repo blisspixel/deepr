@@ -21,10 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated compatible Python and frontend dependencies in `uv.lock` and
   `src/deepr/web/frontend/package-lock.json` (clearing npm advisories on
   `axios`, `es-toolkit`, and `postcss-selector-parser`, keeping `anthropic` at
-  `1.13.0` while `1.14.0+`/`2.x` mandate `opentelemetry-api`, and keeping
+  `1.13.0` while `1.14.0+`/`2.x` mandate `opentelemetry-api`, keeping
   `typescript` at `^6.0.3` while `@typescript-eslint/parser` requires
-  `<6.1.0`; updated `AzureFoundryProvider` return narrowing for `mypy 2.5.0`,
-  #335).
+  `<6.1.0`, and reviewing `ddgs` at `9.16.1` which uses `primp` and removes
+  `brotli`/`brotlicffi` from `uv.lock`; updated `AzureFoundryProvider` return
+  narrowing for `mypy 2.5.0`, #335).
 
 ## [2.51.31] - 2026-12-21
 
