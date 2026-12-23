@@ -6,6 +6,8 @@ This validates the entire scraping pipeline from start to finish.
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from deepr.utils.scrape import (
@@ -21,6 +23,21 @@ from deepr.utils.scrape import (
     scrape_website,
 )
 from tests.unit.scrape_helpers import make_scrape_response
+
+
+@pytest.fixture(autouse=True)
+def _offline_example_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve example/archive test hosts without network DNS while keeping SSRF real."""
+    import deepr.utils.security as security_mod
+
+    real_resolve = security_mod.resolve_all_ips
+
+    def _resolve(hostname: str) -> list[str]:
+        if hostname in {"example.com", "www.example.com", "web.archive.org"}:
+            return ["93.184.216.34"]
+        return real_resolve(hostname)
+
+    monkeypatch.setattr(security_mod, "resolve_all_ips", _resolve)
 
 
 def test_all_imports():

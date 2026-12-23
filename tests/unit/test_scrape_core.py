@@ -28,6 +28,21 @@ from deepr.utils.security import SSRFError
 from tests.unit.scrape_helpers import make_scrape_response
 
 
+@pytest.fixture(autouse=True)
+def _offline_example_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolve example/archive test hosts without network DNS while keeping SSRF real."""
+    import deepr.utils.security as security_mod
+
+    real_resolve = security_mod.resolve_all_ips
+
+    def _resolve(hostname: str) -> list[str]:
+        if hostname in {"example.com", "www.example.com", "web.archive.org"}:
+            return ["93.184.216.34"]
+        return real_resolve(hostname)
+
+    monkeypatch.setattr(security_mod, "resolve_all_ips", _resolve)
+
+
 def test_scrape_config():
     """Test configuration creation and modes."""
     print("\n[TEST] ScrapeConfig...")

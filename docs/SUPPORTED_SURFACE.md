@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.31 current main, 2026-12-21. This document defines what users and host
+Status: v2.51.32 current main, 2026-12-22. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -8,6 +8,19 @@ path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
+
+**v2.51.32 highlights.** Pins `uv 0.14.0`, `Agent Plugins 1.1.0`, and full
+`MCP 2026-07-28` (`Tasks`, `notifications/progress`, `idempotency_key`
+deduplication, `notifications/cancelled`), sets `deepr_query_expert` default
+`backend` to `"local"`, and ships packed concept-by-concept OKF ingestion
+(`#457`), incremental study checkpoints (`deepr-study-chunk-cache-v2`, `#453`),
+per-position brief freshness receipts and delta re-briefing (`#454`), opt-in
+sentence-level consult citations (`--cite-sentences`) plus Granite Guardian
+groundedness checks (`#456`, `#452`), returning specialist shift review, W3C PROV
+provenance maps, S1-S4 reviewed learning loop helpers keeping S5 gated, and
+transcript/defeater origin separation (`#417`, `#418`, `#419`, `#315`), bandit
+`S` ratchet paydown (`41 -> 10`), and `#412` disposable `ExpertStore` rollback
+checks in `scripts/check_stdio_image.py`. See the [changelog](CHANGELOG.md).
 
 **v2.51.31 highlights.** Adds `$0` read-only ATMS source-retraction blast-radius
 audits (`deepr expert retraction-impact` and MCP `deepr_check_retraction_impact`,

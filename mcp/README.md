@@ -33,7 +33,9 @@ dispatch is frozen in v2.40).
 **Pick the smallest tool that gets the outcome:**
 - One expert or many experts, no-metered trial -> `deepr_consult_experts`.
   Pass one name in `experts` for a one-expert consult, or pass several names for
-  a council. Set `synthesis_backend: "local"` or `"plan"` and `budget: 0`.
+  a council. Set `synthesis_backend: "local"` and `budget: 0` (production
+  plan-quota adapters are currently execution-blocked pending containment
+  proof).
 - A cross-domain question -> `deepr_consult_experts`: it routes to the relevant
   experts (or pass `experts`), fans out up to `max_experts` (<=10), and returns
   one synthesized `deepr-consult-v1` artifact (answer, each expert's perspective
@@ -42,11 +44,10 @@ dispatch is frozen in v2.40).
   cancellable setup, generation, and lifecycle checkpoints is not appropriate;
   the accepted range is greater than zero through 21,600. Durable writes are
   awaited off the event loop, while lock waits are bounded separately.
-- Read-only single-expert query -> `deepr_query_expert` with
-  `backend="local"` or `backend="plan"`. These modes compile stored expert
-  context into one no-tool turn and never fall through to a metered API. In
-  v2.40, `backend="api"` fails closed before provider dispatch with
-  `metered_expert_chat_accounting_unavailable`.
+- Read-only single-expert query -> `deepr_query_expert` (defaults to
+  `backend="local"`). It compiles stored expert context into one no-tool turn
+  and never falls through to a metered API. Both `backend="api"` and production
+  plan adapters fail closed before provider dispatch.
 - Multi-turn follow-ups against frozen expert state ->
   `deepr_start_expert_conversation` then `deepr_continue_expert_conversation`
   with the opaque `conversation_id`, `expected_version`, and a unique
@@ -62,14 +63,15 @@ dispatch is frozen in v2.40).
   but execution-blocked in v2.40 before provider work.
 
 **Spend $0 by default.** For cross-expert consults, pass
-`synthesis_backend: "local"` (Ollama) or `"plan"` with `plan: "claude"` to run
-synthesis on owned or prepaid capacity. Claude Code is the current executable
-plan adapter; other adapters remain visible but blocked. In those modes Deepr
+`synthesis_backend: "local"` (Ollama) to run synthesis on owned local capacity.
+All production plan-quota adapters (including Claude Code) are currently
+execution-blocked pending process-confinement proof; `plan` inputs remain in
+schemas only for explicit opt-in or synthetic verification. In local mode Deepr
 disables silent metered fallback, so a missing-context answer is an honest "no
-context" rather than a surprise charge. Local and plan consults allow a zero
-budget. API contract inputs retain a positive budget field, but that field does
-not authorize production dispatch. `deepr_query_expert` is
-available at `$0` through explicit local or plan read-only capacity. Its API
+context" rather than a surprise charge. Local consults allow a zero budget.
+API contract inputs retain a positive budget field, but that field does not
+authorize production dispatch. `deepr_query_expert` defaults to `backend="local"`
+for `$0` read-only capacity. Its API backend and every other standalone metered
 backend and every other standalone metered `ExpertChatSession` path are gated
 in v2.40 pending durable per-call reserve, dispatch-mark, and settlement,
 hard output ceilings, parent-budget accounting for auxiliary calls, and
@@ -106,7 +108,7 @@ for a $0 end-to-end script.
 
 **Validate the local contract before remote use.** `deepr mcp validate-consult`
 proves the no-metered expert consult contract through an offline fixture or
-explicit in-process local or safety-eligible plan capacity:
+explicit in-process local capacity:
 
 ```bash
 deepr mcp validate-consult --json
@@ -126,8 +128,8 @@ authority. Do not treat endpoint self-reports or a loopback address as proof of
 
 For no-metered local or LAN tests, remove provider API keys from the MCP server
 environment in every template below. Use `deepr_consult_experts` with
-`synthesis_backend="local"` or `synthesis_backend="plan"` and verify
-`capacity.live_metered_fallback=false` plus `cost_usd=0`.
+`synthesis_backend="local"` and verify `capacity.live_metered_fallback=false`
+plus `cost_usd=0`.
 
 ### OpenClaw
 
@@ -246,8 +248,8 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | Tool | Purpose | Cost |
 |------|---------|------|
 | `deepr_list_experts` | List domain experts | Free |
-| `deepr_query_expert` | Read-only single-expert query through explicit local or plan capacity; API backend gated in v2.40 | Free |
-| `deepr_consult_experts` | Consult one or more experts and synthesize a versioned `deepr-consult-v1` artifact; supports `synthesis_backend=local|plan` to avoid live metered fallback | Free to low |
+| `deepr_query_expert` | Read-only single-expert query defaulting to `backend="local"` ($0); API and production plan backends gated | Free |
+| `deepr_consult_experts` | Consult one or more experts and synthesize a versioned `deepr-consult-v1` artifact; supports `synthesis_backend=local` to avoid live metered fallback | Free to low |
 | `deepr_start_expert_conversation` | Start a local-only conversation against a frozen expert snapshot | Free |
 | `deepr_continue_expert_conversation` | Continue a local-only conversation with optimistic version and idempotency checks | Free |
 | `deepr_get_expert_conversation` | Inspect durable conversation state | Free |
@@ -271,7 +273,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_route_explain` | `$0` route card for an external harness. Overlap is a hint, not authority | Free |
 | `deepr_route_gaps` | Route an expert's gaps to the best fill instrument (recon/distillr/primr/research) | Free |
 | `deepr_expert_absorb` | Metered absorb contract; production provider dispatch is blocked | Gated |
-| `deepr_reflect` | Metered evaluation is gated in v2.40; use scheduled CLI reflection on local or plan capacity | Gated |
+| `deepr_reflect` | Metered evaluation is gated in v2.40; use scheduled CLI reflection on local capacity | Gated |
 | `deepr_what_changed` | Perspective delta since a timestamp (added/revised/contested/archived) | Free |
 | `deepr_contested` | Open contradiction pairs with both sides' claims and provenance | Free |
 | `deepr_explain_belief` | Why the expert believes something (evidence, history, support chains) | Free |
@@ -426,7 +428,7 @@ deepr mcp agent-guide --host 0.0.0.0 --public-host 192.168.44.62 --key-id agent-
 The guide includes the server command, endpoint, bearer token, allowed tool
 rules, and a no-metered `deepr_consult_experts` example. Use `--expert "Name"`
 once for a single-expert consult or repeat it for a fixed expert council. Use
-`--synthesis-backend plan --plan claude` for an explicit plan-capacity consult,
+`--synthesis-backend local` for an explicit local-capacity consult,
 or `--output data/security/agent-guide.md` to write a file. Because the guide
 contains a bearer token, repo-local output paths must be git-ignored unless
 `--allow-tracked-output` is passed intentionally.
@@ -512,7 +514,7 @@ StdioServer (JSON-RPC transport)
 ## Troubleshooting
 
 **Server not starting:**
-- Verify Python 3.12+: `python --version`
+- Verify Python 3.11.5+: `python --version`
 - Verify Deepr installed: `pip show deepr` or `deepr --version`
 - Try absolute Python path in config
 - Check logs in your runtime (Claude Desktop: Help -> View Logs)
