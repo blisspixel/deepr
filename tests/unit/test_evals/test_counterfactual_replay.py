@@ -117,3 +117,66 @@ def test_cli_eval_counterfactual_replay_json_and_output(tmp_path: Path, monkeypa
         ["eval", "counterfactual-replay", "--output", str(experts_dir / "bad.json")],
     )
     assert bad_out.exit_code == 2
+
+
+def test_defeater_replay_withdraws_decisive_video_source_preserving_subclaim(tmp_path: Path) -> None:
+    from deepr.experts.belief_retraction import analyze_retraction_impact
+    from deepr.experts.beliefs import Belief, BeliefStore
+    from deepr.experts.paths import canonical_expert_dir
+    from deepr.experts.profile import ExpertProfile, ExpertStore
+
+    experts_root = tmp_path / "video_defeater_experts"
+    experts_root.mkdir(parents=True, exist_ok=True)
+    name = "VideoDefeaterProbe"
+    ExpertStore(str(experts_root), create=True).save(
+        ExpertProfile(name=name, domain="runtime", vector_store_id="vs_vd")
+    )
+    exp_dir = canonical_expert_dir(name, base_path=experts_root)
+    beliefs = BeliefStore(name, storage_dir=exp_dir / "beliefs")
+
+    beliefs.add_belief(
+        Belief(
+            id="b_independent_obs",
+            claim="Tern v3 Windows requires explicit idempotency keys under retries.",
+            confidence=0.88,
+            domain="runtime",
+            evidence_refs=["https://logs.example/field-l8", "https://videos.example/talk-s7"],
+            trust_class="primary",
+        ),
+        check_conflicts=False,
+        dedup=False,
+    )
+    beliefs.add_belief(
+        Belief(
+            id="b_derivative_echo",
+            claim="Talk S7 and comments say automatic keys always suffice.",
+            confidence=0.70,
+            domain="runtime",
+            evidence_refs=["https://videos.example/talk-s7?comment=1", "https://videos.example/talk-s7#summary"],
+            trust_class="tertiary",
+        ),
+        check_conflicts=False,
+        dedup=False,
+    )
+    beliefs.add_belief(
+        Belief(
+            id="b_alarm_threshold",
+            claim="Set queue alarm at 1000 pending jobs.",
+            confidence=0.90,
+            domain="runtime",
+            evidence_refs=["https://manuals.example/monitor-sec4"],
+            trust_class="primary",
+        ),
+        check_conflicts=False,
+        dedup=False,
+    )
+
+    degraded = analyze_retraction_impact(name, ["https://logs.example/field-l8"], base_path=experts_root)
+    assert [row["belief_id"] for row in degraded["degraded_beliefs"]] == ["b_independent_obs"]
+    assert degraded["retracted_ungrounded_beliefs"] == []
+
+    withdrawn = analyze_retraction_impact(name, ["https://videos.example/talk-s7"], base_path=experts_root)
+    assert [row["belief_id"] for row in withdrawn["retracted_ungrounded_beliefs"]] == ["b_derivative_echo"]
+    assert "b_alarm_threshold" not in {
+        row["belief_id"] for row in (*withdrawn["retracted_ungrounded_beliefs"], *withdrawn["degraded_beliefs"])
+    }

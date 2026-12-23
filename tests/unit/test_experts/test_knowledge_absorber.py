@@ -446,3 +446,57 @@ class TestGenericAbsorb:
         assert findings[1].text == "42"
         assert findings[2].text == "structured finding"
         assert findings[2].confidence == 0.9
+
+
+class TestVideoDiscoveryAndOriginBoundaries:
+    """Tests for #315 video discovery vs transcript separation and origin dedup."""
+
+    def test_video_without_transcript_stages_as_discovery_with_omission(self):
+        from deepr.experts.skills.knowledge_absorber import summarize_distillr_evidence_origins
+
+        payload = {
+            "items": [
+                {
+                    "kind": "video",
+                    "title": "Talk S7 clip",
+                    "video_id": "vid-s7",
+                    "video_url": "https://videos.example/watch?v=s7",
+                    "recommendation_permalink": "https://news.example/item?id=101",
+                    "recommendation_date": "2026-10-31",
+                    "recommendation_count": 420,
+                    "missing_transcript": True,
+                },
+                {
+                    "kind": "transcript",
+                    "text": "Leo at 04:12: Tern agents require an explicit key on Windows.",
+                    "speaker": "Leo",
+                    "timestamp": "04:12",
+                    "locator": "S7@04:12",
+                    "video_url": "https://videos.example/watch?v=s7",
+                    "recommendation_count": 420,
+                },
+                {
+                    "kind": "recommendation",
+                    "text": "Thread comment repeating Leo's S7 rule.",
+                    "video_url": "https://videos.example/watch?v=s7",
+                    "recommendation_permalink": "https://news.example/item?id=102",
+                },
+            ]
+        }
+        findings = KnowledgeAbsorber().categorize_distillr_response(payload, topic="Tern keys")
+        assert findings[0].category == "discovery"
+        assert findings[0].lineage["discovery"]["recommendation_count"] == 420
+        assert findings[0].lineage["evidence"]["transcript_present"] is False
+        assert "missing_transcript_evidence" in findings[0].verification["omissions"]
+
+        assert findings[1].category == "source_material"
+        assert findings[1].lineage["evidence"]["speaker"] == "Leo"
+        assert findings[1].lineage["evidence"]["timestamp"] == "04:12"
+        assert findings[1].lineage["evidence"]["transcript_present"] is True
+
+        summary = summarize_distillr_evidence_origins(findings)
+        assert summary["total_findings"] == 3
+        assert summary["independent_evidence_origins"] == 1
+        assert summary["duplicate_origin_mentions"] == 1
+        assert summary["recommendation_only_count"] == 2
+        assert summary["missing_transcript_count"] == 1

@@ -37,11 +37,13 @@ must never move a band.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from dataclasses import fields as dataclass_fields
-from typing import Any
+from typing import Any, Literal
 
 PROFILE_SCHEMA_VERSION = "deepr-expert-profile-v1"
 
@@ -425,3 +427,174 @@ def build_profile_prompt(
             "and do not pick something that sounds like one:\n  " + ", ".join(sorted(set(names))[:40]) + "\n"
         )
     return PROFILE_PROMPT.format(expert_name=expert_name, prior=prior_block, material=material)
+
+
+def _folded_identity(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+@dataclass(frozen=True)
+class ShiftProposal:
+    """Review-gated candidate change separated into none, style, or substantive advice."""
+
+    proposal_id: str
+    at: str
+    change_kind: Literal["none", "style", "substantive_advice"]
+    prior_standpoint: str
+    proposed_standpoint: str
+    supporting_passages: tuple[str, ...]
+    uncertainty: str
+    because: str
+    status: Literal["pending", "approved", "rejected"] = "pending"
+    reviewer_note: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def stage_shift_proposal(
+    prior: ExpertProfile,
+    *,
+    at: str,
+    change_kind: Literal["none", "style", "substantive_advice"],
+    proposed_standpoint: str,
+    supporting_passages: Sequence[str] = (),
+    uncertainty: str = "",
+    because: str = "",
+) -> ShiftProposal:
+    """Stage a style or substantive shift for explicit review without altering durable state."""
+    if change_kind not in {"none", "style", "substantive_advice"}:
+        raise ValueError(f"Unsupported shift change_kind: {change_kind!r}")
+    normalized_prior = prior.standpoint.strip()
+    normalized_new = proposed_standpoint.strip()
+    passages = tuple(str(item).strip() for item in supporting_passages if str(item).strip())
+    if change_kind == "substantive_advice" and not (because.strip() and passages):
+        raise ValueError("Substantive advice shift proposals require supporting_passages and because.")
+    digest = hashlib.sha256(
+        json.dumps(
+            {
+                "expert": prior.expert_name,
+                "at": at,
+                "kind": change_kind,
+                "prior": normalized_prior,
+                "new": normalized_new,
+            },
+            sort_keys=True,
+        ).encode("utf-8")
+    ).hexdigest()[:12]
+    return ShiftProposal(
+        proposal_id=f"shift_{digest}",
+        at=at,
+        change_kind=change_kind,
+        prior_standpoint=normalized_prior,
+        proposed_standpoint=normalized_new,
+        supporting_passages=passages,
+        uncertainty=uncertainty.strip(),
+        because=because.strip(),
+        status="pending",
+    )
+
+
+def review_shift_proposal(
+    profile: ExpertProfile,
+    proposal: ShiftProposal,
+    *,
+    approved: bool,
+    reviewer_note: str = "",
+    corpus_fingerprint: str = "",
+    proposed_voice: str | None = None,
+) -> tuple[ExpertProfile, ShiftProposal]:
+    """Apply an approved shift or preserve prior advice on rejection (style never edits advice)."""
+    if proposal.status != "pending":
+        raise ValueError("Only pending shift proposals can be reviewed.")
+    updated = ExpertProfile.from_dict(profile.to_dict())
+    decided = ShiftProposal(
+        **{
+            **proposal.to_dict(),
+            "status": "approved" if approved else "rejected",
+            "reviewer_note": reviewer_note.strip(),
+        }
+    )
+    if not approved or proposal.change_kind == "none":
+        return updated, decided
+    if proposal.change_kind == "style":
+        if proposed_voice is not None and proposed_voice.strip():
+            updated.voice = " ".join(proposed_voice.split())[:_MAX_FIELD_CHARS]
+        return updated, decided
+    reason = f"{proposal.because} [reviewed: {reviewer_note.strip() or 'approved'}]"
+    if updated.has_standpoint:
+        updated.record_shift(
+            at=proposal.at,
+            was=proposal.prior_standpoint or updated.standpoint,
+            now=proposal.proposed_standpoint,
+            because=reason,
+            fingerprint=corpus_fingerprint or updated.corpus_fingerprint,
+        )
+    updated.standpoint = proposal.proposed_standpoint[:_MAX_FIELD_CHARS]
+    return updated, decided
+
+
+def resolve_specialist_mention(mention: str, profiles: Sequence[ExpertProfile]) -> dict[str, Any]:
+    """Resolve an expert reference safely; never route silently on an ambiguous display name."""
+    query = _folded_identity(mention)
+    if not query:
+        return {"status": "missing", "mention": mention, "expert_name": "", "candidates": []}
+    by_key = [p for p in profiles if _folded_identity(p.expert_name) == query]
+    if len(by_key) == 1:
+        hit = by_key[0]
+        return {
+            "status": "resolved",
+            "matched_by": "stable_key",
+            "expert_name": hit.expert_name,
+            "chosen_name": hit.chosen_name,
+            "candidates": [hit.expert_name],
+        }
+    by_display = [p for p in profiles if p.chosen_name.strip() and _folded_identity(p.chosen_name) == query]
+    if len(by_display) == 1:
+        hit = by_display[0]
+        return {
+            "status": "resolved",
+            "matched_by": "unique_chosen_name",
+            "expert_name": hit.expert_name,
+            "chosen_name": hit.chosen_name,
+            "candidates": [hit.expert_name],
+        }
+    if len(by_display) > 1:
+        return {
+            "status": "ambiguous",
+            "matched_by": "display_name_collision",
+            "expert_name": "",
+            "candidates": sorted(p.expert_name for p in by_display),
+        }
+    return {"status": "unresolved", "mention": mention, "expert_name": "", "candidates": []}
+
+
+def rename_chosen_name(
+    profile: ExpertProfile,
+    new_name: str,
+    *,
+    taken_names: Sequence[str],
+    reason: str,
+    at: str,
+) -> ExpertProfile:
+    """Explicitly update chosen display name while preserving stable key and existing portrait."""
+    cleaned = " ".join(new_name.split())[:_MAX_FIELD_CHARS]
+    if not cleaned:
+        raise ValueError("New chosen_name must be non-empty.")
+    if not reason.strip():
+        raise ValueError("An explicit rename requires a recorded reason.")
+    target_key = _folded_identity(cleaned)
+    for existing in taken_names:
+        if _folded_identity(existing) == target_key:
+            raise ValueError(f"Chosen name {cleaned!r} collides with an existing colleague display name.")
+    updated = ExpertProfile.from_dict(profile.to_dict())
+    prior_name = updated.chosen_name or updated.expert_name
+    updated.chosen_name = cleaned
+    if updated.has_standpoint and reason.strip():
+        updated.open_questions = list(updated.open_questions)
+        if f"Display rename ({prior_name} -> {cleaned} at {at}): {reason.strip()}" not in updated.open_questions:
+            if len(updated.open_questions) < _MAX_ITEMS:
+                updated.open_questions.append(
+                    f"Display rename ({prior_name} -> {cleaned} at {at}): {reason.strip()}"[:_MAX_FIELD_CHARS]
+                )
+    return updated

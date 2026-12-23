@@ -36,6 +36,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   groundedness template support (`--checker-template` on
   `deepr eval grounding-correctness`, `local_fit.py` `"guardian"` hygiene class
   guard) (#456, #452).
+- Returning specialist shift review (`ShiftProposal`, `stage_shift_proposal`,
+  `review_shift_proposal` separating style from substantive advice), ambiguous
+  display-name guard (`resolve_specialist_mention`), collision-checked
+  `rename_chosen_name`, wiki shift history (`## Identity and perspective shifts`),
+  and non-overwriting `knowledge/authored_notes.md` preservation (#417).
+- Authorized read-only returning specialist provenance map (`deepr.experts.specialist_map`,
+  W3C PROV attribution/derivation roles, origin dedup, private-marker stripping,
+  before/after map diff) and bounded peer handoff validation
+  (`PeerHandoffQuestion`, `PeerHandoffReply`, `validate_peer_handoff` in
+  `research_team.py`, keeping `DEFAULT_RESEARCH_MODE="focused"`) (#418).
+- S1-S4 reviewed learning loop helpers (`deepr.experts.learning_loop`:
+  `classify_upstream_change`, `register_prediction`, `record_prediction_outcome`,
+  `evaluate_playbook_transfer` built on `playbooks.py`, and 5-gate
+  `build_maturity_gate_report` keeping S5 unattended gated) (#419).
+- Video/comment discovery vs transcript speaker/timestamp separation, missing
+  transcript demotion (`"missing_transcript_evidence"`), and
+  `summarize_distillr_evidence_origins` origin deduplication in
+  `knowledge_absorber.py` plus 3-world defeater retraction test (#315).
 - Local MCP `deepr_consult_experts` support for long runs outliving 60-second
   host deadlines (#455):
   - MCP `2026-07-28` Tasks runner (`TASK_ELIGIBLE_TOOLS`, bounded to `2` active

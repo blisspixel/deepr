@@ -361,6 +361,35 @@ def _validate_owners(owner: str, brief_owner: str, history: dict[str, Any] | Non
         raise ValueError("Unknown position history format or owner")
 
 
+def _append_profile_shift_section(index: list[str], profile_card: Mapping[str, Any] | None) -> None:
+    if not isinstance(profile_card, Mapping) or not profile_card:
+        return
+    chosen = str(profile_card.get("chosen_name") or "").strip()
+    standpoint = str(profile_card.get("standpoint") or "").strip()
+    voice = str(profile_card.get("voice") or "").strip()
+    shifts = profile_card.get("shifts") if isinstance(profile_card.get("shifts"), Sequence) else ()
+    if not (chosen or standpoint or shifts):
+        return
+    index += ["", "## Identity and perspective shifts", ""]
+    if chosen:
+        index.append(f"- Chosen name: {_text(chosen)}")
+    if voice:
+        index.append(f"- Voice: {_text(voice)}")
+    if standpoint:
+        index.append(f"- Current standpoint: {_text(standpoint)}")
+    if shifts:
+        index += ["", "### Recorded standpoint shifts", ""]
+        for shift in shifts:
+            if not isinstance(shift, Mapping):
+                continue
+            at = _text(shift.get("at") or "unknown time")
+            was = _text(shift.get("was") or "")
+            now = _text(shift.get("now") or "")
+            because = _text(shift.get("because") or "reason unrecorded")
+            fp = _text(shift.get("corpus_fingerprint") or "unrecorded")
+            index.append(f"- At {at} (corpus `{fp}`): changed from `{was}` to `{now}` because {because}.")
+
+
 def _input_hashes(
     study: StudyResult,
     brief: ExpertBrief,
@@ -369,6 +398,8 @@ def _input_hashes(
     source_texts: dict[str, str],
     normalized_playbooks: list[dict[str, Any]],
     replaced: Mapping[str, str],
+    profile_card: Mapping[str, Any] | None = None,
+    authored_notes_sha: str = "",
 ) -> dict[str, str]:
     """Change the view identity only when a rendering input changes."""
     inputs: dict[str, Any] = {
@@ -385,6 +416,10 @@ def _input_hashes(
         inputs["playbooks"] = normalized_playbooks
     if replaced:
         inputs["replaced_sources"] = dict(sorted(replaced.items()))
+    if profile_card:
+        inputs["profile_card"] = dict(profile_card)
+    if authored_notes_sha:
+        inputs["authored_notes_sha"] = authored_notes_sha
     return {name: _hash(_json(value)) for name, value in inputs.items()}
 
 
@@ -397,6 +432,8 @@ def build_knowledge_view(
     source_texts: dict[str, str] | None = None,
     playbooks: Sequence[dict[str, Any]] | None = None,
     replaced: Mapping[str, str] | None = None,
+    profile_card: Mapping[str, Any] | None = None,
+    authored_notes_sha: str = "",
 ) -> tuple[str, dict[str, str]]:
     """Project recorded links and content; infer no new relationships or verdicts."""
     _validate_owners(study.expert_name, brief.expert_name, history)
@@ -412,7 +449,17 @@ def build_knowledge_view(
         key=lambda pb: str(pb.get("playbook_id") or ""),
     )
     replaced = {sha: successor for sha, successor in (replaced or {}).items() if sha not in known_sources}
-    hashes = _input_hashes(study, brief, entries, history, source_texts, normalized_playbooks, replaced)
+    hashes = _input_hashes(
+        study,
+        brief,
+        entries,
+        history,
+        source_texts,
+        normalized_playbooks,
+        replaced,
+        profile_card=profile_card,
+        authored_notes_sha=authored_notes_sha,
+    )
     identity = _hash(_json(hashes))
     graph = build_graph(
         expert_name=study.expert_name, study=study, brief=brief, corpus_entries=entries, at=study.started_at
@@ -473,6 +520,14 @@ def build_knowledge_view(
     if history and history.get("versions"):
         pages["history.md"] = _position_history(history, brief)
         index += ["", "[Read each recorded position and revision](history.md)"]
+    _append_profile_shift_section(index, profile_card)
+    if authored_notes_sha:
+        index += [
+            "",
+            "## Authored notes",
+            "",
+            f"- [User-authored notes (preserved across rebuilds)](../../authored_notes.md) (`sha256:{authored_notes_sha[:12]}`)",
+        ]
     pages["index.md"] = _document(study.expert_name, index)
     pages["history.json"] = _json(history)
     pages["currentness.md"] = _document(
@@ -511,6 +566,15 @@ def _retained_source_texts(directory: Path, expert_name: str, entries: list[Corp
     return {e.sha256: text for e in entries if (text := corpus.read_verified(e.sha256)) is not None}
 
 
+def _read_authored_notes_sha(root: Path, directory: Path) -> str:
+    authored = root / "authored_notes.md"
+    if not authored.is_file() or authored.is_symlink():
+        return ""
+    if authored.resolve() != (directory / "knowledge" / "authored_notes.md").resolve():
+        raise ValueError("Authored notes path escapes the expert directory")
+    return _hash(authored.read_bytes().decode("utf-8"))
+
+
 def write_knowledge_view(
     directory: Path,
     *,
@@ -520,8 +584,11 @@ def write_knowledge_view(
     history: dict[str, Any] | None = None,
     playbooks: Sequence[dict[str, Any]] | None = None,
     replaced: Mapping[str, str] | None = None,
+    profile_card: Mapping[str, Any] | None = None,
 ) -> Path:
     """Keep immutable views and an index pointer, preserving authored content."""
+    root = directory / "knowledge"
+    authored_sha = _read_authored_notes_sha(root, directory) if root.exists() else ""
     source_texts = _retained_source_texts(directory, study.expert_name, entries)
     identity, pages = build_knowledge_view(
         study=study,
@@ -531,8 +598,9 @@ def write_knowledge_view(
         source_texts=source_texts,
         playbooks=playbooks,
         replaced=replaced,
+        profile_card=profile_card,
+        authored_notes_sha=authored_sha,
     )
-    root = directory / "knowledge"
     pointer = root / "INDEX.md"
     if pointer.resolve() != directory.resolve() / "knowledge" / "INDEX.md":
         raise ValueError("Knowledge index escapes the expert directory")

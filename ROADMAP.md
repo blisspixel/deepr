@@ -73,6 +73,28 @@ HaluBench rows (`52.94%` false-support rate, keeping per-pair checks advisory);
 `gemma4:26b` selected `footnotes` in `3/4` pairs vs unkeyed. This closes `#456`
 and completes the four `#452` evaluation candidates (`#453`, `#454`, `#456`, `#457`).
 
+**2026-12-22 returning specialists, teams, reviewed learning, and evidence boundaries (#417, #418, #419, #315).**
+Added review-gated `ShiftProposal` (`stage_shift_proposal` / `review_shift_proposal`
+separating `none`, `style`, and `substantive_advice`), ambiguous display-name mention
+guards (`resolve_specialist_mention`), collision-safe `rename_chosen_name`, wiki
+shift history, and non-overwriting `knowledge/authored_notes.md` preservation in
+`expert_profile_card.py` and `knowledge_wiki.py` (#417); W3C PROV read-only
+`specialist_map.py` (`build_specialist_map` / `diff_specialist_maps`) and bounded
+peer handoff validation (`PeerHandoffQuestion`, `PeerHandoffReply`, `validate_peer_handoff`)
+in `research_team.py` keeping `DEFAULT_RESEARCH_MODE="focused"` (#418); S1-S4 reviewed
+learning controls and 5-gate reporting (`learning_loop.py`) keeping unattended S5
+`gated_blocked` (#419); and video/comment discovery vs transcript separation plus
+origin deduplication (`summarize_distillr_evidence_origins`) in `knowledge_absorber.py`
+and defeater replay in `test_counterfactual_replay.py` (#315). Verified in `$0`
+local `qwen3.8:27b` + blind `gemma4:26b` trials
+([validation log](docs/validation/returning-teams-learning-and-evidence-2026-12-22.md)):
+matched-budget team vs focused tied blindly (`supported=True` for both) with
+focused using fewer calls (`1` vs `2`) and tokens (`422` vs `618`), `PlaybookStore`
+restart transferred a reviewed rule to an unseen `65s > 50s` case and declined its
+counterexample while tying fresh baseline blindly, and the 4-world transcript/defeater
+suite kept speaker/locator attribution and preserved the `1000 pending jobs` alarm
+after withdrawal while stopping external catalog expansion.
+
 **Research review, 2026-12-18.** The [review](docs/research/agent-teams-memory-and-harnesses-2026-12-18.md)
 of agent teams, memory systems and harnesses supports the current order.
 Published comparisons favor one strong reader with an independent

@@ -23,6 +23,7 @@ import math
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any, Literal, get_args
 
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
@@ -608,13 +609,153 @@ def resume_research_handle(
     )
 
 
+HandoffDisposition = Literal["admissible_packet", "declined", "limited_coverage"]
+
+
+@dataclass(frozen=True)
+class PeerHandoffQuestion:
+    """One bounded peer referral question about an apparent contradiction (#418)."""
+
+    handoff_id: str
+    from_expert: str
+    to_expert: str
+    question: str
+    as_of: str
+    parent_budget_usd: float = 0.0
+    scope: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "handoff_id": self.handoff_id,
+            "from_expert": self.from_expert,
+            "to_expert": self.to_expert,
+            "question": self.question,
+            "as_of": self.as_of,
+            "parent_budget_usd": self.parent_budget_usd,
+            "scope": self.scope,
+        }
+
+
+@dataclass(frozen=True)
+class PeerHandoffReply:
+    """Bounded peer reply without shared writable state or extra spend."""
+
+    handoff_id: str
+    responder_expert: str
+    disposition: HandoffDisposition
+    claims: tuple[LaneEvidenceClaim, ...] = ()
+    coverage_note: str = ""
+    model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "handoff_id": self.handoff_id,
+            "responder_expert": self.responder_expert,
+            "disposition": self.disposition,
+            "claims": [c.to_dict() for c in self.claims],
+            "coverage_note": self.coverage_note,
+            "model_calls": self.model_calls,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cost_usd": self.cost_usd,
+        }
+
+
+def _verify_handoff_claim(
+    claim: LaneEvidenceClaim,
+    *,
+    cutoff: datetime,
+    to_corpus: CorpusStore,
+    markers: Sequence[str],
+    seen_hashes: set[str],
+) -> tuple[bool, dict[str, Any], bool]:
+    combined = f"{claim.claim}\n{claim.supporting_passage}\n{claim.source_origin}"
+    if any(marker in combined for marker in markers):
+        return False, {**claim.to_dict(), "reason": "private_marker_blocked"}, False
+    obs = parse_iso_temporal(claim.observed_at)
+    if obs is None or obs > cutoff:
+        return False, {**claim.to_dict(), "reason": "post_cutoff_or_undated"}, False
+    sha = claim.source_sha256.strip().lower()
+    raw = to_corpus.read_verified(sha) if sha in to_corpus.entries else None
+    if raw is None or claim.supporting_passage.strip() not in raw:
+        return False, {**claim.to_dict(), "reason": "reread_verification_failed"}, False
+    canon = content_hash(raw)
+    is_dup = canon in seen_hashes
+    seen_hashes.add(canon)
+    return True, {**claim.to_dict(), "canonical_content_hash": canon, "duplicate_of_prior_origin": is_dup}, not is_dup
+
+
+def validate_peer_handoff(
+    request: PeerHandoffQuestion,
+    reply: PeerHandoffReply,
+    *,
+    to_corpus: CorpusStore,
+    private_markers: Sequence[str] = (),
+    shared_origin_hashes: set[str] | None = None,
+) -> dict[str, Any]:
+    """Validate one peer referral packet against cutoff, private boundaries, and origin dedup."""
+    if not request.from_expert.strip() or not request.to_expert.strip() or request.from_expert == request.to_expert:
+        raise ValueError("Peer handoff requires distinct source and target experts")
+    if reply.handoff_id != request.handoff_id or reply.responder_expert != request.to_expert:
+        raise ValueError("Peer handoff reply does not match request owner")
+    if reply.disposition not in get_args(HandoffDisposition) or reply.cost_usd < 0:
+        raise ValueError("Invalid handoff disposition or negative cost")
+    if reply.cost_usd > request.parent_budget_usd + 1e-9:
+        raise ValueError("Peer handoff exceeded parent allowance")
+    cutoff = parse_iso_temporal(request.as_of)
+    if cutoff is None:
+        raise ValueError("Peer handoff requires a valid ISO as_of cutoff")
+
+    markers = [m for m in private_markers if m]
+    verified: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
+    seen_hashes = set(shared_origin_hashes or set())
+    new_independent_origins = 0
+
+    for claim in reply.claims:
+        ok, item, is_new = _verify_handoff_claim(
+            claim, cutoff=cutoff, to_corpus=to_corpus, markers=markers, seen_hashes=seen_hashes
+        )
+        if ok:
+            verified.append(item)
+            new_independent_origins += int(is_new)
+        else:
+            rejected.append(item)
+
+    return {
+        "handoff_id": request.handoff_id,
+        "from_expert": request.from_expert,
+        "to_expert": request.to_expert,
+        "disposition": reply.disposition,
+        "coverage_note": reply.coverage_note,
+        "verified_claims": verified,
+        "rejected_claims": rejected,
+        "reread_count": len(reply.claims),
+        "new_independent_origins": new_independent_origins,
+        "default_research_mode": DEFAULT_RESEARCH_MODE,
+        "writes_canonical_state": False,
+        "metrics": {
+            "model_calls": reply.model_calls,
+            "input_tokens": reply.input_tokens,
+            "output_tokens": reply.output_tokens,
+            "cost_usd": reply.cost_usd,
+        },
+    }
+
+
 __all__ = [
     "DEFAULT_RESEARCH_MODE",
     "LANE_PACKET_SCHEMA_VERSION",
     "TEAM_RESULT_SCHEMA_VERSION",
+    "HandoffDisposition",
     "LaneEvidenceClaim",
     "LaneRole",
     "LaneStatus",
+    "PeerHandoffQuestion",
+    "PeerHandoffReply",
     "ResearchLaneInput",
     "ResearchLanePacket",
     "ResearchTeamResult",
@@ -623,4 +764,5 @@ __all__ = [
     "build_isolated_lane_input",
     "resume_research_handle",
     "synthesize_research_handle",
+    "validate_peer_handoff",
 ]
