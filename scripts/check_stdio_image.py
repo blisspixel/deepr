@@ -10,7 +10,7 @@ from typing import Any
 
 PACKAGE = "ghcr.io/blisspixel/deepr"
 SOURCE = "https://github.com/blisspixel/deepr"
-PROTOCOL = "2025-06-18"
+PROTOCOL = "2026-07-28"
 REQUESTS = [
     {
         "jsonrpc": "2.0",
@@ -78,7 +78,11 @@ def smoke(ref: str, version: str, revision: str, volume: str | None = None, *, r
         "assert not pathlib.Path('/app/src/deepr/web/frontend/node_modules').exists()"
     )
     if volume and not rollback:
-        probe += "; pathlib.Path('/app/data/marker').write_text('retained')"
+        probe += (
+            "; pathlib.Path('/app/data/marker').write_text('retained')"
+            "; from deepr.experts.profile import ExpertProfile, ExpertStore"
+            "; ExpertStore(create=True).save(ExpertProfile(name='StdioRollbackCheck', domain='verification', vector_store_id='vs_stdio'))"
+        )
     docker(*run, "--entrypoint", "python", image_id, "-c", probe)
     report = docker(*run, "--entrypoint", "deepr", image_id, "mcp", "conformance", "--json")
     if json.loads(report)["summary"]["ok"] is not True:
@@ -86,14 +90,13 @@ def smoke(ref: str, version: str, revision: str, volume: str | None = None, *, r
     messages = "".join(json.dumps(row) + "\n" for row in REQUESTS)
     count = verify_handshake(docker(*run, "-i", image_id, stdin=messages), version)
     if volume:
-        docker(
-            *run,
-            "--entrypoint",
-            "python",
-            image_id,
-            "-c",
-            "from pathlib import Path; assert Path('/app/data/marker').read_text() == 'retained'",
+        volume_check = (
+            "from pathlib import Path; assert Path('/app/data/marker').read_text() == 'retained'; "
+            "from deepr.experts.profile import ExpertStore; "
+            "loaded = ExpertStore(create=False).load('StdioRollbackCheck'); "
+            "assert loaded is not None and loaded.domain == 'verification'"
         )
+        docker(*run, "--entrypoint", "python", image_id, "-c", volume_check)
     print(f"Verified {ref} at {revision}, version {version}, {count} tools, offline and non-root", flush=True)
 
 

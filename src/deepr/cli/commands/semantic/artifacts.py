@@ -21,7 +21,6 @@ def make():
     The command group remains visible for compatibility, but its provider
     completions fail closed until durable accounting is wired.
     """
-    pass
 
 
 @make.command(name="docs")
@@ -282,28 +281,27 @@ Output format: Well-structured markdown with proper headings, lists, and code bl
     elif output_format == "pdf" and not outline:
         # Try pandoc first, then weasyprint
         try:
+            import shutil
             import subprocess
             import tempfile
 
+            pandoc_bin = shutil.which("pandoc")
+            if pandoc_bin is None:
+                raise FileNotFoundError("pandoc")
             with tempfile.NamedTemporaryFile(mode="w", suffix=".md", encoding="utf-8", delete=False) as tmp:
                 tmp.write(content)
                 temp_md = tmp.name
-
             try:
-                # Optional external pandoc (user-installed) for PDF export. Only invoked on
-                # explicit user --format pdf request; temp_md is a controlled NamedTemporaryFile.
                 result = subprocess.run(
-                    ["pandoc", temp_md, "-o", str(output_path), "--pdf-engine=xelatex"],
+                    [pandoc_bin, temp_md, "-o", str(output_path), "--pdf-engine=xelatex"],
                     capture_output=True,
                     text=True,
                     check=False,
                 )
-
                 if result.returncode != 0:
                     raise Exception(f"pandoc failed: {result.stderr}")
             finally:
                 os.unlink(temp_md)
-
             console.print("[muted]PDF generated using pandoc[/muted]")
 
         except FileNotFoundError:

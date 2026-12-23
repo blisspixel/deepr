@@ -95,6 +95,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `<6.1.0`, and reviewing `ddgs` at `9.16.1` which uses `primp` and removes
   `brotli`/`brotlicffi` from `uv.lock`; updated `AzureFoundryProvider` return
   narrowing for `mypy 2.5.0`, #335).
+- Updated `scripts/check_stdio_image.py` (`PROTOCOL = "2026-07-28"`) to exercise
+  disposable `ExpertStore` persistence and reopen verification across
+  `--rollback` container smoke runs, and documented opt-in GHCR publishing
+  (`DEEPR_STDIO_FIRST_TAG`) and `/app/data` rollback steps in
+  `docs/INSTALL.md` (#412).
+
+### Fixed
+
+- Replaced dynamic column interpolation in `SQLiteQueue` (`local_queue.py`)
+  migration checks with `PRAGMA table_info(research_queue)`, resolved external
+  `pandoc` via `shutil.which` (`artifacts.py`), and replaced silent `except ...: pass`
+  or `continue` suppression with `logger.debug` across CLI, expert, and
+  `doc_reviewer` helpers.
+
+### Security
+
+- Switched non-test fallback and selection jitter helpers in
+  `provider_router.py`, `utils/scrape/fetcher.py`, and `web/app.py` to
+  `secrets.SystemRandom()`, lowering the `S` (bandit) ratchet ceiling in
+  `scripts/check_ratchets.py` from `41` to `10`.
 
 ## [2.51.31] - 2026-12-21
 

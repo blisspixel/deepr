@@ -5,7 +5,9 @@ import json as _json
 import logging
 import math
 import os
-import random
+import secrets
+
+_RNG = secrets.SystemRandom()
 import re
 import sys
 import threading
@@ -3333,7 +3335,7 @@ def load_demo_data():
                 prompt=sample["prompt"],
                 model=sample["model"],
                 status=JobStatus.QUEUED,
-                priority=random.choice([1, 3]),
+                priority=_RNG.choice([1, 3]),
                 submitted_at=submitted,
             )
             run_async(queue.enqueue(job))
@@ -3341,7 +3343,7 @@ def load_demo_data():
             error_msg = "Provider timeout after 120s" if is_failed else None
             run_async(queue.update_status(job_id, target_status, error=error_msg))
 
-            completed = submitted + timedelta(minutes=random.randint(12, 45))
+            completed = submitted + timedelta(minutes=_RNG.randint(12, 45))
             demo_report_path = "report.md"
             if not is_failed:
                 # Save a demo report so result-detail renders real content

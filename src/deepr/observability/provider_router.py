@@ -590,7 +590,9 @@ class AutonomousProviderRouter:
         Returns:
             Tuple of (provider, model)
         """
-        import random
+        import secrets
+
+        rng = secrets.SystemRandom()
 
         exclude = exclude or []
 
@@ -631,13 +633,10 @@ class AutonomousProviderRouter:
         # With probability exploration_rate, pick a random non-optimal provider
         # This helps discover better providers and keeps metrics fresh
         if (
-            not force_exploit
-            and len(scored) > 1
-            and self.exploration_rate > 0
-            and random.random() < self.exploration_rate
+            not force_exploit and len(scored) > 1 and self.exploration_rate > 0 and rng.random() < self.exploration_rate
         ):  # Non-crypto: epsilon-greedy exploration in provider routing for discovery and load balancing. Not for secrets or tokens.
             # Explore: pick randomly from non-best options
-            explore_idx = random.randint(1, len(scored) - 1)  # Non-crypto exploration sampling.
+            explore_idx = rng.randint(1, len(scored) - 1)  # Non-crypto exploration sampling.
             logger.debug(
                 "Exploration: picked %s/%s instead of best %s/%s",
                 scored[explore_idx][1],

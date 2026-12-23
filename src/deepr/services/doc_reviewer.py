@@ -141,8 +141,8 @@ class DocReviewer:
                         "preview": preview,
                     }
                 )
-            except Exception:
-                # Skip unreadable file during directory scan; one bad file must not abort the entire doc review batch.
+            except Exception as exc:
+                logger.debug("Skipping unreadable doc during scan (%s): %s", file_path, exc)
                 continue
 
         return docs

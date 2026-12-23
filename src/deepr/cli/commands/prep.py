@@ -1,8 +1,11 @@
 """Prep commands - plan and execute multi-angle research."""
 
+import logging
 from datetime import UTC
 
 import click
+
+logger = logging.getLogger(__name__)
 
 from deepr.cli.colors import (
     console,
@@ -750,35 +753,30 @@ def continue_research(topics: int, yes: bool):
         click.echo(f"Current Phase: {current_phase}")
         click.echo(f"\nReviewing Phase {current_phase} results with GPT-5...")
 
-        # Get completed results
         config = load_config()
         storage_path = config["results_dir"]
         storage = LocalStorage(storage_path)
         queue = SQLiteQueue(config["queue_db_path"])
 
-        # Load results from last execution
         completed_results = []
         if "last_campaign_id" in plan:
             campaign_id = plan["last_campaign_id"]
-            # Try to load campaign results
             try:
                 campaign_data = asyncio.run(storage.get_report(campaign_id, "campaign_results.json"))
                 campaign_json = json.loads(campaign_data.decode("utf-8"))
 
-                # Extract completed task results
                 for _task_id, task_info in campaign_json.get("tasks", {}).items():
                     if task_info.get("status") == "completed":
                         job_id = task_info.get("job_id")
                         try:
-                            # Try to get report_paths from job, fallback to report.md
                             report_filename = "report.md"
                             try:
                                 job = asyncio.run(queue.get_job(job_id))
                                 if job and job.report_paths and "markdown" in job.report_paths:
                                     stored_path = job.report_paths["markdown"]
                                     report_filename = stored_path.split("/")[-1] if "/" in stored_path else stored_path
-                            except Exception:
-                                pass  # best-effort job lookup for campaign report filename fallback
+                            except Exception as exc:
+                                logger.debug("Campaign report lookup fallback failed for %s: %s", job_id, exc)
 
                             result_data = asyncio.run(storage.get_report(job_id, report_filename))
                             completed_results.append(

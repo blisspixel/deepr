@@ -1,10 +1,13 @@
 """Expert system commands - create, manage, and interact with domain experts."""
 
 import asyncio
+import logging
 import sys
 from datetime import UTC, datetime
 
 import click
+
+logger = logging.getLogger(__name__)
 
 from deepr.cli.colors import (
     console,
@@ -1522,8 +1525,10 @@ def learn_expert(
                 if worldview_path.exists():
                     try:
                         existing_worldview = Worldview.load(worldview_path)
-                    except Exception:
-                        pass  # Will create new worldview (corrupt or missing is recoverable)
+                    except Exception as exc:
+                        logger.debug(
+                            "Worldview load failed for %s; initializing fresh worldview: %s", worldview_path, exc
+                        )
 
                 docs_dir = store.get_documents_dir(name)
                 all_docs = list(docs_dir.glob("*.md"))
@@ -1546,8 +1551,8 @@ def learn_expert(
                             new_worldview, synthesis_result.get("reflection", "")
                         )
                         worldview_md_path.write_text(worldview_doc, encoding="utf-8")
-                    except Exception:
-                        pass  # Non-critical: JSON worldview already saved; markdown is optional view
+                    except Exception as exc:
+                        logger.debug("Optional worldview markdown write failed for %s: %s", worldview_md_path, exc)
 
                     print_success("Synthesis complete!")
                     click.echo(f"    Beliefs: {len(new_worldview.beliefs)}")

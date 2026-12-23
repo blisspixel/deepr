@@ -340,9 +340,11 @@ It reads JSON-RPC from stdin. Have an MCP host launch it with `-i` and
 without a TTY. It needs no API key for initialization or tool discovery.
 It does not launch a web server or accept trailing CLI research commands.
 
-Registry publishing is off. Build from a clean checkout of the release tag
-without local secrets or data. Use the image ID to keep the host pinned to
-the build you checked.
+Registry publishing in `.github/workflows/stdio-image.yml` is opt-in (gated
+behind repository variable `DEEPR_STDIO_FIRST_TAG`) and currently disabled;
+no public GHCR package is live yet. Build from a clean checkout of the release
+tag without local secrets or data, using the inspected image ID to keep the
+host pinned:
 
 ```bash
 docker build --pull --no-cache --platform linux/amd64 -t deepr:local .
@@ -350,14 +352,16 @@ image=$(docker image inspect --format '{{.Id}}' deepr:local)
 docker run --rm --network none -i "$image"
 ```
 
-Keep the previous image locally and back up mounted data before an update.
-Build the new image and change the host's image argument explicitly.
-For rollback, stop the new process, restore a compatible snapshot if needed,
-then use the old image ID with the same mount. To persist data, add
-`--mount type=volume,src=deepr-data,dst=/app/data` before the image argument.
-Use a dedicated volume for this server. Its private home includes canonical
-cost records. Older versions may not understand newer data. No running host
-updates itself.
+Keep the previous image locally and back up mounted `/app/data` before any
+update. Build or pull the candidate image explicitly and verify the non-root
+MCP stdio entry point offline with `python scripts/check_stdio_image.py`
+(which exercises both volume marker retention and reopening a disposable
+`ExpertStore` record). For rollback, stop the new process, restore a
+compatible data backup if newer schema changes were written, then launch the
+previous image ID with the same mount. Do not assume arbitrary data
+downgrades are schema-compatible across versions without a backup. To persist
+data, add `--mount type=volume,src=deepr-data,dst=/app/data` before the image
+argument. No running host updates itself.
 
 ## Configuration Details
 
