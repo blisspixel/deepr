@@ -5,42 +5,16 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Version](https://img.shields.io/badge/version-2.51.32-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.32)
 
-**Build a team of specialists you can come back to.**
+**Persistent domain experts backed by verifiable evidence, change history, and `$0` local inference.**
 
-Deepr helps people and agent teams make recurring decisions in changing
-domains. Each expert can keep its own sources, linked wiki, concepts,
-reasoned positions, open questions and history. Ask for advice through the
-CLI, web dashboard or MCP. Inspect what supports it, what changed and what
-remains uncertain.
-
-Imagine asking whether to retry a failed shipment. A policy specialist
-checks which rule applied at that site on that date. A reliability specialist
-asks whether the label already printed. After a test reveals duplicates,
-you want both to remember the result, revise only the affected advice and
-explain when the lesson transfers. That last step is the
-[learning goal we are testing](docs/research/returning-expert-teams.md).
-
-**Available today.** A specialist can study retained sources, choose a
-name, describe its voice and portrait, and record a change in perspective.
-Follow its [dated position history](docs/EXPERTS.md) to see what changed
-and which questions remain open. A profile is
-optional. Refreshing one keeps the chosen name and appearance. With a
-local image tool configured, the CLI can render a missing portrait.
-
-**In development.** A returning team should recognize who has relevant
-experience, check for changes before advising, disagree constructively
-and improve its methods through reviewed outcomes. Reliable learning across
-sessions and a benefit from adding specialists are still open questions.
-
-Deepr runs on owned local models after verifying that cloud forwarding is off.
-You can inspect plan quota, but production plan adapters cannot run yet.
-There is no automatic fallback to paid APIs. External orchestrators are optional and may
-consult Deepr through the CLI or the local-only fleet-seat profile
-(`deepr mcp seat-profile`) without gaining spend, mutation, or workflow
-authority. See [Supported Surface](docs/SUPPORTED_SURFACE.md) for what runs
-today and [Approach](docs/APPROACH.md) for method claims and refusals.
-
-## Build a durable expert fleet
+Most AI tools forget why they believed something five minutes ago. Deepr builds
+named domain specialists whose beliefs, reasoned positions, open questions, and
+stance shifts stay anchored to **retained source SHA-256 hashes, observation
+timestamps, validity windows, and replacement chains**. Query them from the
+CLI, local web dashboard, or MCP - trace which claims broke when a source
+changes, check whether two experts are echoing the same origin, and run the
+entire loop at **`$0` marginal cost on owned local models** with hard fail-closed
+spend ceilings.
 
 <p align="center">
   <img src="assets/expert-hub.png" width="100%" alt="Deepr Expert Hub showing a working roster of 49 experts, 25 of them flagship, each card exposing positions, studied findings, retained sources, and recorded stance shifts" />
@@ -55,7 +29,42 @@ structured expert state. See the
 [validation record](docs/validation/local-workflows-2026-09-05.md) and
 [living-expertise criteria](docs/plans/living-expertise.md).
 
-## Install
+---
+
+## Why Deepr vs. RAG & Chat Memory
+
+| Dimension | Standard RAG / Chat Memory | Deepr |
+| --- | --- | --- |
+| **Source integrity** | Top-k text chunks without byte provenance or replacement lineage | Retained bytes hashed with SHA-256, observation time, `[valid_from, valid_until)` windows, and explicit `--replaces` chains |
+| **When evidence changes** | Silent staleness or expensive full re-indexing | Deterministic ATMS `retraction-impact` blast radius, `--incremental` study cache, and `--delta` per-position re-briefing |
+| **Multi-expert sanity** | Blind parallel agents easily echo the same blog post or video | `independence-check` traces canonical source origins and flags echo corroboration while preserving reasoned dissent |
+| **Grounded answers** | Uncited summaries or best-effort inline links | Opt-in `--cite-sentences` `[P*]` / `[F*]` / `[S*]` footnotes, BM25 SHA-256 corpus reads, and advisory grounding checks |
+| **Spend safety** | Open-ended agent loops and surprise API bills | `$0` local Ollama first, fail-closed `$5` default monthly ceiling, zero automatic metered fallback, append-only cost ledger |
+| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 54 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
+
+---
+
+## How the Evidence Loop Works
+
+```mermaid
+flowchart LR
+    R["1. Retain Sources (SHA-256 + --replaces)"] --> S["2. Incremental Study (chunk cache v2)"]
+    S --> B["3. Delta Brief (per-position freshness)"]
+    B --> C["4. Consult (--cite-sentences + BM25 reads)"]
+    C --> A["5. Audit (retraction-impact, independence, crux)"]
+    A -->|Revise affected positions| B
+    B --> Out["CLI / Web Dashboard / 54 MCP Tools / Wiki"]
+```
+
+**Honest boundary:**
+- **Available today (`$0` local):** Full retain, incremental study, delta re-brief, sentence-cited consult, corpus-tool BM25 lookup, ATMS retraction audit, cross-expert independence audit, EVPI crux audit, counterfactual replay, linked wikis, web dashboard, and dual-era MCP (`2026-07-28` + Tasks).
+- **Still in research / gated:** Whether returning specialist teams reliably outperform a focused single-context reader, unattended S5 self-modification, and production plan-quota CLI execution (currently blocked pending containment proof). See [Supported Surface](docs/SUPPORTED_SURFACE.md) and [Approach](docs/APPROACH.md).
+
+---
+
+## Install & 30-Second `$0` Quick Start
+
+### Install
 
 Windows PowerShell:
 
@@ -69,14 +78,14 @@ Linux and macOS:
 curl -fsSL https://raw.githubusercontent.com/blisspixel/deepr/main/scripts/install.sh | bash
 ```
 
-Installers pull the wheel from the latest GitHub Release, check it against
-the SHA-256 that release publishes before changing anything, and preserve an
-existing `uv` or `pipx` installation (fresh installs prefer `uv` with the
-managed CPython pin in [.python-version](.python-version); `pipx` supports
-CPython 3.11 through 3.15). See [Install](docs/INSTALL.md) for source builds,
-Agent Plugins host setup, and container images.
+Installers pull the wheel from the latest GitHub Release, verify its published
+SHA-256 before making changes, and preserve an existing `uv` or `pipx` setup
+(fresh installs prefer `uv` with the CPython pin in
+[.python-version](.python-version); `pipx` supports CPython 3.11 through 3.15).
+See [Install](docs/INSTALL.md) for source builds, Agent Plugins host setup, and
+local container builds.
 
-## Quick start
+### Build and consult your first `$0` local expert
 
 Before local generation, disable Ollama cloud forwarding in the **Ollama daemon
 user's** `.ollama/server.json` (preserving other settings) and restart Ollama:
@@ -86,48 +95,113 @@ user's** `.ollama/server.json` (preserving other settings) and restart Ollama:
 ```
 
 See [local Ollama setup](docs/QUICK_START.md#local-ollama-setup) for Linux
-service paths, desktop apps, and SSH-forwarded local hardware. Then initialize
-and build your first local expert at `$0`:
+service paths, desktop apps, and SSH-forwarded local hardware. Then initialize,
+verify `$0` local readiness, create an expert, build its wiki, and ask a
+sentence-cited question:
 
 ```bash
 deepr init
 deepr doctor --skip-connectivity
 deepr capacity
-deepr expert make "My Domain Expert" --local -d "The decisions this expert supports"
-deepr expert knowledge "My Domain Expert"
-deepr expert consult "What should we decide next?" --expert "My Domain Expert" --local
+deepr expert make "Deployment Policy" --local -d "Release rollbacks, canary gates, and incident thresholds"
+deepr expert knowledge "Deployment Policy"
+deepr expert consult "Should we retry the failed US-West deploy?" --expert "Deployment Policy" --local --cite-sentences
 ```
 
-- If a name is missing, run `deepr expert list` to see the exact names.
-  A missing expert exits with code 2 and prints recovery steps on stderr.
-- Use `--profile-only` for an empty expert profile or `--no-discovery` to study
-  only retained UTF-8 files (`deepr expert retain --kind ...`).
-- Use `deepr expert build NAME` to retry an incomplete foundation (completed
-  study chunks are checkpointed and reused), `deepr expert status NAME` to
-  inspect progress, `deepr expert knowledge NAME` to regenerate linked
-  Markdown without model calls, `deepr expert export-positions NAME` to export
-  a capped `$0` positions packet with replacement warnings, `deepr expert
-  independence-check` to audit cross-expert source-origin independence at `$0`,
-  `deepr expert retraction-impact` for ATMS source-retraction blast-radius
-  audits, `deepr expert crux-audit` for EVPI crux sensitivity and `$0` lookup
-  routing, and `deepr eval counterfactual-replay` for offline epistemic probes.
-- Opt into `--allow-corpus-tools` on single-expert `--local` consults to let
-  the local model inspect retained corpus sources via bounded Okapi BM25
-  search and SHA-256 verified reads without widening spend or write authority.
-  See [Experts](docs/EXPERTS.md) for split-conformal abstention bounds,
-  Murphy reliability/resolution regimes, and PAVA calibration details.
-- Configuration and keys save to `~/.deepr/.env` by default (override with
-  `DEEPR_ENV_FILE` or `deepr init --local-env`; inspect with
-  `deepr config show`).
-- For MCP hosts and agent teams, Deepr exposes 54 MCP tools over dual-era
-  `2026-07-28` stdio and Streamable HTTP transports, offline conformance
-  (`deepr mcp conformance`), and the portable Agent Plugins `1.1.0` package.
-  See [Quick Start](docs/QUICK_START.md), [Experts](docs/EXPERTS.md), and the
-  [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md).
+Illustrative output shape with `--cite-sentences` and epistemic audits:
 
-## Capacity and spend boundary
+```text
+Consult: Deployment Policy (local: qwen3.8:27b | $0.0000)
 
-Deepr targets bounded *authorized* spend: no surprise bills, no automatic
+Hold automatic retries until label state at the US-West worker is checked [P1].
+Prior runs showed duplicate webhook dispatches when queue depth exceeded 50 [S2].
+
+Citations:
+  [P1] position:idempotency-gate-v2 | source sha256:8f31c9.. | observed 2026-12-20
+  [S2] source:incident-2026-12-19.md   | chunk #3 | sha256:4a9b02..
+
+Audit (optional $0 checks):
+  deepr expert retraction-impact "Deployment Policy" --source incident-2026-12-19.md
+  -> Affected: 1 position, 2 claims (14 unchanged assertions left intact)
+```
+
+- Start clean or offline: pass `--profile-only` for an empty profile or
+  `--no-discovery` to study only explicitly retained files (`deepr expert retain --kind ... --replaces ...`).
+- Missing expert names exit with code `2`, print recovery steps on stderr, and
+  point you to `deepr expert list`.
+
+### Epistemic & Maintenance Toolkit
+
+| Command / Flag | What it does (`$0` local / offline) |
+| --- | --- |
+| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`) and inspect progress |
+| `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
+| `deepr expert brief --delta` | Update only positions whose underlying retained sources changed, recording `REASON_RETIRED` history |
+| `deepr expert knowledge NAME` | Regenerate linked Markdown notebooks without model calls while preserving `authored_notes.md` |
+| `deepr expert export-positions NAME` | Export capped session-start positions with source hashes and replacement warnings |
+| `deepr expert export-brief NAME` | Export portable Markdown or JSON Canvas 1.0 briefs with scope filtering |
+| `--allow-corpus-tools` | Let single-expert `--local` consults run bounded Okapi BM25 search and SHA-256 verified reads |
+| `deepr expert retraction-impact` | Trace deterministic ATMS blast radius if a retained source is retracted or superseded |
+| `deepr expert independence-check` | Detect cross-expert shared source origins and echo corroboration before consensus |
+| `deepr expert crux-audit` | Surface highest-EVPI sensitivity cruxes and `$0` lookup routes before consequential advice |
+| `deepr expert search-conversations` | Search saved expert turns with dates across prior sessions |
+| `deepr eval counterfactual-replay` | Run deterministic 4-probe epistemic regression checks across source worlds |
+
+See [Experts](docs/EXPERTS.md) for packed OKF concept ingestion, split-conformal
+abstention bounds, Murphy reliability/resolution regimes, PAVA calibration, and
+returning-specialist shift/provenance workflows (`ShiftProposal`, W3C PROV map,
+and S1-S4 reviewed learning helpers).
+
+---
+
+## Three Ways to Use Deepr
+
+### 1. CLI & Portable Knowledge Base
+
+Run local workflows from any terminal and inspect everything as plain JSONL
+plus Obsidian-compatible linked Markdown (`data/experts/<slug>/knowledge/`).
+Generated digests, wikis, and `SKILL.md` exports remain derived, regenerable
+views, while `knowledge/authored_notes.md` and canonical belief ledgers stay
+preserved. Configuration and keys default to `~/.deepr/.env` (override via
+`DEEPR_ENV_FILE` or `deepr init --local-env`; inspect with `deepr config show`).
+
+### 2. MCP Hosts & Agent Teams
+
+Deepr exposes 54 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
+transports, plus the portable Agent Plugins `1.1.0` package:
+
+- **No 60s host timeouts:** Long local `deepr_consult_experts` runs support
+  MCP Tasks (`tasks/get`, `tasks/cancel`), `notifications/progress` heartbeats,
+  synchronous `idempotency_key` deduplication, and `notifications/cancelled`.
+- **`$0` read-only default:** `deepr_query_expert` defaults to `backend="local"`;
+  explicit `backend="api"` fails closed before provider dispatch.
+- **Scoped delegation without spend authority:** Generate a least-privilege
+  fleet or host configuration via `deepr mcp seat-profile` or
+  `deepr mcp host-profile openclaw`, and verify offline conformance anytime
+  with `deepr mcp conformance --json`.
+
+See [MCP Integration Guide](mcp/README.md) and [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md).
+
+### 3. Local Web Dashboard
+
+<details>
+<summary>Visual tour: Expert Profile, Cost Intelligence, Cited Results, and CLI</summary>
+
+| Expert Profile & Positions | Cost Intelligence & Ceilings |
+| --- | --- |
+| ![Deepr Expert Profile](assets/expert-profile.png) | ![Deepr Cost Intelligence](assets/cost-intelligence.png) |
+
+| Traceable Result Detail | Terminal Workflow |
+| --- | --- |
+| ![Deepr Result Detail](assets/result-detail.png) | ![Deepr CLI Demo](assets/cli-demo.png) |
+
+</details>
+
+---
+
+## Capacity & Spend Boundary
+
+Deepr enforces bounded *authorized* spend: zero surprise bills, zero automatic
 metered fallback, and a total non-renewing ceiling rather than an open check.
 
 | Class | Current posture |
@@ -143,8 +217,11 @@ metered fallback, and a total non-renewing ceiling rather than an open check.
 | Lowering the ceiling | Honored immediately, never clamped back up |
 | Auditability | Every spend source writes the append-only cost ledger; previews report the active ceiling |
 
-Preview requests at `$0` without a key. The second command reads public
-route metadata. The [December 21 check](docs/validation/openrouter-2026-12-21.json)
+<details>
+<summary>Opt-in attended OpenRouter CLI workflow (no automatic fallback)</summary>
+
+Preview requests at `$0` without a key; `openrouter-check` reads public route
+metadata only. The [December 21 check](docs/validation/openrouter-2026-12-21.json)
 verified all 13 active OpenRouter catalog routes with zero paid requests
 (see also the [$0 attended smoke posture](docs/validation/openrouter-attended-smoke-2026-12-21.md)).
 Prices and availability change.
@@ -155,8 +232,8 @@ deepr providers openrouter-check --model openai/gpt-6-luna
 ```
 
 Only proceed if you intend to authorize paid work. Each confirmed request
-rechecks the exact route before reserving funds. No automatic substitution
-is allowed.
+rechecks the exact route before reserving funds, with zero automatic
+substitution:
 
 ```bash
 deepr keys set openrouter
@@ -170,25 +247,29 @@ See [Capacity and Cost](docs/CAPACITY.md), [Models](docs/MODELS.md), and the
 [OpenRouter design note](docs/design/openrouter-metered-gateway.md) for the
 full billing and admission contract.
 
-## Direction
+</details>
 
-See the [expert team walkthrough](docs/EXPERTS.md#work-with-a-returning-specialist),
-[two-specialist trial](docs/validation/returning-specialists-2026-12-17.md)
-and [next waves](ROADMAP.md#returning-expert-teams).
+---
 
-Deepr's goal is a persistent domain expert whose advice is earned through
-evidence rather than tone: preparing for the question, distinguishing sourced
-observations from interpretations and recommendations, preserving reasoned
-dissent, and recording why positions change over time.
+## Evidence Over Hype & Direction
 
-Current consultation uses stored expert state, with an experimental opt-in
-Python preparation slice (`--prepare-python`). The next delivery milestones in
-the [active release plan](ROADMAP.md#active-release-plan) target preparation
+Deepr treats claims as hypotheses tested on local hardware and publishes failed
+or tied experiments alongside wins:
+
+- **Citation & groundedness trials:** [Consult Sentence Citations (2026-12-22)](docs/validation/consult-sentence-citations-2026-12-22.md) - Granite Guardian scored `1.0000` (`50/50`) on synthetic checks and `0.6800` on HaluBench-100 with a `52.94%` false-support rate, keeping citation checks advisory.
+- **Returning team & learning trials:** [Returning Teams & Evidence (2026-12-22)](docs/validation/returning-teams-learning-and-evidence-2026-12-22.md) and [Two-Specialist Trial (2026-12-17)](docs/validation/returning-specialists-2026-12-17.md) - focused single-context reading stayed equal on blind quality at lower token/call cost, so focused remains the default while multi-specialist evidence continues.
+- **Correction & raw-context trials:** [Correction & Context Trials (2026-12-19)](docs/validation/correction-and-context-trials-2026-12-19.md) - retained corrections reached answers before restudy, and retained passages outperformed extracted claims alone.
+
+Current consultation defaults to stored expert state, with an experimental
+opt-in Python preparation slice (`--prepare-python`). Upcoming milestones in the
+[active release plan](ROADMAP.md#active-release-plan) target preparation
 before advice by default (`v2.52`), durable temporal learning (`v2.53`),
 perspective and inquiry (`v2.54`), and repeated-use value evaluation (`v2.55`).
-For release-by-release history, see [docs/CHANGELOG.md](docs/CHANGELOG.md); for
-evaluation criteria and validation records, see
-[docs/plans/living-expertise.md](docs/plans/living-expertise.md).
+For release history, see [docs/CHANGELOG.md](docs/CHANGELOG.md); for method
+gates, see [docs/plans/living-expertise.md](docs/plans/living-expertise.md) and
+[Returning Expert Teams](docs/research/returning-expert-teams.md).
+
+---
 
 ## Documentation
 
@@ -198,7 +279,7 @@ evaluation criteria and validation records, see
 - [Quick Start](docs/QUICK_START.md) - local Ollama setup, retaining sources, and first expert loop
 - [Capacity and Cost](docs/CAPACITY.md) - local, plan-quota, and metered spend boundaries
 - [Experts](docs/EXPERTS.md) - study, briefs, consultation, currency, and linked notebooks
-- [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 54 MCP tools, Tasks extension, and conformance
+- [MCP Integration Guide](mcp/README.md) & [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 54 MCP tools, Tasks extension, and conformance
 - [Architecture](docs/ARCHITECTURE.md) - package layers and canonical storage seams
 - [Models](docs/MODELS.md) - registered models, lifecycle notices, and OpenRouter preview catalog
 - [Threat Model](docs/security/THREAT_MODEL.md) - security boundaries and key quarantine
@@ -223,7 +304,7 @@ python scripts/check_paid_api_boundaries.py
 Activate `.venv` before running commands (see
 [Contributing](CONTRIBUTING.md#setup)). Do not run bare `pytest`: integration
 tests can contact real providers. The blocking unit suite enforces the coverage
-gate in `pyproject.toml` with branch measurement enabled.
+gate in `pyproject.toml` with branch measurement enabled (`C901=133`, `S=10`).
 
 ## License
 
