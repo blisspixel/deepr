@@ -9,6 +9,7 @@ from typing import Any
 
 from deepr.experts.belief_support import trust_ceiling
 from deepr.experts.beliefs import Belief, BeliefStore
+from deepr.experts.brief_freshness import position_source_refs
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.epistemic_independence import canonicalize_source_ref
@@ -267,11 +268,7 @@ def _classify_positions(
     degraded: list[dict[str, Any]] = []
     unaffected_count = 0
     for pos in brief.positions:
-        refs: list[str] = [str(ref) for ref in (getattr(pos, "evidence_refs", ()) or ())]
-        for fid in getattr(pos, "supported_by", ()) or ():
-            finding = findings_by_id.get(fid)
-            if finding is not None:
-                refs.extend(f"sha256:{sha}" for sha in (finding.corpus_shas or ()) if sha)
+        refs = position_source_refs(pos, findings_by_id)
         retracted, surviving = _partition_refs(refs, corpus, target_origins, target_shas)
         if not retracted:
             unaffected_count += 1

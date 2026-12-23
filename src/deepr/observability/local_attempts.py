@@ -39,10 +39,35 @@ class LocalGenerationAttempt:
         self._record("dispatching")
         self.dispatched = True
 
-    def finish(self, status: str, *, tokens_input: int = 0, tokens_output: int = 0, error_type: str = "") -> None:
-        self._record(status, tokens_input=tokens_input, tokens_output=tokens_output, error_type=error_type)
+    def finish(
+        self,
+        status: str,
+        *,
+        tokens_input: int = 0,
+        tokens_output: int = 0,
+        cached_prompt_tokens: int = 0,
+        load_duration_ns: int = 0,
+        error_type: str = "",
+    ) -> None:
+        self._record(
+            status,
+            tokens_input=tokens_input,
+            tokens_output=tokens_output,
+            cached_prompt_tokens=cached_prompt_tokens,
+            load_duration_ns=load_duration_ns,
+            error_type=error_type,
+        )
 
-    def _record(self, status: str, *, tokens_input: int = 0, tokens_output: int = 0, error_type: str = "") -> None:
+    def _record(
+        self,
+        status: str,
+        *,
+        tokens_input: int = 0,
+        tokens_output: int = 0,
+        cached_prompt_tokens: int = 0,
+        load_duration_ns: int = 0,
+        error_type: str = "",
+    ) -> None:
         phase = status if status in {"requested", "dispatching"} else "terminal"
         metadata: dict[str, Any] = {
             "schema": SCHEMA,
@@ -53,6 +78,10 @@ class LocalGenerationAttempt:
             "model_digest": self.digest,
             "transport_may_have_started": self.dispatched or status == "dispatching",
         }
+        if cached_prompt_tokens > 0:
+            metadata["prompt_eval_cached_count"] = cached_prompt_tokens
+        if load_duration_ns > 0:
+            metadata["load_duration_ns"] = load_duration_ns
         if error_type:
             metadata["error_type"] = error_type
         try:

@@ -100,6 +100,8 @@ class LensOutcome:
     cost_usd: float = 0.0
     chunks_total: int = 0
     chunks_failed: int = 0
+    chunks_reused: int = 0
+    chunks_read: int = 0
     corpus_fingerprint: str = ""
     """Which sources this lens read, so a stale reuse is detectable.
 
@@ -123,6 +125,8 @@ class LensOutcome:
             "cost_usd": self.cost_usd,
             "chunks_total": self.chunks_total,
             "chunks_failed": self.chunks_failed,
+            "chunks_reused": self.chunks_reused,
+            "chunks_read": self.chunks_read,
             "corpus_fingerprint": self.corpus_fingerprint,
             "finding_count": len(self.findings),
             "grounded_count": sum(1 for f in self.findings if f.is_grounded),
@@ -140,6 +144,8 @@ class LensOutcome:
             elapsed_s=float(data.get("elapsed_s", 0.0) or 0.0),
             chunks_total=int(data.get("chunks_total", 0) or 0),
             chunks_failed=int(data.get("chunks_failed", 0) or 0),
+            chunks_reused=int(data.get("chunks_reused", 0) or 0),
+            chunks_read=int(data.get("chunks_read", 0) or 0),
             corpus_fingerprint=data.get("corpus_fingerprint", ""),
         )
 

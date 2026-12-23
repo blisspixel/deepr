@@ -27,6 +27,7 @@ from deepr.experts.beliefs import BeliefStore
 from deepr.experts.brief_contracts import ExpertBrief
 from deepr.experts.consult_support import bind_study
 from deepr.experts.corpus_store import CorpusEntry
+from deepr.experts.record_identity import position_thread_id
 from deepr.experts.record_time import parse_iso, utc_now
 from deepr.experts.study_contracts import StudyResult
 
@@ -87,6 +88,23 @@ def entry_in_scope(entry: CorpusEntry, scope: BriefScope) -> bool:
     return origin_ok and kind_ok
 
 
+def position_source_shas(position: Any, findings_by_id: dict[str, Any]) -> tuple[str, ...]:
+    """Resolve sorted unique corpus SHA-256 hashes cited by a position's findings."""
+    shas: set[str] = set()
+    for fid in getattr(position, "supported_by", ()) or ():
+        finding = findings_by_id.get(fid)
+        if finding is not None:
+            shas.update(str(sha) for sha in (finding.corpus_shas or ()) if str(sha))
+    return tuple(sorted(shas))
+
+
+def position_source_refs(position: Any, findings_by_id: dict[str, Any]) -> list[str]:
+    """Resolve all canonical source refs and sha256 tokens behind a brief position."""
+    refs = [str(ref) for ref in (getattr(position, "evidence_refs", ()) or ())]
+    refs.extend(f"sha256:{sha}" for sha in position_source_shas(position, findings_by_id))
+    return refs
+
+
 @dataclass(frozen=True)
 class BriefFreshnessReceipt:
     """Immutable dependency snapshot captured when an expert brief is formed."""
@@ -97,10 +115,12 @@ class BriefFreshnessReceipt:
     cited_source_shas: tuple[str, ...]
     in_scope_source_shas: tuple[str, ...]
     cited_belief_revisions: dict[str, int] = field(default_factory=dict)
+    position_sources: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    cited_belief_ids: tuple[str, ...] = ()
     schema_version: str = BRIEF_FRESHNESS_SCHEMA_VERSION
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": self.schema_version,
             "study_fingerprint": self.study_fingerprint,
             "generated_at": self.generated_at,
@@ -109,6 +129,11 @@ class BriefFreshnessReceipt:
             "in_scope_source_shas": list(self.in_scope_source_shas),
             "cited_belief_revisions": dict(sorted(self.cited_belief_revisions.items())),
         }
+        if self.position_sources:
+            payload["position_sources"] = {str(tid): list(shas) for tid, shas in sorted(self.position_sources.items())}
+        if self.cited_belief_ids:
+            payload["cited_belief_ids"] = list(self.cited_belief_ids)
+        return payload
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> BriefFreshnessReceipt | None:
@@ -123,6 +148,14 @@ class BriefFreshnessReceipt:
             for bid, count in raw_beliefs.items():
                 if isinstance(count, int) and not isinstance(count, bool):
                     belief_revs[str(bid)] = count
+        raw_pos = data.get("position_sources")
+        pos_sources: dict[str, tuple[str, ...]] = {}
+        if isinstance(raw_pos, dict):
+            for tid, shas in raw_pos.items():
+                if isinstance(shas, (list, tuple)):
+                    pos_sources[str(tid)] = tuple(sorted({str(s) for s in shas if str(s)}))
+        raw_cited_beliefs = data.get("cited_belief_ids") or ()
+        cited_belief_ids = tuple(sorted({str(b) for b in raw_cited_beliefs if str(b)}))
         return cls(
             study_fingerprint=str(data.get("study_fingerprint") or ""),
             generated_at=generated_at,
@@ -130,6 +163,8 @@ class BriefFreshnessReceipt:
             cited_source_shas=tuple(sorted({str(s) for s in (data.get("cited_source_shas") or ()) if str(s)})),
             in_scope_source_shas=tuple(sorted({str(s) for s in (data.get("in_scope_source_shas") or ()) if str(s)})),
             cited_belief_revisions=belief_revs,
+            position_sources=pos_sources,
+            cited_belief_ids=cited_belief_ids,
         )
 
 
@@ -152,9 +187,10 @@ class BriefFreshnessVerdict:
     ignored_out_of_scope_sources: tuple[str, ...] = ()
     revised_beliefs: tuple[str, ...] = ()
     post_cutoff_changes_isolated: int = 0
+    position_statuses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "schema_version": BRIEF_FRESHNESS_SCHEMA_VERSION,
             "kind": BRIEF_FRESHNESS_KIND,
             "expert_name": self.expert_name,
@@ -175,6 +211,9 @@ class BriefFreshnessVerdict:
             "cost_usd": 0.0,
             "writes_canonical_state": False,
         }
+        if self.position_statuses:
+            payload["position_statuses"] = dict(self.position_statuses)
+        return payload
 
 
 def _store_events(belief_store: BeliefStore) -> list[Any]:
@@ -218,21 +257,27 @@ def build_freshness_receipt(
     resolved_scope = scope or BriefScope(mode="whole_corpus")
     findings_by_id = {f.finding_id: f for f in (study.findings if study is not None else ()) if f.finding_id}
     cited_shas: set[str] = set()
+    position_sources: dict[str, tuple[str, ...]] = {}
     for pos in brief.positions:
-        for fid in pos.supported_by:
-            finding = findings_by_id.get(fid)
-            if finding is not None:
-                cited_shas.update(sha for sha in finding.corpus_shas if sha)
+        shas = position_source_shas(pos, findings_by_id)
+        if getattr(pos, "question", ""):
+            position_sources[position_thread_id(pos.question)] = shas
+        cited_shas.update(shas)
     in_scope_shas = sorted(
         {e.sha256 for e in entries if e.sha256 and e.is_active and entry_in_scope(e, resolved_scope)}
     )
     if not cited_shas:
         cited_shas.update(in_scope_shas)
     belief_revs: dict[str, int] = {}
+    cited_belief_ids: list[str] = []
     if belief_store is not None:
         event_counts, _ = _belief_event_count_by_id(belief_store)
         for bid in sorted(belief_store.beliefs):
             belief_revs[bid] = event_counts.get(bid, 0)
+            belief = belief_store.beliefs[bid]
+            refs = {str(r).removeprefix("sha256:") for r in (getattr(belief, "evidence_refs", ()) or ())}
+            if refs & cited_shas:
+                cited_belief_ids.append(bid)
     return BriefFreshnessReceipt(
         study_fingerprint=brief.study_fingerprint,
         generated_at=generated_at or (study.started_at if study and study.started_at else utc_now()),
@@ -240,6 +285,8 @@ def build_freshness_receipt(
         cited_source_shas=tuple(sorted(cited_shas)),
         in_scope_source_shas=tuple(in_scope_shas),
         cited_belief_revisions=belief_revs,
+        position_sources=position_sources,
+        cited_belief_ids=tuple(sorted(cited_belief_ids)),
     )
 
 
@@ -374,6 +421,36 @@ def _stale_status_and_reasons(changes: dict[str, Any]) -> tuple[str, list[str]]:
     return status, reasons
 
 
+def _classify_positions_freshness(
+    receipt: BriefFreshnessReceipt,
+    changes: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    withdrawn_set = set(changes["withdrawn"])
+    superseded_set = set(changes["superseded"])
+    statuses: dict[str, dict[str, Any]] = {}
+    for thread_id, shas in sorted(receipt.position_sources.items()):
+        sha_set = set(shas)
+        pos_withdrawn = sorted(sha_set & withdrawn_set)
+        pos_superseded = sorted(sha_set & superseded_set)
+        if pos_withdrawn:
+            status = "stale_source_withdrawn"
+            usable = False
+        elif pos_superseded:
+            status = "stale_source_superseded"
+            usable = False
+        else:
+            status = "current"
+            usable = True
+        statuses[thread_id] = {
+            "status": status,
+            "usable_for_current": usable,
+            "cited_sources": list(shas),
+            "withdrawn": pos_withdrawn,
+            "superseded": pos_superseded,
+        }
+    return statuses
+
+
 def evaluate_brief_freshness(
     brief: ExpertBrief,
     *,
@@ -425,6 +502,7 @@ def evaluate_brief_freshness(
     changes = _classify_changes(receipt, entries, belief_store, as_of)
     base_status, reasons = _stale_status_and_reasons(changes)
     is_clean = base_status == "fresh"
+    position_statuses = _classify_positions_freshness(receipt, changes)
 
     if as_of is not None:
         return BriefFreshnessVerdict(
@@ -443,6 +521,7 @@ def evaluate_brief_freshness(
             ignored_out_of_scope_sources=changes["ignored_out_of_scope"],
             revised_beliefs=changes["revised_beliefs"],
             post_cutoff_changes_isolated=changes["isolated"],
+            position_statuses=position_statuses,
         )
 
     return BriefFreshnessVerdict(
@@ -461,6 +540,7 @@ def evaluate_brief_freshness(
         ignored_out_of_scope_sources=changes["ignored_out_of_scope"],
         revised_beliefs=changes["revised_beliefs"],
         post_cutoff_changes_isolated=0,
+        position_statuses=position_statuses,
     )
 
 
@@ -473,4 +553,6 @@ __all__ = [
     "build_freshness_receipt",
     "entry_in_scope",
     "evaluate_brief_freshness",
+    "position_source_refs",
+    "position_source_shas",
 ]

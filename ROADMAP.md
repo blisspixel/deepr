@@ -40,6 +40,22 @@ wording (#418). A playbook cannot drop the record of what was reviewed
 (#419). These are record fixes with unit tests. No model trial was run for
 this release, so the 7, 6 and 5 of 10 result below still stands.
 
+**2026-12-22 incremental study and delta re-brief (#453, #454).** Added
+append-stable chunk packing (`CorpusStore._append_stable_order_keys` pinning
+replacements to predecessor slots), versioned per-chunk study reuse
+(`deepr-study-chunk-cache-v2` bound to attested model digest and lens prompt
+hashes), `--card-pass` cross-source synthesis (`run_cross_source_card_pass`),
+`--per-position-freshness` scoped consult verdicts reusing the #445 mapping,
+and explicit `delta_rebrief` reconciliation (`--delta`) with ledger
+`REASON_RETIRED`, `change_reason`, and `delta_kept` vs `independent`
+corroboration tracking. Verified in offline `$0` local `qwen3.8:27b` + blind
+`gemma4:26b` trials ([validation log](docs/validation/incremental-study-and-delta-rebrief-2026-12-22.md)):
+`0` calls on unchanged study rerun, `6.1x` faster incremental append (`163/163`
+finding IDs kept vs `0/163` greedy), localized `5/6` chunk reuse on middle
+replacement, `11/11` unchanged ledger preservation on delta rerun, and `1`
+targeted circuit-breaker revision with `0` spurious rewordings vs `10` in full
+re-brief.
+
 **Research review, 2026-12-18.** The [review](docs/research/agent-teams-memory-and-harnesses-2026-12-18.md)
 of agent teams, memory systems and harnesses supports the current order.
 Published comparisons favor one strong reader with an independent

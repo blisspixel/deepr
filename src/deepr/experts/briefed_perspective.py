@@ -13,12 +13,27 @@ becoming the place everything lands.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from deepr.experts.preparation_context import PreparedConsultation
 
 logger = logging.getLogger(__name__)
+_PER_POSITION_FRESHNESS: ContextVar[bool] = ContextVar("deepr_per_position_freshness", default=False)
+
+
+@contextmanager
+def per_position_freshness_scope(enabled: bool = True) -> Iterator[None]:
+    """Enable per-position freshness scoping within the active consult execution."""
+    token = _PER_POSITION_FRESHNESS.set(bool(enabled))
+    try:
+        yield
+    finally:
+        _PER_POSITION_FRESHNESS.reset(token)
+
 
 COVERAGE_CONFIDENCE = {"grounded": 0.75, "partial": 0.4, "uncovered": 0.0}
 """Confidence in the packet, not in the answer.
@@ -36,32 +51,62 @@ def confidence_for_coverage(coverage: str) -> float:
 
 
 def _freshness_fallback_blocks(
-    brief: Any, study: Any, corpus: Any, question: str
+    brief: Any,
+    study: Any,
+    corpus: Any,
+    question: str,
+    *,
+    per_position_freshness: bool = False,
 ) -> tuple[dict[str, Any] | None, list[Any]]:
     """Evaluate brief freshness and build source fallback blocks unless the brief is current.
 
     A brief with no receipt cannot show that its evidence is unchanged, so it
-    gets the guard notice and current sources from the whole corpus.
+    gets the guard notice and current sources from the whole corpus. When
+    ``per_position_freshness`` is enabled on a mixed brief, only affected
+    positions are demoted to historical-only while unaffected positions stay
+    current.
     """
     if brief is None or corpus is None:
         return None, []
     from deepr.experts.brief_freshness import BriefFreshnessReceipt, entry_in_scope, evaluate_brief_freshness
     from deepr.experts.consult_context import reference_window
     from deepr.experts.consult_prompt import PacketBlock
+    from deepr.experts.record_identity import position_thread_id
     from deepr.experts.source_directives import directive_kinds, directive_notice
 
     verdict = evaluate_brief_freshness(brief, study=study, entries=list(corpus.entries.values()))
+    verdict_dict = verdict.to_dict()
     if verdict.usable_for_current:
-        return verdict.to_dict(), []
+        return verdict_dict, []
     receipt = BriefFreshnessReceipt.from_dict(brief.freshness_receipt)
-    blocks: list[Any] = [
-        PacketBlock(
+    if per_position_freshness and verdict.position_statuses:
+        stale_threads = sorted(
+            tid for tid, info in verdict.position_statuses.items() if not info.get("usable_for_current", True)
+        )
+        current_threads = sorted(
+            tid for tid, info in verdict.position_statuses.items() if info.get("usable_for_current", True)
+        )
+        verdict_dict["scoped_per_position"] = True
+        verdict_dict["stale_position_threads"] = stale_threads
+        verdict_dict["current_position_threads"] = current_threads
+        stale_questions = [
+            pos.question
+            for pos in getattr(brief, "positions", ()) or ()
+            if position_thread_id(pos.question) in set(stale_threads)
+        ]
+        stale_desc = "; ".join(f'"{q[:80]}"' for q in stale_questions[:4]) or "none"
+        notice_text = (
+            f"FRESHNESS GUARD NOTICE ({verdict.status}): {'; '.join(verdict.reasons)} "
+            f"Scoped by position: {len(stale_threads)} affected position(s) [{stale_desc}] must be treated as "
+            f"HISTORICAL-ONLY; {len(current_threads)} unaffected position(s) remain CURRENT."
+        )
+    else:
+        notice_text = (
             f"FRESHNESS GUARD NOTICE ({verdict.status}): {'; '.join(verdict.reasons)} "
             "Treat the cached brief below as historical only. Check the scope and dates of the retained passages. "
-            "The excerpts are incomplete. Disclose conflicts and gaps.",
-            key="freshness:notice",
+            "The excerpts are incomplete. Disclose conflicts and gaps."
         )
-    ]
+    blocks: list[Any] = [PacketBlock(notice_text, key="freshness:notice")]
     if receipt is not None or corpus.active_entries():
         successors = {corpus.current_successor(sha) for sha in verdict.superseded_sources}
         additions = set(verdict.added_in_scope_sources)
@@ -92,11 +137,16 @@ def _freshness_fallback_blocks(
                     passages=(entry.sha256,),
                 )
             )
-    return verdict.to_dict(), blocks
+    return verdict_dict, blocks
 
 
 def load_consult_context(
-    query: str, name: str, semantic_ranking: list[str] | None = None, routing_note: str = ""
+    query: str,
+    name: str,
+    semantic_ranking: list[str] | None = None,
+    routing_note: str = "",
+    *,
+    per_position_freshness: bool | None = None,
 ) -> Any:
     """Assemble the studied layers for this question, or None if unbriefed."""
     from deepr.experts.consult_context import build_consult_context, gather_source_observations, load_brief, load_study
@@ -122,7 +172,10 @@ def load_consult_context(
         semantic_ranking=semantic_ranking,
         routing_note=routing_note,
     )
-    verdict_dict, fallback_blocks = _freshness_fallback_blocks(brief, study, corpus, query)
+    scoped = _PER_POSITION_FRESHNESS.get() if per_position_freshness is None else bool(per_position_freshness)
+    verdict_dict, fallback_blocks = _freshness_fallback_blocks(
+        brief, study, corpus, query, per_position_freshness=scoped
+    )
     if verdict_dict is not None:
         context.freshness_verdict = verdict_dict
         context.freshness_fallback_blocks = fallback_blocks
@@ -141,6 +194,7 @@ def build_briefed_perspective(
     routing_note: str = "",
     *,
     prepared: PreparedConsultation | None = None,
+    per_position_freshness: bool | None = None,
 ) -> Any:
     """A perspective built from the study, or None to fall back to beliefs.
 
@@ -154,15 +208,32 @@ def build_briefed_perspective(
             expert_name=name, question=query, brief=None, result=None, corpus=None, prepared=prepared
         )
     else:
-        return _build_loaded_perspective(query, name, domain, perspective_cls, semantic_ranking, routing_note)
+        return _build_loaded_perspective(
+            query,
+            name,
+            domain,
+            perspective_cls,
+            semantic_ranking,
+            routing_note,
+            per_position_freshness=per_position_freshness,
+        )
     return _perspective_from_context(context, name, domain, perspective_cls)
 
 
 def _build_loaded_perspective(
-    query: str, name: str, domain: str, perspective_cls: Any, semantic_ranking: list[str] | None, routing_note: str
+    query: str,
+    name: str,
+    domain: str,
+    perspective_cls: Any,
+    semantic_ranking: list[str] | None,
+    routing_note: str,
+    *,
+    per_position_freshness: bool | None = None,
 ) -> Any:
     try:
-        context = load_consult_context(query, name, semantic_ranking, routing_note)
+        context = load_consult_context(
+            query, name, semantic_ranking, routing_note, per_position_freshness=per_position_freshness
+        )
     except Exception:  # pragma: no cover - defensive around on-disk artifacts
         logger.debug("consult context unavailable for %s", name, exc_info=True)
         return None

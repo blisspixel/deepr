@@ -38,6 +38,7 @@ annotation rather than a queryable axis. The reasoning is in
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,10 +60,13 @@ later pass simply did not arrive at it, which is weaker evidence and should
 read as weaker. A position that vanishes quietly across several rebuilds is
 worth looking at, and calling it retired would hide that."""
 
+REASON_RETIRED = "retired"
+"""The expert reviewed its prior position against updated evidence and decided to retire it."""
+
 REASON_OPERATOR_RETIRED = "operator_retired"
 REASON_SOURCE_RETRACTED = "retracted_by_source"
 
-_REASONS = (REASON_REVISED, REASON_NOT_RESTATED, REASON_OPERATOR_RETIRED, REASON_SOURCE_RETRACTED)
+_REASONS = (REASON_REVISED, REASON_NOT_RESTATED, REASON_RETIRED, REASON_OPERATOR_RETIRED, REASON_SOURCE_RETRACTED)
 
 
 class LedgerUnreadableError(ValueError):
@@ -93,6 +97,7 @@ class PositionVersion:
     superseded_at: str = END_OF_TIME
     superseded_by: str = ""
     supersession_reason: str = ""
+    change_reason: str = ""
     corpus_fingerprint: str = ""
     """The corpus this statement was first formed over."""
     corroborated_over: list[str] = field(default_factory=list)
@@ -129,6 +134,8 @@ class PositionVersion:
             data.pop("corroboration_events", None)
         if not self.unattributed_legacy_corroborations:
             data.pop("unattributed_legacy_corroborations", None)
+        if not self.change_reason:
+            data.pop("change_reason", None)
         return data
 
     @classmethod
@@ -141,8 +148,11 @@ class PositionVersion:
                     continue
                 fp = str(entry.get("corpus_fingerprint") or "").strip()
                 recorded = str(entry.get("recorded_at") or "").strip()
+                mode = str(entry.get("mode") or "").strip()
                 if fp and recorded:
-                    ev = {"corpus_fingerprint": fp, "recorded_at": recorded}
+                    ev: dict[str, str] = {"corpus_fingerprint": fp, "recorded_at": recorded}
+                    if mode:
+                        ev["mode"] = mode
                     if ev not in events:
                         events.append(ev)
         return cls(
@@ -161,6 +171,7 @@ class PositionVersion:
             superseded_at=str(data.get("superseded_at") or END_OF_TIME),
             superseded_by=str(data.get("superseded_by") or ""),
             supersession_reason=str(data.get("supersession_reason") or ""),
+            change_reason=str(data.get("change_reason") or ""),
             corpus_fingerprint=str(data.get("corpus_fingerprint") or ""),
             corroborated_over=[str(f) for f in (data.get("corroborated_over") or [])],
             corroboration_events=events,
@@ -227,12 +238,16 @@ def _project_version_as_of(
     for event in version.corroboration_events:
         fp = str(event.get("corpus_fingerprint") or "").strip()
         rec_at = str(event.get("recorded_at") or "").strip()
+        mode = str(event.get("mode") or "").strip()
         rec_dt = parse_iso(rec_at)
         if not fp or rec_dt is None:
             continue
         tracked_fps.add(fp)
         if at_dt is not None and rec_dt <= at_dt:
-            kept_events.append({"corpus_fingerprint": fp, "recorded_at": rec_at})
+            ev: dict[str, str] = {"corpus_fingerprint": fp, "recorded_at": rec_at}
+            if mode:
+                ev["mode"] = mode
+            kept_events.append(ev)
             if fp not in kept_fps:
                 kept_fps.append(fp)
 
@@ -346,6 +361,7 @@ class PositionLedger:
             "live": len(live),
             "revised": sum(1 for v in self.versions if v.supersession_reason == REASON_REVISED),
             "not_restated": sum(1 for v in self.versions if v.supersession_reason == REASON_NOT_RESTATED),
+            "retired": sum(1 for v in self.versions if v.supersession_reason == REASON_RETIRED),
             "max_survived": max((self.survived(v.thread_id) for v in live), default=0),
         }
 
@@ -372,26 +388,24 @@ def record_brief(
     *,
     at: str = "",
     corpus_fingerprint: str = "",
+    retired_reasons: Mapping[str, str] | None = None,
+    revision_reasons: Mapping[str, str] | None = None,
+    corroboration_mode: str = "independent",
 ) -> dict[str, int]:
     """Fold a fresh brief into the ledger. Returns what changed.
 
-    Three outcomes per thread, and the distinctions are the point:
+    Outcomes per thread:
 
-    - **unchanged**: the expert restated the same position identically. No new
-      version, because a version that differs in nothing is noise, and the
-      ledger's job is to make real change visible.
-    - **revised**: same question, different statement. The prior version closes
-      and a new one opens, so the pair is a recorded change of mind rather than
-      a replacement.
-    - **not restated**: a live position this brief did not produce. Closed with
-      a reason that says only that, because the expert did not decide to drop
-      it - a later pass simply did not arrive at it, and that is weaker
-      evidence than a retirement.
-
-    New threads are appended. Nothing is ever deleted.
+    - **unchanged**: identical content. Records survival with optional
+      ``corroboration_mode`` (``"independent"`` vs ``"delta_kept"``).
+    - **revised**: same question, updated judgment. Closes the prior version
+      and opens the fresh one, recording any explicit revision reason.
+    - **retired**: explicit model/operator retirement from delta reconciliation.
+    - **not restated**: silently omitted in full re-brief without an explicit
+      retire decision (weaker evidence).
     """
     stamp = at or utc_now()
-    changed = {"new": 0, "revised": 0, "unchanged": 0, "not_restated": 0}
+    changed = {"new": 0, "revised": 0, "unchanged": 0, "not_restated": 0, "retired": 0}
 
     live_by_thread = {v.thread_id: v for v in ledger.live}
     seen_threads: set[str] = set()
@@ -412,19 +426,20 @@ def record_brief(
             continue
 
         if prior.version_id == fresh.version_id:
-            # Identical restatement. Record that it survived this corpus state
-            # without adding a version: survival is counted by fingerprint, so
-            # the evidence is kept and the noise is not.
             if (
                 corpus_fingerprint
                 and corpus_fingerprint != prior.corpus_fingerprint
                 and corpus_fingerprint not in prior.corroborated_over
             ):
                 prior.corroborated_over.append(corpus_fingerprint)
-                prior.corroboration_events.append({"corpus_fingerprint": corpus_fingerprint, "recorded_at": stamp})
+                event: dict[str, str] = {"corpus_fingerprint": corpus_fingerprint, "recorded_at": stamp}
+                if corroboration_mode != "independent":
+                    event["mode"] = corroboration_mode
+                prior.corroboration_events.append(event)
             changed["unchanged"] += 1
             continue
 
+        fresh.change_reason = str((revision_reasons or {}).get(fresh.thread_id, "") or "")
         prior.superseded_at = stamp
         prior.superseded_by = fresh.version_id
         prior.supersession_reason = REASON_REVISED
@@ -432,12 +447,18 @@ def record_brief(
         live_by_thread[fresh.thread_id] = fresh
         changed["revised"] += 1
 
+    retired_map = dict(retired_reasons or {})
     for thread_id, prior in live_by_thread.items():
         if thread_id in seen_threads:
             continue
         prior.superseded_at = stamp
-        prior.supersession_reason = REASON_NOT_RESTATED
-        changed["not_restated"] += 1
+        if thread_id in retired_map:
+            prior.supersession_reason = REASON_RETIRED
+            prior.change_reason = str(retired_map[thread_id] or "")
+            changed["retired"] += 1
+        else:
+            prior.supersession_reason = REASON_NOT_RESTATED
+            changed["not_restated"] += 1
 
     return changed
 

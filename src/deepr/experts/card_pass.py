@@ -215,3 +215,92 @@ async def run_card_pass(
             result.built += 1
 
     return result
+
+
+async def run_cross_source_card_pass(
+    *,
+    cards: list[SourceCard],
+    corpus: CorpusStore,
+    completion: CardCompletion,
+    lens_key: str = "contention",
+    max_cards: int = 24,
+) -> Any:
+    """Synthesize cross-source contention/relations from cards, grounded against retained bytes.
+
+    Cards bound and route cross-document comparison; returned findings remain
+    proposals whose anchors are verified strictly against ``CorpusStore``.
+    """
+    from deepr.experts.study import build_findings, extract_json_object
+    from deepr.experts.study_contracts import LensOutcome
+    from deepr.experts.study_lenses import LENSES
+
+    lens = LENSES.get(lens_key, LENSES["contention"])
+    read_cards = [card for card in cards if card.is_read][:max_cards]
+    outcome_lens = f"{lens.key}_cards"
+    if len(read_cards) < 2:
+        return LensOutcome(
+            lens=outcome_lens,
+            axis=lens.axis,
+            status="skipped",
+            detail="Need at least two read source cards for cross-source synthesis.",
+        )
+
+    card_blocks: list[str] = []
+    target_shas = {card.sha256 for card in read_cards}
+    for idx, card in enumerate(read_cards, 1):
+        lines = [
+            f"[C{idx}] sha={card.sha256[:12]} | origin={card.origin_key} | title={card.title or card.origin_key}",
+            f"  what_it_is: {card.what_it_is}",
+        ]
+        if card.establishes:
+            lines.append("  establishes: " + "; ".join(card.establishes[:4]))
+        if card.stops_at:
+            lines.append(f"  stops_at: {card.stops_at}")
+        if card.leans_on:
+            lines.append("  leans_on: " + "; ".join(card.leans_on[:4]))
+        for claim in card.claims[:4]:
+            anchor_note = f' (anchor: "{claim.anchor[:180]}")' if claim.is_grounded and claim.anchor else ""
+            lines.append(f"  - {claim.statement}{anchor_note}")
+        card_blocks.append("\n".join(lines))
+
+    prompt = (
+        f"Review these {len(read_cards)} retained source cards and surface only cross-source "
+        "agreements, disagreements, supersessions, or scope conflicts spanning DIFFERENT sources.\n"
+        f'Respond with JSON ONLY containing key "{lens.output_field}": '
+        f'{{"{lens.output_field}": [{{"title": "...", "position_a": "...", "position_b": "...", '
+        '"why_it_matters": "...", "anchors": ["exact verbatim quote from source A", "exact quote from source B"]}]}}\n'
+        "Rules:\n"
+        "- Do not invent quotes; copy each anchor verbatim from the card quotes or skip the item.\n"
+        "- Prefer cross-source points that compare at least two distinct [C*] cards.\n\n" + "\n\n".join(card_blocks)
+    )
+    try:
+        raw = await completion(prompt)
+    except Exception as exc:
+        return LensOutcome(
+            lens=outcome_lens,
+            axis=lens.axis,
+            status="model_error",
+            detail=f"{type(exc).__name__}: {str(exc)[:180]}",
+            chunks_total=1,
+        )
+    parsed, err = extract_json_object(raw)
+    if parsed is None:
+        return LensOutcome(
+            lens=outcome_lens,
+            axis=lens.axis,
+            status="parse_failed",
+            detail=f"Cross-source card pass did not return valid JSON ({err}).",
+            chunks_total=1,
+        )
+    material = [(e, t) for e, t in corpus.load_study_material() if e.sha256 in target_shas]
+    findings = build_findings(lens, parsed, material)
+    for finding in findings:
+        finding.lens = outcome_lens
+    return LensOutcome(
+        lens=outcome_lens,
+        axis=lens.axis,
+        status="ok",
+        findings=findings,
+        chunks_total=1,
+        chunks_read=1,
+    )
