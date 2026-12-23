@@ -1,6 +1,6 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.31. Last reviewed: 2026-12-21.
+Status: current with Deepr v2.51.32. Last reviewed: 2026-12-22.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
@@ -30,6 +30,9 @@ cannot establish source truth, speaker identity or completeness. Reading
 Gemini model steps grants no authorization to continue or retry a request.
 
 Compatible patch surface checked: 2026-10-22.
+Compatible dependency and advisory surface checked: 2026-12-22 (dashboard npm
+lock cleared `axios`, `es-toolkit`, and `postcss-selector-parser`; bandit `S`
+ratchet paid down from `41` to `10`).
 Transitive `pyasn1` decoder advisories patched in the lock on 2026-11-03
 (0.6.5; CVE-2026-119194, CVE-2026-119195, CVE-2026-119196, CVE-2026-119197).
 The dashboard lock uses `follow-redirects` 1.16.2 (CVE-2026-116689).

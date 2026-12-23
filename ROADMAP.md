@@ -1631,7 +1631,20 @@ reliable product, not a four-language architecture diagram.
 
 ---
 
-## Current Status (v2.51.31)
+## Current Status (v2.51.32)
+
+v2.51.32 updates `uv 0.14.0`, `Agent Plugins 1.1.0`, and `MCP 2026-07-28`
+(`Tasks` for long local consults, `notifications/progress`, `idempotency_key`
+deduplication, and `notifications/cancelled`), defaults `deepr_query_expert` to
+`backend="local"`, adds packed concept-by-concept OKF ingestion (`#457`),
+incremental study checkpoints (`#453`), per-position brief freshness receipts
+and delta re-briefing (`#454`), opt-in sentence-level consult citations and
+Granite Guardian groundedness checks (`#456`, `#452`), returning specialist
+shift review, read-only W3C PROV provenance maps, S1-S4 reviewed learning loop
+helpers (keeping S5 gated), and transcript/defeater origin separation (`#417`,
+`#418`, `#419`, `#315`), plus bandit `S` ratchet hardening (`41 -> 10`) and
+disposable `ExpertStore` rollback checks in `scripts/check_stdio_image.py`
+(`#412`). See the [changelog](docs/CHANGELOG.md).
 
 v2.51.31 adds deterministic `$0` ATMS source-retraction blast-radius audits
 (`deepr expert retraction-impact`, MCP `deepr_check_retraction_impact`, 54 MCP
@@ -5269,7 +5282,7 @@ Most impactful work is on the intelligence layer (prompts, synthesis, expert lea
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as the published commit references. Current main is
-v2.51.31. The active release plan governs work and future criteria; older
+v2.51.32. The active release plan governs work and future criteria; older
 phase notes retained below it are historical context, not a competing sequence.
 Completed items move to the changelog at release.
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.32] - 2026-12-22
+
 ### Added
 
 - Packed concept-by-concept OKF ingestion (`build_okf_ingestion_units` in

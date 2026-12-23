@@ -911,7 +911,7 @@ wheels = [
 
 [[package]]
 name = "deepr-research"
-version = "2.51.31"
+version = "2.51.32"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
