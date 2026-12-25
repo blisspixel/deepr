@@ -1221,6 +1221,11 @@ judgment can lift the cap - only new, better-sourced evidence can.
 | tertiary, 2+ independent sources | 0.80 | the same claim absorbed from different reports |
 | secondary / primary | uncapped | official docs, first-party instruments / operator-supplied documents |
 
+Existing historical corpus entries retain their earlier recorded `trust_class`
+until separately reviewed and reclassified; Deepr never bulk-migrates or
+silently rewrites historical corpora, and refetching identical bytes preserves
+the existing entry's tier.
+
 This is also the deterministic backstop against ingestion-time prompt
 injection: a single poisoned web result cannot mint a near-certain belief, no
 matter how confidently the extraction rates it. Honest framing throughout:

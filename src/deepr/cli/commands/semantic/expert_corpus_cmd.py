@@ -64,8 +64,8 @@ def _load_study_result_or_exit(profile: Any, from_study: str | None) -> Any:
 @click.option(
     "--trust-class",
     type=click.Choice(["primary", "secondary", "tertiary"]),
-    default="secondary",
-    help="Trust tier for everything fetched in this run",
+    default="tertiary",
+    help="Operator-chosen trust tier for this batch (default: unreviewed web retrieval)",
 )
 @click.option("--json", "as_json", is_flag=True, help="Emit JSON")
 def expert_acquire(name: str, urls: tuple[str, ...], from_file: str | None, trust_class: str, as_json: bool) -> None:
@@ -77,6 +77,9 @@ def expert_acquire(name: str, urls: tuple[str, ...], from_file: str | None, trus
     against an unchanged one writes nothing.
 
     One failed URL does not abort the run; failures are reported.
+    Automatic web retrieval defaults to tertiary; an explicit secondary or
+    primary tier is an operator classification, not proof of source review.
+    Refetching identical content does not reclassify existing entries.
 
     EXAMPLES:
 

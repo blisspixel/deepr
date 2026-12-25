@@ -153,6 +153,7 @@ def expert_source(
     Stops as soon as the corpus spans enough distinct publishers. The goal is a
     corpus with independent origins, not a completed query list, and hammering
     a free endpoint for queries that add nothing is both waste and abuse.
+    Found pages enter as tertiary web retrieval, not reviewed evidence.
 
     EXAMPLES:
 
