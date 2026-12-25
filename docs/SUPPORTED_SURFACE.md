@@ -7,7 +7,10 @@ frozen until provider account-control adapters land. The narrow attended absorb
 path is structurally complete but remains execution-blocked without verified
 provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
-`deepr budget authorize openrouter`.
+`deepr budget authorize openrouter`. Offline design and fail-closed mock
+contract verification for Brave URL discovery (`docs/design/brave-url-discovery.md`,
+`src/deepr/tools/brave_discovery.py`) keep `LIVE_BRAVE_DISCOVERY_ENABLED = False`,
+leaving live Brave Search execution disabled (`#470`).
 
 **Unreleased local specialist waves (#468, #474-#482, #484).** Adds exact-ID scholarly
 alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,

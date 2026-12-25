@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `deepr_expert_discover` with `ToolCategory.SENSITIVE` and `expert_allowlist`
   isolation) enabling single-specialist reuse across harnesses without duplicating
   experts or mutating canonical state (#484).
+- Offline Brave URL discovery design and fail-closed mock verification contract
+  (`docs/design/brave-url-discovery.md`, `src/deepr/tools/brave_discovery.py`,
+  `LIVE_BRAVE_DISCOVERY_ENABLED = False`) covering prepaid hard stops, durable
+  reservation freeze/reconciliation, credential redaction, zero-retry attempt
+  caps, and transient URL-only delivery while keeping live Brave execution disabled
+  (#470).
 - Local readiness probes and bounded `$0` smoke commands (`deepr capacity readiness`,
   `smoke-text`, `smoke-image`, and read-only Web `GET /api/capacity/local-readiness`
   omitting private host paths) separating text, image, and GPU occupancy state
