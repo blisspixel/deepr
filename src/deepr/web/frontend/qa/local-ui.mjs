@@ -240,6 +240,31 @@ async function fixture(width, theme) {
       return json({ findings: [] })
     }
     if (url.pathname === '/api/config') return json({ config: { has_api_key: state.hasKey, default_model: 'gpt-6.2-sol', monthly_limit: 5 } })
+    if (url.pathname === '/api/capacity/local-readiness') return json({
+      readiness: {
+        schema_version: 'deepr-local-readiness-v1',
+        read_only: true,
+        cost_usd: 0,
+        generation_executed: false,
+        text_readiness_does_not_imply_image_readiness: true,
+        hardware: { gpu: 'Synthetic GPU', vram_total_bytes: 0, vram_free_bytes: 0 },
+        text: {
+          modality: 'text',
+          primary_backend: 'ollama',
+          state: 'unconfigured',
+          backends: [{ backend: 'ollama', supported: true, state: 'unconfigured', cloud_admission: 'unverified', selected_model: '', fit: { status: 'unknown' }, smoke: { tested: false, stale: false, outcome: 'not_tested' } }],
+        },
+        image: {
+          modality: 'image',
+          backend: 'none',
+          supported: false,
+          state: 'unconfigured',
+          attestation: 'none',
+          model: '',
+          smoke: { tested: false, stale: false, outcome: 'not_tested' },
+        },
+      },
+    })
     if (url.pathname === '/api/benchmarks') return json({ benchmarks: [] })
     if (url.pathname === '/api/benchmarks/latest') return json({ result: null })
     if (url.pathname === '/api/benchmarks/status') return json({ status: 'idle' })

@@ -15,6 +15,7 @@ import click
 
 from deepr.backends.capacity import BackendKind, detect_capacity
 from deepr.backends.local_capacity import LocalCapacityObservation, probe_local_gpu_occupancy
+from deepr.backends.local_readiness import collect_local_readiness
 from deepr.backends.plan_quota.adapters import get_adapter_by_executable
 from deepr.backends.quota_ledger import QuotaLedgerReadError, QuotaState, summarize_quota_state
 from deepr.cli.commands.capacity_inventory import (
@@ -76,6 +77,10 @@ def capacity(ctx: click.Context, json_output: bool, probe: bool):
             ctx.exit(1)
         raise click.ClickException(str(exc)) from exc
     local_capacity = probe_local_gpu_occupancy()
+    local_source = next((s for s in sources if s.kind == BackendKind.LOCAL), None)
+    local_readiness = collect_local_readiness(
+        ollama_generation=local_source.local_generation if local_source is not None else None
+    )
 
     local_probe = _run_local_probe() if probe else None
     if probe and not json_output and local_probe is not None:
@@ -90,6 +95,7 @@ def capacity(ctx: click.Context, json_output: bool, probe: bool):
                         quota_states,
                         local_probe=local_probe,
                         local_capacity=local_capacity,
+                        local_readiness=local_readiness,
                     )
                     for s in sources
                 ],
@@ -100,6 +106,10 @@ def capacity(ctx: click.Context, json_output: bool, probe: bool):
 
     _print_sources(sources)
     _print_local_capacity(local_capacity)
+    click.echo(
+        f"Local readiness: text={local_readiness['text']['state']} ({local_readiness['text']['primary_backend']}), "
+        f"image={local_readiness['image']['state']} ({local_readiness['image']['backend']})"
+    )
     _print_quota_summary(quota_states)
     _print_admissions_summary()
 
@@ -110,6 +120,7 @@ def _source_to_dict(
     *,
     local_probe: dict[str, object] | None = None,
     local_capacity: LocalCapacityObservation | None = None,
+    local_readiness: dict[str, object] | None = None,
 ) -> dict[str, object]:
     d = source.to_dict()
     states = _quota_states_for(source.backend_id, quota_states)
@@ -134,6 +145,8 @@ def _source_to_dict(
         d["local_probe"] = local_probe
     if local_capacity is not None and source.kind == BackendKind.LOCAL:
         d["local_capacity"] = local_capacity.to_dict()
+    if local_readiness is not None and source.kind == BackendKind.LOCAL:
+        d["local_readiness"] = local_readiness
     return d
 
 
@@ -938,3 +951,8 @@ def capacity_revoke_plan(backend: str, task_class: str):
     click.echo(
         f"Revoked plan-routing intent for '{backend}' on '{task_class}'. It stays available via --plan {backend}."
     )
+
+
+from deepr.cli.commands.capacity_smoke import register_capacity_smoke_commands
+
+register_capacity_smoke_commands(capacity)

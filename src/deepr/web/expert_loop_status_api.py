@@ -102,7 +102,9 @@ def register_expert_read_apis(
     register_expert_loop_status_api(app, experts_dir, decode_expert_name, safe_int, max_query_limit, logger)
     _register_campaign_status_route(app, experts_dir, logger)
     register_expert_handoff_api(app, experts_dir, decode_expert_name, safe_int, max_query_limit, logger)
+    from deepr.web.capacity_readiness_api import register_capacity_readiness_api
     from deepr.web.expert_formation_api import register_expert_formation_api
 
     register_expert_formation_api(app, decode_expert_name, logger)
+    register_capacity_readiness_api(app, logger)
     register_expert_v2_api(app, decode_expert_name, logger)

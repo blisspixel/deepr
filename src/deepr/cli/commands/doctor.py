@@ -72,6 +72,33 @@ async def check_local_ollama(*, skip_connectivity: bool) -> list[DiagnosticCheck
     return [check]
 
 
+def check_local_readiness(*, skip_connectivity: bool) -> list[DiagnosticCheck]:
+    """Report separate local text and image readiness without triggering generation."""
+    from deepr.backends.local_readiness import collect_local_readiness
+
+    report = collect_local_readiness(skip_connectivity=skip_connectivity)
+    text_row = report["text"]
+    image_row = report["image"]
+
+    text_check = DiagnosticCheck("Local text readiness", "Local Capacity")
+    text_check.failure_severity = "info"
+    text_check.passed = text_row["state"] in {"loadable", "exercised"}
+    text_check.unverified = bool(skip_connectivity)
+    text_check.message = f"{text_row['state']} (backend={text_row['primary_backend']}, generation_executed=false)"
+    primary_detail = (text_row.get("backends") or [{}])[0]
+    text_check.details.append(f"Fit: {(primary_detail.get('fit') or {}).get('status', 'unknown')}")
+    text_check.details.append("Note: text readiness does not imply text-to-image capability.")
+
+    image_check = DiagnosticCheck("Local image readiness", "Image Readiness")
+    image_check.failure_severity = "info"
+    image_check.passed = image_row["state"] in {"loadable", "exercised"}
+    image_check.unverified = bool(skip_connectivity and image_row.get("backend") == "lemonade")
+    image_check.message = f"{image_row['state']} (backend={image_row['backend']})"
+    if image_row.get("actionable_refusal"):
+        image_check.details.append(str(image_row["actionable_refusal"]))
+    return [text_check, image_check]
+
+
 def check_configuration_sources() -> list[DiagnosticCheck]:
     """Name the files read at startup without probing providers or showing keys."""
     from deepr.config import configuration_source_summary, load_configuration_environment
@@ -503,6 +530,7 @@ def doctor(skip_connectivity: bool, json_output: bool, show_all: bool):
             bar.update(1)
 
             all_checks.extend(await check_local_ollama(skip_connectivity=skip_connectivity))
+            all_checks.extend(check_local_readiness(skip_connectivity=skip_connectivity))
             bar.update(1)
 
             if not skip_connectivity:

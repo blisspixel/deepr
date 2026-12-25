@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { configApi } from '@/api/config'
+import { configApi, capacityReadinessApi } from '@/api/config'
+import { LocalReadinessCard } from '@/components/local-readiness-card'
 import type { Config } from '@/types'
 import { DEFAULT_RESEARCH_MODEL, MODELS } from '@/lib/constants'
 import { cn, formatCurrency } from '@/lib/utils'
@@ -43,6 +44,12 @@ export default function Settings() {
   const { data: config, isLoading, isError, refetch } = useQuery({
     queryKey: ['config'],
     queryFn: () => configApi.get(),
+  })
+
+  const { data: localReadiness } = useQuery({
+    queryKey: ['capacity', 'local-readiness'],
+    queryFn: () => capacityReadinessApi.getLocalReadiness(),
+    retry: false,
   })
 
   const updateMutation = useMutation({
@@ -274,6 +281,7 @@ export default function Settings() {
               </div>
 
               {/* Environment info */}
+              {localReadiness && <LocalReadinessCard readiness={localReadiness} />}
               <div className="rounded-lg border bg-card p-5 space-y-4">
                 <h2 className="text-base font-semibold text-foreground">Environment</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

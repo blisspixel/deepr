@@ -529,6 +529,17 @@ permissions, or call an external side-effecting tool.
   advisory review aids; independent semantic review remains unperformed.
   Campaign review receipts (`src/deepr/experts/campaign_receipt.py`, #477) fold
   read-only artifacts over declared manifest lanes without launching workers.
+- Local text/image readiness (`src/deepr/backends/local_readiness.py`, #482)
+  separates text generation from text-to-image capability, keeps fit `"unknown"`
+  unless backed by metadata, refuses generic loopback image URLs, and writes
+  scoped `$0` smoke receipts only after explicit `--confirm`. Native `llama.cpp`
+  execution (`src/deepr/backends/llama_cpp.py`, `llama_cpp_admission.py`, #474)
+  enforces pinned binary/shard SHA-256 launch receipts, single-model loopback
+  introspection, tool refusal, strict JSON/length checks, and slot-release
+  verification without automatic fallback or default changes. Bounded Nemalo
+  evidence handoffs (`src/deepr/experts/nemalo_handoff.py`, #478) validate
+  `nemalo-evidence/1` and `nemaloevidence2:` locators read-only, deduplicate
+  excerpts by work root, and preserve `byte_status: "not_revalidated"`.
 
 ## Sources
 
