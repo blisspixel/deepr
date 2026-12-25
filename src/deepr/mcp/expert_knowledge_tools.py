@@ -14,6 +14,7 @@ from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
 from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
+from deepr.experts.memory_lifecycle_status import inspect_memory_lifecycle
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.playbooks import (
     ALLOWED_PLAYBOOK_STATUSES,
@@ -296,6 +297,23 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
         category="experts",
         cost_tier="free",
     ),
+    ToolSchema(
+        name="deepr_expert_memory_status",
+        description=(
+            "Inspect an expert's retained corpus, draft study/evidence graph (is_canonical_tkg=False), "
+            "canonical temporal belief store, position history, and derived wiki cleanly ($0, read-only)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "expert_name": {"type": "string", "minLength": 1, "description": "Expert name"},
+            },
+            "required": ["expert_name"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
 )
 
 
@@ -307,6 +325,29 @@ def _error(
     retryable: bool = False,
 ) -> dict[str, Any]:
     return {"error_code": error_code, "category": category, "retryable": retryable, "message": message}
+
+
+async def get_expert_memory_status(store: ExpertStore, *, expert_name: str = "") -> dict[str, Any]:
+    """Return read-only $0 draft-evidence-vs-canonical-TKG lifecycle breakdown."""
+    name = str(expert_name or "").strip()
+    if not name:
+        return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+
+    def _run() -> dict[str, Any]:
+        expert = store.load(name)
+        if not expert:
+            return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
+        return inspect_memory_lifecycle(
+            expert.name,
+            directory=canonical_expert_dir(expert.name),
+            include_private_paths=False,
+        )
+
+    try:
+        return await asyncio.to_thread(_run)
+    except (OSError, ValueError, KeyError) as exc:
+        logger.warning("Memory status check failed for %s: %s", name, exc)
+        return _error("MEMORY_STATUS_FAILED", "Memory status inspection failed safely.")
 
 
 async def get_expert_lint(store: ExpertStore, *, expert_name: str = "") -> dict[str, Any]:
@@ -711,6 +752,7 @@ def knowledge_tool_dispatch(
         "deepr_export_expert_positions": lambda args: export_expert_positions(store, **args),
         "deepr_check_expert_independence": lambda args: check_expert_independence(store, **args),
         "deepr_check_retraction_impact": lambda args: check_retraction_impact(store, **args),
+        "deepr_expert_memory_status": lambda args: get_expert_memory_status(store, **args),
     }
 
 
@@ -722,6 +764,7 @@ __all__ = [
     "get_expert_history_diff",
     "get_expert_history_pack",
     "get_expert_lint",
+    "get_expert_memory_status",
     "knowledge_tool_dispatch",
     "list_expert_playbooks",
     "propose_expert_playbook",

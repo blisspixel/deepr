@@ -540,6 +540,20 @@ permissions, or call an external side-effecting tool.
   evidence handoffs (`src/deepr/experts/nemalo_handoff.py`, #478) validate
   `nemalo-evidence/1` and `nemaloevidence2:` locators read-only, deduplicate
   excerpts by work root, and preserve `byte_status: "not_revalidated"`.
+- Milestone personal identity (`src/deepr/experts/milestone_identity.py`, #479)
+  separates filed IDs from model-chosen display names, enforces research-ready
+  prerequisites and deduplicated milestone IDs deterministically, exposes
+  read-only `$0` previews and explicit decline opt-outs, and never treats persona
+  or chosen names as factual authority. Qualified self-described portraits
+  (`src/deepr/experts/portrait_lifecycle.py`, #480) validate structured briefs,
+  reject declined or ambiguous descriptions before dispatch without demographic
+  stereotype injection, verify PNG structure before promotion, bind outputs to
+  card revision hashes without automatic re-renders on card edits, and keep
+  generic `DEEPR_LOCAL_IMAGE_URL` blocked. Memory lifecycle separation
+  (`src/deepr/experts/memory_lifecycle_status.py`, #481) distinguishes draft
+  `evidence_graph` counts (`is_canonical_tkg: false`) from canonical TKG
+  `beliefs/beliefs.json` and `events.jsonl` and preserves `authored_notes.md`
+  across regenerable wiki builds without auto-promoting draft findings.
 
 ## Sources
 

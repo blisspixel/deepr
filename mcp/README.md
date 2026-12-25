@@ -537,6 +537,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 54 (3 system + 5 research + 40 expert + 4 task management + 2 skills)
+**Tools:** 55 (3 system + 5 research + 41 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

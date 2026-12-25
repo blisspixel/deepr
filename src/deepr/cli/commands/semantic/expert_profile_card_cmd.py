@@ -238,44 +238,81 @@ def _render(profile: ExpertProfile, *, path: Path) -> None:
 
 
 def _render_portrait_if_free(profile: Any) -> None:
-    """Give a newly-described expert a face, when that costs nothing.
+    """Point operators to the separate opt-in $0 portrait command without auto-rendering."""
+    expert_name = str(getattr(profile, "expert_name", "") or "expert")
+    console.print(
+        f"[muted]Portrait generation is opt-in and not automatic. Preview with: "
+        f'deepr expert portrait "{escape(expert_name)}" --preview[/muted]'
+    )
 
-    An expert writes how it wants to look as part of describing itself, and
-    leaving the picture to a separate command someone has to remember means
-    every expert built from here on has a placeholder instead of a face.
 
-    Runs only when a local image binary is configured, so this can never be
-    the thing that spends money. Failures are reported and swallowed: a
-    portrait is decoration next to the standpoint that was just written, and
-    losing that write to an image error would be a bad trade.
-    """
-    if not str(getattr(profile, "appearance", "") or "").strip():
+def _handle_profile_preview(expert_name: str, *, as_json: bool) -> None:
+    from deepr.experts.milestone_identity import inspect_identity_stage
+
+    stage = inspect_identity_stage(
+        expert_name, directory=canonical_expert_dir(expert_name), include_private_paths=False
+    )
+    if as_json:
+        click.echo(json.dumps(stage, indent=2))
         return
+    print_header(f"Identity Stage Preview: {expert_name}")
+    print_key_value("Filed ID", stage["filed_id"])
+    print_key_value("Status", stage["status"])
+    print_key_value("Milestone", f"{stage['milestone_state']} ({stage['milestone_reason']})")
+    print_key_value("Temporal Belief Store", f"{stage['tkg_status']} ({stage['tkg_belief_count']} belief(s))")
+    print_key_value("Cost Preview", f"${stage['cost_preview']['estimated_usd']:.2f} ({stage['cost_preview']['scope']})")
+    for cmd in stage.get("next_commands", []):
+        print_key_value("Next", cmd)
 
-    from deepr.experts.local_image_cli import LOCAL_IMAGE_CLI_ENV, is_available
 
-    if not is_available():
-        console.print(f"[muted]No portrait: set {LOCAL_IMAGE_CLI_ENV} to render one locally at $0.[/muted]")
+def _handle_profile_decline(expert_name: str, *, reason: str, as_json: bool) -> None:
+    from deepr.experts.milestone_identity import record_identity_decline
+
+    stage = record_identity_decline(expert_name, reason=reason, directory=canonical_expert_dir(expert_name))
+    if as_json:
+        click.echo(json.dumps(stage, indent=2))
+    else:
+        print_success(f"Recorded opt-out from personal identity for {expert_name}.")
+
+
+def _build_profile_prompt_for_run(
+    stored_name: str, *, material: str, prior: ExpertProfile | None, milestone: bool
+) -> tuple[str, dict[str, Any] | None]:
+    if not milestone:
+        prompt = build_profile_prompt(
+            stored_name, material=material, prior=prior, taken_names=_names_already_taken(stored_name)
+        )
+        return prompt, None
+    from deepr.experts.milestone_identity import (
+        build_milestone_context_packet,
+        build_milestone_reflection_prompt,
+        evaluate_identity_milestone,
+    )
+
+    directory = canonical_expert_dir(stored_name)
+    gate = evaluate_identity_milestone(stored_name, directory=directory)
+    if not gate["eligible"]:
+        raise ValueError(f"Milestone prompt skipped ({gate['state']}): {gate['reason']}")
+    packet = build_milestone_context_packet(stored_name, directory=directory)
+    prompt = build_milestone_reflection_prompt(
+        stored_name, packet=packet, prior=prior, taken_names=_names_already_taken(stored_name)
+    )
+    return prompt, packet
+
+
+def _record_milestone_entry(profile: ExpertProfile, parsed: dict[str, Any], packet: dict[str, Any] | None) -> None:
+    if packet is None:
         return
-
-    from deepr.experts.profile_store import ExpertStore
-
-    stored = ExpertStore().load(profile.expert_name)
-    if stored is None:
-        return
-    if getattr(stored, "portrait_url", None):
-        return
-
-    console.print("[muted]Rendering a portrait locally ($0, this takes a few minutes)...[/muted]")
-    try:
-        import asyncio
-
-        from deepr.experts.portraits import generate_and_save_portrait
-
-        url = asyncio.run(generate_and_save_portrait(stored, ExpertStore(), provider="local_cli"))
-        print_success(f"Portrait: {url}")
-    except Exception as exc:
-        print_warning(f"No portrait this time ({exc}). The profile above is written and unaffected.")
+    entry = {
+        "at": datetime.now(UTC).isoformat(),
+        "milestone_id": str(packet.get("milestone_id") or ""),
+        "corpus_fingerprint": str(packet.get("corpus_fingerprint") or ""),
+        "tkg_status": str(packet.get("tkg_status") or "empty"),
+        "summary": str(parsed.get("research_summary") or parsed.get("standpoint") or "")[:400],
+        "uncertainties": list(profile.open_questions[:4]),
+        "name_retained": profile.chosen_name,
+    }
+    profile.milestone_reflections = [*profile.milestone_reflections, entry]
 
 
 @expert.command(name="profile")
@@ -284,6 +321,10 @@ def _render_portrait_if_free(profile: Any) -> None:
 @click.option("--plan", default=None, help="Prepaid plan backend id (e.g. claude)")
 @click.option("--plan-model", default=None, help="Model for the plan backend")
 @click.option("--model", default=None, help="Explicit local model")
+@click.option("--preview", is_flag=True, help="Read-only $0 preview of identity stage and next commands")
+@click.option("--milestone", is_flag=True, help="Run the milestone reflection prompt against the grounded packet")
+@click.option("--decline", is_flag=True, help="Record explicit opt-out without model calls")
+@click.option("--decline-reason", default="", help="Optional reason recorded with --decline")
 @click.option("--json", "as_json", is_flag=True, help="Emit the profile JSON")
 def expert_profile_cmd(
     name: str,
@@ -291,31 +332,28 @@ def expert_profile_cmd(
     plan: str | None,
     plan_model: str | None,
     model: str | None,
+    preview: bool,
+    milestone: bool,
+    decline: bool,
+    decline_reason: str,
     as_json: bool,
 ) -> None:
-    """Ask NAME to account for how it reads its own subject ($0).
-
-    Produces a standpoint, what it thinks the real question is, what it is
-    still working on, where it knows it is weak, and what it would be glad to
-    be asked. `expert health` reads this for the perspective rung, and a
-    consult uses it to speak as itself rather than as a summary.
-
-    Re-running after new material is the point. If the standpoint moved, the
-    old one is kept with what moved it, because the history of changing its
-    mind is the part that cannot be recomputed.
-
-    EXAMPLES:
-
-      deepr expert profile "My Expert"
-      deepr expert profile "My Expert" --local --json
-    """
+    """Ask NAME to account for how it reads its own subject ($0)."""
     stored = _load_profile(name)
+    if preview:
+        _handle_profile_preview(stored.name, as_json=as_json)
+        return
+    if decline:
+        _handle_profile_decline(stored.name, reason=decline_reason, as_json=as_json)
+        return
+
     material, fingerprint, sources = _material(stored.name)
     prior, original = _load_prior(stored.name)
 
     try:
+        prompt, packet = _build_profile_prompt_for_run(stored.name, material=material, prior=prior, milestone=milestone)
         backend = build_study_backend(profile=stored, local=local, plan=plan, plan_model=plan_model, model=model)
-    except StudyBackendError as exc:
+    except (StudyBackendError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
 
@@ -326,13 +364,7 @@ def expert_profile_cmd(
             print_key_value("Prior standpoint", "shown, so a change of mind can be recorded as one")
 
     try:
-        raw = asyncio.run(
-            backend.completion(
-                build_profile_prompt(
-                    stored.name, material=material, prior=prior, taken_names=_names_already_taken(stored.name)
-                )
-            )
-        )
+        raw = asyncio.run(backend.completion(prompt))
     except Exception as exc:
         click.echo(f"Error: the model call failed: {type(exc).__name__}: {exc}", err=True)
         sys.exit(2)
@@ -347,14 +379,11 @@ def expert_profile_cmd(
             corpus_fingerprint=fingerprint,
             sources_read=sources,
         )
+        _record_milestone_entry(profile, parsed, packet)
     except ValueError as error:
         click.echo(f"Error: {error}. Any existing profile has been left alone.", err=True)
         sys.exit(2)
 
-    # Stamp which model wrote this. A standpoint is the most model-dependent
-    # artifact an expert has: it is the one place the reading is asked for
-    # directly rather than derived from the corpus, so knowing what produced it
-    # matters more here than anywhere else.
     provenance = provenance_record(backend.capacity_source, backend.model).to_dict()
 
     try:

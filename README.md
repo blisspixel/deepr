@@ -40,7 +40,7 @@ structured expert state. See the
 | **Multi-expert sanity** | Blind parallel agents easily echo the same blog post or video | `independence-check` traces canonical source origins and flags echo corroboration while preserving reasoned dissent |
 | **Grounded answers** | Uncited summaries or best-effort inline links | Opt-in `--cite-sentences` `[P*]` / `[F*]` / `[S*]` footnotes, BM25 SHA-256 corpus reads, and advisory grounding checks |
 | **Spend safety** | Open-ended agent loops and surprise API bills | `$0` local Ollama first, fail-closed `$5` default monthly ceiling, zero automatic metered fallback, append-only cost ledger |
-| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 54 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
+| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 55 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
 
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
     B --> C["4. Consult (--cite-sentences + BM25 reads)"]
     C --> A["5. Audit (retraction-impact, independence, crux)"]
     A -->|Revise affected positions| B
-    B --> Out["CLI / Web Dashboard / 54 MCP Tools / Wiki"]
+    B --> Out["CLI / Web Dashboard / 55 MCP Tools / Wiki"]
 ```
 
 **Honest boundary:**
@@ -167,7 +167,7 @@ preserved. Configuration and keys default to `~/.deepr/.env` (override via
 
 ### 2. MCP Hosts & Agent Teams
 
-Deepr exposes 54 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
+Deepr exposes 55 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
 transports, plus the portable Agent Plugins `1.1.0` package:
 
 - **No 60s host timeouts:** Long local `deepr_consult_experts` runs support
@@ -279,7 +279,7 @@ gates, see [docs/plans/living-expertise.md](docs/plans/living-expertise.md) and
 - [Quick Start](docs/QUICK_START.md) - local Ollama setup, retaining sources, and first expert loop
 - [Capacity and Cost](docs/CAPACITY.md) - local, plan-quota, and metered spend boundaries
 - [Experts](docs/EXPERTS.md) - study, briefs, consultation, currency, and linked notebooks
-- [MCP Integration Guide](mcp/README.md) & [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 54 MCP tools, Tasks extension, and conformance
+- [MCP Integration Guide](mcp/README.md) & [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 55 MCP tools, Tasks extension, and conformance
 - [Architecture](docs/ARCHITECTURE.md) - package layers and canonical storage seams
 - [Models](docs/MODELS.md) - registered models, lifecycle notices, and OpenRouter preview catalog
 - [Threat Model](docs/security/THREAT_MODEL.md) - security boundaries and key quarantine

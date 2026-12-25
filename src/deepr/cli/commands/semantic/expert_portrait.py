@@ -68,6 +68,65 @@ async def _run_portrait_batch(store: Any, targets: list[str], *, provider: str |
     return done
 
 
+def _render_portrait_preview(name: str | None, *, provider: str | None, style: str | None, as_json: bool) -> None:
+    import json
+
+    from deepr.experts.portrait_lifecycle import preview_portrait_render
+    from deepr.experts.profile import ExpertStore
+
+    if not name:
+        print_error("Specify an expert NAME with --preview.")
+        sys.exit(2)
+    if not ExpertStore().load(name):
+        raise ExpertNotFound(name)
+    report = preview_portrait_render(name, provider=provider, style=style)
+    if as_json:
+        click.echo(json.dumps(report, indent=2))
+        return
+    console.print(f"[muted]Mode: preview ($0.00)  Backend: {report['backend']}  Scope: {report['cost_scope']}[/muted]")
+    console.print(
+        f"[muted]Card revision: {report['card_revision_hash'][:12] or 'none'}  Eligible: {report['eligible']}[/muted]"
+    )
+    if report["reason"]:
+        print_warning(report["reason"])
+    if report["prompt"]:
+        console.print(f"Prompt ({report['prompt_sha256'][:12]}): {report['prompt']}")
+
+
+def _authorize_portrait_batch(targets: list[str], *, effective: str, yes: bool, confirm_metered_cost: bool) -> float:
+    from deepr.experts.portrait_lifecycle import inspect_portrait_readiness
+    from deepr.experts.portraits import portrait_cost
+
+    try:
+        unit = portrait_cost(effective)
+    except RuntimeError as exc:
+        print_error(str(exc))
+        sys.exit(2)
+    est = len(targets) * unit
+    if yes and unit > 0 and not confirm_metered_cost:
+        print_error(f"Metered portrait generation with --yes requires --confirm-metered-cost (~${est:.2f}).")
+        sys.exit(2)
+    if unit > 0:
+        from deepr.experts.metered_mutation_gate import (
+            MeteredExpertMutationDisabledError,
+            require_metered_expert_mutation,
+        )
+
+        try:
+            require_metered_expert_mutation(
+                "api_expert_portrait",
+                safe_alternative="no attested zero-dollar portrait backend is currently available",
+            )
+        except MeteredExpertMutationDisabledError as exc:
+            raise click.ClickException(str(exc)) from exc
+    if unit == 0 and len(targets) == 1:
+        readiness = inspect_portrait_readiness(targets[0])
+        if readiness["card_status"] in {"declined", "ambiguous_description"}:
+            print_error(f"Portrait stopped for {targets[0]}: card_status={readiness['card_status']}.")
+            sys.exit(2)
+    return unit
+
+
 @expert.command(name="portrait")
 @click.argument("name", required=False)
 @click.option("--all", "all_experts", is_flag=True, help="Generate for every expert in the library")
@@ -78,31 +137,28 @@ async def _run_portrait_batch(store: Any, targets: list[str], *, provider: str |
 )
 @click.option(
     "--provider",
-    type=click.Choice(["lemonade", "local", "openai", "google", "xai"]),
+    type=click.Choice(["local_cli", "lemonade", "local", "openai", "google", "xai"]),
     default=None,
-    help="Image provider ('lemonade' renders on an attested local server at $0)",
+    help="Image provider ('local_cli' / 'lemonade' render locally at $0)",
 )
+@click.option("--preview", is_flag=True, help="Read-only $0 preview of prompt hash, backend proof, and cost scope")
+@click.option("--json", "as_json", is_flag=True, help="Emit JSON output when using --preview")
 @click.option("-y", "--yes", is_flag=True, help="Skip the cost confirmation")
 @click.option(
     "--confirm-metered-cost",
     is_flag=True,
     help="Allow --yes with a metered image provider after reviewing the displayed estimate.",
 )
-def expert_portrait(name, all_experts, missing_only, force, style, provider, yes, confirm_metered_cost):
-    """Generate a consistent-style portrait for one expert or the whole library.
-
-    Every portrait shares one house art style (set ``DEEPR_PORTRAIT_STYLE`` or pass
-    ``--style``) so a roster reads as a coherent set. The attested local CLI is
-    $0; explicitly selected API image providers are metered.
-
-    EXAMPLES:
-      deepr expert portrait "Coffee Brewing Methods"
-      deepr expert portrait --all --missing-only -y
-      deepr expert portrait "Coffee Brewing Methods" --provider xai --force
-      deepr expert portrait --all --style "flat vector, muted palette" -y
-    """
-    from deepr.experts.portraits import detect_provider, portrait_cost, portrait_style
+def expert_portrait(
+    name, all_experts, missing_only, force, style, provider, preview, as_json, yes, confirm_metered_cost
+):
+    """Generate a consistent-style portrait for one expert or the whole library."""
+    from deepr.experts.portraits import detect_provider, portrait_style
     from deepr.experts.profile import ExpertStore
+
+    if preview:
+        _render_portrait_preview(name, provider=provider, style=style, as_json=as_json)
+        return
 
     store = ExpertStore()
     targets = _resolve_targets(store, name=name, all_experts=all_experts, missing_only=missing_only, force=force)
@@ -119,36 +175,11 @@ def expert_portrait(name, all_experts, missing_only, force, style, provider, yes
         )
         sys.exit(2)
 
-    try:
-        unit = portrait_cost(effective)
-    except RuntimeError as exc:
-        # A blocked local image backend is an expected refusal, not a crash. It
-        # reached the user as a bare traceback while every other blocked path
-        # here prints a reason and exits 2.
-        print_error(str(exc))
-        sys.exit(2)
+    unit = _authorize_portrait_batch(targets, effective=effective, yes=yes, confirm_metered_cost=confirm_metered_cost)
     console.print(f"[muted]Provider: {effective} (~${unit:.2f}/image)  Style: {portrait_style(style)}[/muted]")
-    est = len(targets) * unit
-    if yes and unit > 0 and not confirm_metered_cost:
-        print_error(
-            "Metered portrait generation with --yes requires --confirm-metered-cost "
-            f"after reviewing the estimate (~${est:.2f})."
-        )
-        sys.exit(2)
-    if unit > 0:
-        from deepr.experts.metered_mutation_gate import (
-            MeteredExpertMutationDisabledError,
-            require_metered_expert_mutation,
-        )
-
-        try:
-            require_metered_expert_mutation(
-                "api_expert_portrait",
-                safe_alternative="no attested zero-dollar portrait backend is currently available",
-            )
-        except MeteredExpertMutationDisabledError as exc:
-            raise click.ClickException(str(exc)) from exc
-    if not yes and not click.confirm(f"Generate {len(targets)} portrait(s) (~${est:.2f})?", default=False):
+    if not yes and not click.confirm(
+        f"Generate {len(targets)} portrait(s) (~${len(targets) * unit:.2f})?", default=False
+    ):
         print_warning("Cancelled.")
         return
 

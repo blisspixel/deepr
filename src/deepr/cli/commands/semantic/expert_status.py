@@ -36,6 +36,8 @@ from deepr.cli.validation import ExpertNotFound
 from deepr.experts.expert_layout import resolve_relative
 from deepr.experts.formation import read_formation_state
 from deepr.experts.formation_diagnostics import build_formation_status_receipt
+from deepr.experts.memory_lifecycle_status import inspect_memory_lifecycle
+from deepr.experts.milestone_identity import inspect_identity_stage
 from deepr.experts.next_actions import formation_next_action
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.stage_contract import STAGES, StageState, evaluate_all, next_stage
@@ -167,7 +169,10 @@ def expert_status(name: str, as_json: bool) -> None:
         formation = {"status": "unreadable", "progress": "Inspect formation/current.json before retrying the build."}
 
     action = _formation_status(profile.name, artifacts, states, formation)
-    diagnostics = build_formation_status_receipt(profile.name, directory=canonical_expert_dir(profile.name))
+    expert_dir = canonical_expert_dir(profile.name)
+    diagnostics = build_formation_status_receipt(profile.name, directory=expert_dir)
+    identity_stage = inspect_identity_stage(profile.name, directory=expert_dir, include_private_paths=False)
+    memory_lifecycle = inspect_memory_lifecycle(profile.name, directory=expert_dir, include_private_paths=False)
 
     if as_json:
         payload = {
@@ -178,12 +183,25 @@ def expert_status(name: str, as_json: bool) -> None:
             "cost_usd": 0.0,
             "formation": formation,
             "formation_diagnostics": diagnostics,
+            "identity_stage": identity_stage,
+            "memory_lifecycle": memory_lifecycle,
         }
         click.echo(json.dumps(payload, indent=2))
         return
 
     print_header(f"Status: {profile.name}")
     _print_formation_section(formation, diagnostics)
+    print_key_value(
+        "Identity Stage",
+        f"{identity_stage['status']} (chosen_name={identity_stage['chosen_name'] or 'unset'}, "
+        f"milestone={identity_stage['milestone_state']})",
+    )
+    print_key_value(
+        "Memory Separation",
+        f"evidence_graph={memory_lifecycle['evidence_graph']['node_count']} nodes (not canonical TKG), "
+        f"canonical_tkg={memory_lifecycle['canonical_tkg']['status']} "
+        f"({memory_lifecycle['canonical_tkg']['active_beliefs']} active beliefs)",
+    )
     for state in states:
         colour = _STATUS_COLOR.get(state.status, "text")
         console.print(f"  [{colour}]{state.status:8s}[/{colour}] {state.name:10s} [muted]{state.success_means}[/muted]")

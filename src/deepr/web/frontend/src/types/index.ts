@@ -884,3 +884,95 @@ export interface CampaignReceipt {
   waves: Record<string, { declared: number; completed: number; incomplete_or_missing: number; stale: number }>
   lanes: CampaignLaneReceipt[]
 }
+
+export interface ExpertIdentityStage {
+  schema_version: string
+  expert_name: string
+  filed_id: string
+  domain: string
+  read_only: boolean
+  status: string
+  research_foundation_ready: boolean
+  chosen_name: string
+  appearance: string
+  voice: string
+  standpoint: string
+  limitations: string[]
+  tkg_status: string
+  tkg_belief_count: number
+  portrait_brief_status: string
+  portrait_status: string
+  milestone_eligible: boolean
+  milestone_state: string
+  milestone_reason: string
+  milestone_id: string
+  reflection_count: number
+  cost_preview: {
+    estimated_usd: number
+    model_calls: number
+    scope: string
+    local_only: boolean
+  }
+  note: string
+  next_commands: string[]
+}
+
+export interface ExpertMemoryLifecycleStatus {
+  schema_version: string
+  kind: string
+  expert_name: string
+  read_only: boolean
+  cost_usd: number
+  writes_canonical_state: boolean
+  retained_corpus: {
+    status: string
+    source_count: number
+    verified_bytes: number
+    missing_hashes: string[]
+    duplicate_origins: number
+  }
+  study_coverage: {
+    status: string
+    finding_count: number
+    grounded_finding_count: number
+    study_started_at: string
+  }
+  draft_brief: {
+    status: string
+    position_count: number
+    study_binding: string
+  }
+  evidence_graph: {
+    is_canonical_tkg: boolean
+    status: string
+    node_count: number
+    edge_count: number
+    note: string
+  }
+  position_history: {
+    status: string
+    version_count: number
+  }
+  canonical_tkg: {
+    is_canonical_tkg: boolean
+    status: string
+    populated: boolean
+    active_beliefs: number
+    archived_beliefs: number
+    typed_edges: number
+    event_count: number
+    mutation_audit_count: number
+    disclosure: string
+  }
+  unresolved_gaps_and_dissent: {
+    open_gap_count: number
+    dissenting_position_count: number
+  }
+  derived_wiki: {
+    is_canonical_authority: boolean
+    status: string
+    index_path: string
+    authored_notes_preserved: boolean
+    authored_notes_sha256: string
+  }
+}

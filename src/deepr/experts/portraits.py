@@ -127,6 +127,7 @@ def _build_prompt(
     *,
     style: str | None = None,
     appearance: str | None = None,
+    portrait_brief: object | None = None,
 ) -> str:
     """Build an image generation prompt for one expert.
 
@@ -168,6 +169,12 @@ def _build_prompt(
     age = ages[(seed // 13) % len(ages)]
 
     subject = f"a {age} {ethnicity} {gender}"
+
+    if portrait_brief is not None:
+        from deepr.experts.portrait_lifecycle import build_portrait_prompt_from_brief
+
+        prompt, _ = build_portrait_prompt_from_brief(portrait_brief, style=style)  # type: ignore[arg-type]
+        return prompt
 
     if chosen := " ".join((appearance or "").split()):
         # Trailing punctuation is stripped because the expert writes a sentence
@@ -261,6 +268,7 @@ async def generate_portrait(
     style: str | None = None,
     output_dir: str | Path | None = None,
     appearance: str | None = None,
+    portrait_brief: object | None = None,
 ) -> str:
     """Generate a portrait image for an expert.
 
@@ -307,7 +315,7 @@ async def generate_portrait(
             safe_alternative="no attested zero-dollar portrait backend is currently available",
         )
 
-    prompt = _build_prompt(name, domain, description, style=style, appearance=appearance)
+    prompt = _build_prompt(name, domain, description, style=style, appearance=appearance, portrait_brief=portrait_brief)
     logger.info("Generating portrait for '%s' via %s", name, provider)
 
     image_bytes = await _dispatch(provider, prompt)
@@ -353,6 +361,23 @@ def self_chosen_appearance(expert_name: str) -> str:
     return str(data.get("appearance") or "") if isinstance(data, dict) else ""
 
 
+def self_chosen_portrait_brief(expert_name: str) -> object | None:
+    """Read structured PortraitBrief from self.json if present, without injecting stereotypes."""
+    import json
+
+    try:
+        from deepr.experts.expert_layout import self_path
+        from deepr.experts.expert_profile_card import PortraitBrief
+
+        path = self_path(expert_name)
+        if not path.exists():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return PortraitBrief.from_dict(data.get("portrait_brief")) if isinstance(data, dict) else None
+    except (OSError, ValueError, ImportError):
+        return None
+
+
 async def generate_and_save_portrait(
     profile: object,
     store: object,
@@ -371,6 +396,13 @@ async def generate_and_save_portrait(
 
     expert_name = str(getattr(profile, "name", "expert"))
     appearance = self_chosen_appearance(expert_name)
+    brief = self_chosen_portrait_brief(expert_name)
+    if brief is not None and (
+        getattr(brief, "declined", False) or (callable(getattr(brief, "is_ambiguous", None)) and brief.is_ambiguous())
+    ):
+        from deepr.experts.portrait_lifecycle import build_portrait_prompt_from_brief
+
+        build_portrait_prompt_from_brief(brief, style=style)  # type: ignore[arg-type]
     effective_provider = provider or detect_provider()
     if effective_provider == "local":
         _local_image_base_url()
@@ -404,6 +436,7 @@ async def generate_and_save_portrait(
             style=style,
             output_dir=output_dir,
             appearance=appearance,
+            portrait_brief=brief,
         )
     except Exception:
         # Once generate_portrait starts, a remote provider may have accepted

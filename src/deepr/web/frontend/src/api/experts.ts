@@ -9,9 +9,11 @@ import type {
   ExpertHistoryDiffResponse,
   ExpertHistoryEvent,
   ExpertHistoryPackResponse,
+  ExpertIdentityStage,
   ExpertLintReport,
   ExpertLoopStatusRollup,
   ExpertManifest,
+  ExpertMemoryLifecycleStatus,
   ExpertPlaybooksResponse,
   PlaybookStatus,
   ScoredGap,
@@ -99,6 +101,26 @@ export const expertsApi = {
       params: { manifest, ...params },
     })
     return response.data
+  },
+  getIdentityStage: async (name: string): Promise<ExpertIdentityStage | null> => {
+    try {
+      const response = await apiClient.get<{ identity_stage: ExpertIdentityStage }>(`/experts/${name}/identity-stage`)
+      return response.data.identity_stage
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
+  },
+  getMemoryStatus: async (name: string): Promise<ExpertMemoryLifecycleStatus | null> => {
+    try {
+      const response = await apiClient.get<{ memory_status: ExpertMemoryLifecycleStatus }>(
+        `/experts/${name}/memory-status`,
+      )
+      return response.data.memory_status
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
   },
   list: async () => {
     const response = await apiClient.get<{ experts: Expert[] }>('/experts')
