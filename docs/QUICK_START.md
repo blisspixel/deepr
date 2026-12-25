@@ -97,6 +97,26 @@ and [Ollama configuration FAQ](https://docs.ollama.com/faq).
 See the official [cloud configuration](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)
 and [Linux service setup](https://docs.ollama.com/linux#adding-ollama-as-a-startup-service-recommended).
 
+## Explicit scholarly metadata discovery
+
+For a failed publisher fetch, use exact public IDs to look for an independent
+metadata route without changing the original acquisition receipt:
+
+```bash
+deepr expert scholarly-lookup --pmid 12345 --doi 10.1234/example --json
+```
+
+Use your actual public PMID or bare DOI in place of these examples. This command
+sends up to four explicit identifiers to the [Europe PMC REST core API](https://europepmc.org/RestfulWebService)
+in one bounded request. It makes no model call and has no metered fallback.
+A missing or ambiguous ID, HTTP failure, incomplete response or size limit is
+reported, not retried. The receipt marks the record as metadata, separately
+reports abstract and open-access availability, and is not source review. No
+abstract text or full text is retained, no corpus is modified, and any existing
+failed DOI acquisition remains a separate record. An OA indicator does not
+establish reuse rights; check the actual article's licence and any third-party
+material before acquiring full text. See the [Europe PMC copyright guidance](https://europepmc.org/Copyright).
+
 ## Installation (2 minutes)
 
 ### 1. Install the release
