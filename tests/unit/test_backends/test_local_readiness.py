@@ -254,6 +254,7 @@ def test_capacity_local_readiness_http_route_omits_private_paths(monkeypatch):
             "image": {"state": "unconfigured", "backends": []},
         }
 
+    monkeypatch.delenv("DEEPR_DEMO", raising=False)
     monkeypatch.setattr("deepr.web.capacity_readiness_api.collect_local_readiness", fake_collect)
     app = flask.Flask(__name__)
     register_capacity_readiness_api(app, logging.getLogger(__name__))
@@ -262,4 +263,59 @@ def test_capacity_local_readiness_http_route_omits_private_paths(monkeypatch):
     resp = app.test_client().get("/api/capacity/local-readiness")
     assert resp.status_code == 200
     assert resp.get_json()["readiness"]["schema_version"] == LOCAL_READINESS_SCHEMA_VERSION
+    assert captured["skip_connectivity"] is False
     assert captured["include_private_paths"] is False
+
+
+def test_capacity_local_readiness_http_route_skips_connectivity_in_demo_mode(monkeypatch, tmp_path):
+    import logging
+
+    flask = pytest.importorskip("flask")
+    from deepr.web.capacity_readiness_api import register_capacity_readiness_api
+
+    captured: dict[str, object] = {}
+
+    def fake_collect(**kwargs):
+        captured.update(kwargs)
+        return {
+            "schema_version": LOCAL_READINESS_SCHEMA_VERSION,
+            "cost_usd": 0.0,
+            "text": {"state": "unknown", "backends": []},
+            "image": {"state": "unconfigured", "backends": []},
+        }
+
+    monkeypatch.setenv("DEEPR_DEMO", "1")
+    monkeypatch.setattr("deepr.web.capacity_readiness_api.collect_local_readiness", fake_collect)
+    app = flask.Flask(__name__)
+    register_capacity_readiness_api(app, logging.getLogger(__name__))
+    app.config.update(TESTING=True)
+
+    resp = app.test_client().get("/api/capacity/local-readiness")
+    assert resp.status_code == 200
+    assert captured["skip_connectivity"] is True
+    assert captured["include_private_paths"] is False
+
+    # Also invoke the real collect_local_readiness path (hermetic temp data dir, no mocks on connectivity)
+    monkeypatch.undo()
+    monkeypatch.setenv("DEEPR_DEMO", "1")
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path / "data"))
+    for var in (
+        "DEEPR_LLAMA_CPP_LAUNCH_RECEIPT",
+        "DEEPR_LLAMA_CPP_MODEL",
+        "DEEPR_LOCAL_IMAGE_URL",
+        "DEEPR_LOCAL_IMAGE_CLI",
+        "DEEPR_LOCAL_IMAGE_CLI_MANIFEST",
+        "DEEPR_LEMONADE_URL",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    live_app = flask.Flask(__name__)
+    register_capacity_readiness_api(live_app, logging.getLogger(__name__))
+    live_app.config.update(TESTING=True)
+
+    live_resp = live_app.test_client().get("/api/capacity/local-readiness")
+    assert live_resp.status_code == 200
+    body = live_resp.get_json()["readiness"]
+    assert body["schema_version"] == LOCAL_READINESS_SCHEMA_VERSION
+    assert body["read_only"] is True
+    assert body["cost_usd"] == 0.0
+    assert body["hardware"]["occupancy"]["detail"] == "Skipped under --skip-connectivity"

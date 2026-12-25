@@ -39,15 +39,15 @@ CAMPAIGN_STATUSES = (
     "publication_ineligible",
 )
 
-_WINDOWS_PATH_RE = re.compile(r"[A-Za-z]:\\[^\s\"']+")
-_POSIX_HOME_RE = re.compile(r"/(?:Users|home)/[^\s\"']+")
+_WINDOWS_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.-])[A-Za-z]:(?:\\|/(?!/))[^\s\"']+")
+_POSIX_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.:-])/(?:Users|home|tmp|private|var|etc|root|opt|mnt|Volumes)/[^\s\"']+")
 
 
 def _redact_path(value: str, *, include_private_paths: bool) -> str:
     if include_private_paths:
         return value
     cleaned = _WINDOWS_PATH_RE.sub("<redacted-path>", value)
-    return _POSIX_HOME_RE.sub("<redacted-path>", cleaned)
+    return _POSIX_PATH_RE.sub("<redacted-path>", cleaned)
 
 
 def _validate_expert_id(expert_id: str, index: int) -> None:

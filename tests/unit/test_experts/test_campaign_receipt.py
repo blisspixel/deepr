@@ -236,3 +236,51 @@ def test_campaign_status_publication_ineligible_and_unsafe_expert_id_rejected(tm
     nonexistent = tmp_path / "missing.json"
     with pytest.raises(ValueError, match="existing regular file"):
         load_campaign_manifest(nonexistent)
+
+
+def test_campaign_receipt_redacts_posix_and_windows_paths(tmp_path, monkeypatch):
+    from deepr.experts.campaign_receipt import _redact_path
+
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path / "runtime"))
+    samples = [
+        "/tmp/pytest-of-runner/pytest-0/case",
+        "/private/var/folders/ab/cd/T/case",
+        "/var/folders/ab/cd/T/case",
+        "/home/runner/work/deepr",
+        "/Users/alice/deepr",
+        r"C:\Users\alice\deepr",
+        "D:/models/qwen.gguf",
+    ]
+    for sample in samples:
+        assert _redact_path(f"Failed at {sample}", include_private_paths=False) == "Failed at <redacted-path>"
+        assert _redact_path(f"Failed at {sample}", include_private_paths=True) == f"Failed at {sample}"
+
+    url = "https://example.com/tmp/doc"
+    assert _redact_path(url, include_private_paths=False) == url
+
+    experts_root = tmp_path / "experts"
+    store = ExpertStore(base_path=str(experts_root))
+    store.save(ExpertProfile(name="Linux Path Test", vector_store_id="", domain="Test", provider="local"))
+    exp_dir = canonical_expert_dir("Linux Path Test", base_path=experts_root)
+    atomic_write_json(
+        exp_dir / "formation/current.json",
+        {
+            "schema_version": "deepr-formation-v1",
+            "status": "incomplete",
+            "stage": "study",
+            "progress": "Failed at /tmp/pytest-of-runner/pytest-0/case and https://example.com/tmp/doc",
+        },
+    )
+    manifest = {
+        "schema_version": CAMPAIGN_MANIFEST_SCHEMA_VERSION,
+        "campaign_id": "path-redaction",
+        "lanes": [{"expert_id": "Linux Path Test", "wave": 1}],
+    }
+    redacted = build_campaign_receipt(manifest, experts_root=experts_root, include_private_paths=False)
+    note = redacted["lanes"][0]["diagnostic_note"]
+    assert "/tmp/pytest-of-runner" not in note
+    assert "<redacted-path>" in note
+    assert "https://example.com/tmp/doc" in note
+
+    raw = build_campaign_receipt(manifest, experts_root=experts_root, include_private_paths=True)
+    assert "/tmp/pytest-of-runner/pytest-0/case" in raw["lanes"][0]["diagnostic_note"]
