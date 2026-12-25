@@ -198,3 +198,83 @@ class TestNemaloNegativeControls:
         with pytest.raises(NemaloHandoffError) as exc:
             run_nemalo_content_read(library_dir=lib, asset_id=_ASSET)
         assert exc.value.reason == "nemalo_unavailable"
+
+    def test_real_nemalo_051_cli_wrapper_and_edition_id_parsed(self):
+        wrapped = {
+            "schema_version": 1,
+            "command": "content",
+            "action": "read",
+            "status": "ok",
+            "data": {
+                **_sample_evidence_payload(identities=[{"role": "edition", "id": "isbn:9780000000002"}]),
+                "evidence": {
+                    **_sample_evidence_payload()["evidence"],
+                    "metadata": {
+                        **_sample_evidence_payload()["evidence"]["metadata"],
+                        "identities": [{"role": "edition", "id": "isbn:9780000000002"}],
+                    },
+                },
+            },
+        }
+        parsed = parse_nemalo_evidence_payload(wrapped)
+        assert parsed.work_root == "isbn:9780000000002"
+        assert parsed.byte_status == "not_revalidated"
+
+    def test_evidence_check_envelope_subprocess_bounds_and_sequences(self, tmp_path: Path, monkeypatch):
+        from types import SimpleNamespace
+
+        from deepr.experts.nemalo_handoff import parse_nemalo_evidence_check, retain_nemalo_from_sequences
+
+        wrapped_check = {
+            "schema_version": 1,
+            "command": "library",
+            "action": "evidence-check",
+            "status": "ok",
+            "data": {
+                "schema": "nemalo-evidence-check/1",
+                "library_id": "lib-001",
+                "byte_status": "attempted_upgrade",
+                "operations_sequence": 7,
+                "narration_sequence": 2,
+                "items": [{"asset_id": _ASSET, "status": "current"}],
+                "limitations": ["Journals only"],
+            },
+        }
+        parsed_check = parse_nemalo_evidence_check(wrapped_check)
+        assert parsed_check["byte_status"] == "not_revalidated"
+        assert parsed_check["operations_sequence"] == 7
+
+        with pytest.raises(NemaloHandoffError, match="nemalo-evidence-check/1"):
+            parse_nemalo_evidence_check({"schema": "other/1"})
+
+        lib = tmp_path / "lib"
+        lib.mkdir()
+        with pytest.raises(NemaloHandoffError) as bad_asset:
+            run_nemalo_content_read(library_dir=lib, asset_id="bad-id")
+        assert bad_asset.value.reason == "invalid_asset_id"
+
+        with pytest.raises(NemaloHandoffError) as bad_bounds:
+            run_nemalo_content_read(library_dir=lib, asset_id=_ASSET, max_bytes=2)
+        assert bad_bounds.value.reason == "invalid_bounds"
+
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/nemalo")
+        monkeypatch.setattr(
+            "subprocess.run",
+            lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="db error"),
+        )
+        with pytest.raises(NemaloHandoffError) as empty_out:
+            run_nemalo_content_read(library_dir=lib, asset_id=_ASSET)
+        assert empty_out.value.reason == "nemalo_exec_failed"
+
+        payload = _sample_evidence_payload()
+        monkeypatch.setattr(
+            "subprocess.run",
+            lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr=""),
+        )
+        _make_expert(tmp_path, monkeypatch)
+        with pytest.raises(NemaloHandoffError) as no_units:
+            retain_nemalo_from_sequences("Nemalo Scholar", library_dir=lib, asset_id=_ASSET, units=())
+        assert no_units.value.reason == "empty_units"
+        receipts = retain_nemalo_from_sequences("Nemalo Scholar", library_dir=lib, asset_id=_ASSET, units=(0,))
+        assert len(receipts) == 1
+        assert receipts[0]["asset_id"] == _ASSET

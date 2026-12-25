@@ -257,10 +257,20 @@ def _resolve_crossref_doi(
     )
 
 
-def _strip_xml_text(xml_bytes: bytes) -> str:
+def _parse_xml_bytes(xml_bytes: bytes) -> ET.Element | None:
+    # Reject DTD/entity declarations before parsing bounded external XML responses.
+    upper_xml = xml_bytes.upper()
+    if b"<!DOCTYPE" in upper_xml or b"<!ENTITY" in upper_xml:
+        return None
     try:
-        root = ET.fromstring(xml_bytes.decode("utf-8"))  # noqa: S314 - bounded public XML payload without external entities
+        return ET.fromstring(xml_bytes.decode("utf-8"))  # noqa: S314 - DTD/ENTITY rejected above over bounded public XML
     except (ET.ParseError, UnicodeDecodeError):
+        return None
+
+
+def _strip_xml_text(xml_bytes: bytes) -> str:
+    root = _parse_xml_bytes(xml_bytes)
+    if root is None:
         return ""
     body = root.find(".//body")
     target = body if body is not None else root
@@ -501,9 +511,8 @@ def _resolve_arxiv(
         return _epmc_failure(
             identifier, original_url, url, err, f"arXiv lookup stopped ({err}); no retry performed.", attempts
         )
-    try:
-        root = ET.fromstring(body.decode("utf-8"))  # noqa: S314 - bounded public arXiv Atom feed
-    except (ET.ParseError, UnicodeDecodeError):
+    root = _parse_xml_bytes(body)
+    if root is None:
         return _epmc_failure(identifier, original_url, url, "not_found", "arXiv response was malformed XML.", attempts)
     ns = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
     entry = root.find("atom:entry", ns)

@@ -25,6 +25,7 @@ from deepr.cli.commands.capacity_inventory import (
     _print_admissions_summary,
     _print_local_capacity,
     _print_local_probe,
+    _print_local_readiness,
     _print_quota_summary,
 )
 from deepr.cli.commands.capacity_inventory import (
@@ -106,10 +107,7 @@ def capacity(ctx: click.Context, json_output: bool, probe: bool):
 
     _print_sources(sources)
     _print_local_capacity(local_capacity)
-    click.echo(
-        f"Local readiness: text={local_readiness['text']['state']} ({local_readiness['text']['primary_backend']}), "
-        f"image={local_readiness['image']['state']} ({local_readiness['image']['backend']})"
-    )
+    _print_local_readiness(local_readiness)
     _print_quota_summary(quota_states)
     _print_admissions_summary()
 

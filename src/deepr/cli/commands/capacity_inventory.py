@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from rich.table import Table
 from rich.text import Text
@@ -125,6 +126,17 @@ def _print_local_probe(result: dict[str, object]) -> None:
 def _print_local_capacity(observation: LocalCapacityObservation) -> None:
     console.print("")
     console.print(f"Local GPU capacity: {observation.state.value} - {observation.detail}", markup=False)
+
+
+def _print_local_readiness(readiness: Mapping[str, Any]) -> None:
+    """Print separate text and image local readiness within console width."""
+    text_row = readiness.get("text") if isinstance(readiness.get("text"), Mapping) else {}
+    image_row = readiness.get("image") if isinstance(readiness.get("image"), Mapping) else {}
+    console.print(
+        f"Local readiness: text={text_row.get('state', 'unknown')} ({text_row.get('primary_backend', 'ollama')}), "
+        f"image={image_row.get('state', 'unknown')} ({image_row.get('backend', 'none')})",
+        markup=False,
+    )
 
 
 def _print_quota_summary(quota_states: list[QuotaState]) -> None:

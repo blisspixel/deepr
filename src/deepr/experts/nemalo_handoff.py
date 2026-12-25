@@ -83,15 +83,26 @@ class ParsedNemaloEvidence:
         return payload
 
 
+def _identity_pair(identity: Mapping[str, Any]) -> tuple[str, str]:
+    raw_scheme = str(identity.get("scheme") or identity.get("type") or "").strip().lower()
+    raw_val = str(identity.get("value") or "").strip()
+    if raw_scheme and raw_val:
+        return raw_scheme, raw_val
+    raw_id = str(identity.get("id") or "").strip()
+    if ":" in raw_id:
+        prefix, rest = raw_id.split(":", 1)
+        return prefix.strip().lower(), rest.strip()
+    return raw_scheme, raw_id
+
+
 def _derive_work_root(metadata: Mapping[str, Any], locator: Mapping[str, Any], asset_id: str) -> str:
     """Resolve one canonical work root from declared IDs without guessing similarity."""
     for identity in metadata.get("identities") or ():
         if not isinstance(identity, Mapping):
             continue
-        scheme = str(identity.get("scheme") or identity.get("type") or "").strip().lower()
-        val = str(identity.get("value") or identity.get("id") or "").strip()
+        scheme, val = _identity_pair(identity)
         if val:
-            ids = extract_scholarly_identifiers(f"{scheme}:{val}")
+            ids = extract_scholarly_identifiers(f"{scheme}:{val}" if scheme else val)
             if ids:
                 return ids[0].work_key
             if scheme in {"isbn", "isbn13", "isbn10", "doi", "arxiv", "pmid", "pmcid"}:
@@ -150,6 +161,15 @@ def _validate_locator(locator: Mapping[str, Any], *, expected_asset_id: str) -> 
     }
 
 
+def _unwrap_cli_envelope(payload: Mapping[str, Any]) -> Mapping[str, Any]:
+    outer_status = str(payload.get("status") or "").strip().lower()
+    if outer_status == "ok" and isinstance(payload.get("data"), Mapping):
+        inner = payload["data"]
+        if any(key in inner for key in ("evidence", "status", "schema", "stale_binding")):
+            return inner
+    return payload
+
+
 def _check_outer_result_status(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     status = str(payload.get("status") or "").strip().lower()
     if status == "stale_reference":
@@ -201,6 +221,7 @@ def parse_nemalo_evidence_payload(
     if not isinstance(payload, Mapping):
         raise NemaloHandoffError("Nemalo payload must be a JSON object")
 
+    payload = _unwrap_cli_envelope(payload)
     evidence = _check_outer_result_status(payload)
     if str(evidence.get("schema") or "") != NEMALO_EVIDENCE_SCHEMA:
         raise NemaloHandoffError(
@@ -391,19 +412,23 @@ def run_nemalo_content_read(
 
 def parse_nemalo_evidence_check(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Validate ``nemalo library evidence-check --json`` without promoting bytes to revalidated."""
-    if not isinstance(payload, Mapping) or payload.get("schema") != "nemalo-evidence-check/1":
+    if not isinstance(payload, Mapping):
         raise NemaloHandoffError("Expected nemalo-evidence-check/1 payload", reason="unknown_schema")
-    byte_status = str(payload.get("byte_status") or "not_revalidated")
-    items = payload.get("items") or []
+    inner = _unwrap_cli_envelope(payload)
+    if inner.get("schema") != "nemalo-evidence-check/1":
+        raise NemaloHandoffError("Expected nemalo-evidence-check/1 payload", reason="unknown_schema")
+    # Library evidence checks inspect journals only and never revalidate source bytes.
+    byte_status = "not_revalidated"
+    items = inner.get("items") or []
     return sanitize_host_facing_payload(
         {
             "schema": "nemalo-evidence-check/1",
-            "library_id": str(payload.get("library_id") or ""),
-            "byte_status": byte_status if byte_status == "not_revalidated" else "not_revalidated",
-            "operations_sequence": int(payload.get("operations_sequence") or 0),
-            "narration_sequence": int(payload.get("narration_sequence") or 0),
+            "library_id": str(inner.get("library_id") or ""),
+            "byte_status": byte_status,
+            "operations_sequence": int(inner.get("operations_sequence") or 0),
+            "narration_sequence": int(inner.get("narration_sequence") or 0),
             "items": [dict(i) for i in items if isinstance(i, Mapping)],
-            "limitations": list(payload.get("limitations") or []),
+            "limitations": list(inner.get("limitations") or []),
         }
     )
 
@@ -482,6 +507,8 @@ def retain_nemalo_from_sequences(
     executable: str | None = None,
 ) -> list[dict[str, Any]]:
     """Bounded read+retain helper for one explicit set of asset units (one at a time, $0)."""
+    if not units:
+        raise NemaloHandoffError("At least one unit index is required", reason="empty_units")
     receipts: list[dict[str, Any]] = []
     for unit in units:
         payload = run_nemalo_content_read(

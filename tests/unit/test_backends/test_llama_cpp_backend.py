@@ -278,3 +278,96 @@ class TestLlamaCppBackendExecutionAndNegatives:
         with pytest.raises(LlamaCppAdmissionError) as blocked:
             await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
         assert blocked.value.reason == "unsettled_cancellation"
+
+    async def test_transport_timeout_records_zero_cost_failure_and_receipt(self, tmp_path: Path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+
+        def fail_on_completion(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            if request.url.path == "/props":
+                return httpx.Response(200, json={"role": "model", "n_ctx": 8192})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
+            raise httpx.ReadTimeout("timed out reading stream")
+
+        ledger = CostLedger(tmp_path / "ledger.jsonl")
+        backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=httpx.MockTransport(fail_on_completion),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
+        assert exc.value.reason == "transport_failed"
+        assert backend.receipts[-1]["outcome"] == "failed"
+        assert backend.receipts[-1]["reason"] == "transport_failed"
+        assert ledger.get_events()[-1].cost_usd == 0.0
+
+    def test_launch_receipt_malformed_validation_and_admission_edge_cases(self, tmp_path: Path):
+        from deepr.backends.llama_cpp_admission import (
+            default_process_verifier,
+            load_launch_receipt,
+            verify_llama_cpp_admission_sync,
+        )
+
+        missing = tmp_path / "missing.json"
+        with pytest.raises(LlamaCppAdmissionError) as exc_miss:
+            load_launch_receipt(missing)
+        assert exc_miss.value.reason == "missing_receipt"
+
+        bad_json = tmp_path / "corrupt.json"
+        bad_json.write_text("{not-json", encoding="utf-8")
+        with pytest.raises(LlamaCppAdmissionError) as exc_bad:
+            load_launch_receipt(bad_json)
+        assert exc_bad.value.reason == "malformed_receipt"
+
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        assert default_process_verifier(0, binary) is False
+
+        def tools_enabled_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            if request.url.path == "/props":
+                return httpx.Response(200, json={"role": "model", "tools_enabled": True, "n_ctx": 8192})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
+            return httpx.Response(404)
+
+        with pytest.raises(LlamaCppAdmissionError) as exc_tools:
+            verify_llama_cpp_admission_sync(
+                receipt,
+                process_verifier=lambda _p, _e: True,
+                transport=httpx.MockTransport(tools_enabled_handler),
+            )
+        assert exc_tools.value.reason == "unsafe_server_mode"
+
+        def bad_health(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "loading"})
+            return httpx.Response(503)
+
+        with pytest.raises(LlamaCppAdmissionError) as exc_unhealthy:
+            verify_llama_cpp_admission_sync(
+                receipt,
+                process_verifier=lambda _p, _e: True,
+                transport=httpx.MockTransport(bad_health),
+            )
+        assert exc_unhealthy.value.reason == "server_unhealthy"

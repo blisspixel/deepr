@@ -22,6 +22,8 @@ Also: deepr capacity fleet
 
 Local GPU capacity: unknown - GPU occupancy was not observed
 by this fixture.
+Local readiness: text=unconfigured (ollama), 
+image=unconfigured (none)
 
 No plan quota observations recorded yet.
 

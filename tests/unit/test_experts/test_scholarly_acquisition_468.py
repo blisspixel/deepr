@@ -219,7 +219,7 @@ class TestAlternateScholarlyResolver:
                 }
             }
         ).encode("utf-8")
-        pmc_xml = f"<article><body><p>{_READABLE_PROSE}</p></body></article>".encode("utf-8")
+        pmc_xml = f"<article><body><p>{_READABLE_PROSE}</p></body></article>".encode()
 
         def fetch_oa(url):
             if "fullTextXML" in url:
@@ -300,3 +300,11 @@ class TestAlternateScholarlyResolver:
         assert rec.version_label == "v2"
         assert rec.original_doi == "10.1371/journal.pcbi.1011465"
         assert rec.source_relationship == "preprint"
+
+        # XML containing <!ENTITY / <!DOCTYPE is ignored cleanly without parsing entities
+        xxe_atom = (
+            b'<?xml version="1.0"?><!DOCTYPE feed [<!ENTITY xxe "secret">]>'
+            b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><summary>&xxe;</summary></entry></feed>'
+        )
+        rec_xxe = resolve_alternate_scholarly_source("arXiv:2212.14787v2", fetch=Mock(return_value=(200, xxe_atom)))
+        assert rec_xxe.text == ""

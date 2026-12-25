@@ -231,3 +231,29 @@ def test_qualified_render_binding_corrupt_png_concurrent_edit_replacement_and_ca
     http_resp = app.test_client().get("/api/experts/Tide%20Keeper/portrait-readiness")
     assert http_resp.status_code == 200
     assert http_resp.get_json()["portrait_readiness"]["backend"] == "local_cli"
+
+    # 6. PNG header with zero width/height IHDR is rejected cleanly without mutating files
+    from deepr.experts.portrait_lifecycle import validate_png_bytes
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    zero_dim_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 0, 10, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"\x00"))
+        + _chunk(b"IEND", b"")
+    )
+    check_zero = validate_png_bytes(zero_dim_png)
+    assert check_zero["valid"] is False
+    assert "bounds" in check_zero["error"].lower()
+    bad_crc_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", 13)
+        + b"IHDR"
+        + struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)
+        + struct.pack(">I", 0)
+    )
+    check_crc = validate_png_bytes(bad_crc_png)
+    assert check_crc["valid"] is False
+    assert "CRC" in check_crc["error"]

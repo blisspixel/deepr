@@ -59,12 +59,16 @@ deepr expert currency "Parcel policy"
 deepr expert consult "Which rule applies at Oak, what changed and what would you verify?" --expert "Parcel policy" --local
 ```
 
-**Meet the specialist.** The profile asks the model for its own chosen name,
-voice, appearance, standpoint, open questions and limits. Use the filed name
-for commands even if the expert introduces itself as Hazel. A later profile
-pass keeps the chosen name and appearance. Voice can change. The CLI can
-render a missing portrait when a local image tool is configured. If two
-experts propose the same new name or someone edits this card during a
+**Meet the specialist.** The optional milestone profile (`--milestone`
+once a usable research foundation exists, or `--preview` to check readiness at
+`$0`) asks the model for its own chosen name, voice, appearance, standpoint,
+open questions, limits, and self-chosen `portrait_brief` (or `--decline` to opt
+out cleanly). Use the filed name for commands even if the expert introduces
+itself as Hazel. A later profile pass keeps the chosen name and appearance. Voice
+can change. Updating or creating a card never silently auto-renders a portrait;
+preview and render explicitly with `deepr expert portrait "Parcel policy" --preview`
+and `deepr expert portrait "Parcel policy" --provider local_cli` when an attested
+`$0` local image backend is configured. If two experts propose the same new name or someone edits this card during a
 refresh, retry after checking the saved cards. A damaged shift history
 stops the refresh before generation. Preserve the original file and recover
 a known good copy before retrying. A changed standpoint must
@@ -883,6 +887,24 @@ deepr expert memory-card "Azure Architect" --write
 deepr expert memory-card "Azure Architect" --json
 ```
 
+### Memory Lifecycle, Nemalo Handoffs, Portraits, and Campaign Receipts
+
+Inspect retained bytes versus study coverage, draft briefs/evidence graphs,
+canonical TKG beliefs, and derived wiki state cleanly at `$0`:
+
+```bash
+deepr expert memory-status "Azure Architect" --json
+deepr expert retain-nemalo "Azure Architect" --from-json evidence.json --json
+deepr expert profile "Azure Architect" --preview --json
+deepr expert profile "Azure Architect" --local --milestone --json
+deepr expert profile "Azure Architect" --decline --decline-reason "No persona needed"
+deepr expert portrait "Azure Architect" --preview --json
+deepr expert portrait "Azure Architect" --provider local_cli --force --json
+deepr fleet campaign-status --manifest campaign.json --json
+deepr expert build "Azure Architect" --retry-resumable
+deepr expert consult "What changed and why?" --expert "Azure Architect" --local --cite-sentences --check-citations
+```
+
 ### Monitor (read-only proposal review)
 Build a derived `deepr-metacognitive-monitor-v1` artifact from the self-model,
 recent loop runs, and sanitized consult trace candidates. It emits
@@ -1124,7 +1146,8 @@ src/deepr/experts/
 ├── approval.py     # ApprovalManager with three-tier policies
 ├── council.py      # Multi-expert consultation and synthesis
 ├── task_planner.py # Hierarchical task decomposition
-├── portraits.py    # AI-generated SVG expert portraits
+├── portraits.py    # Local portrait generation helpers and optional brief adapters
+├── portrait_lifecycle.py # Self-described $0 portrait readiness, PNG validation, and receipts
 ├── constants.py    # Shared model names, tool identifiers, budget fractions
 ├── router.py       # Model selection
 ├── beliefs.py      # Belief formation, to_claim() adapter

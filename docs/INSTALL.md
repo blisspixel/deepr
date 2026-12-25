@@ -131,6 +131,18 @@ with the downloaded filename. For a pipx installation, use
 `pipx inject deepr-research python-docx docx2pdf`. PDF conversion also
 requires a supported local Word installation.
 
+### Optional External Local Runtimes ($0)
+
+Deepr also integrates cleanly with external local binaries when installed on
+your machine at `$0` marginal cost:
+
+- **Native `llama.cpp` (`llama-server`):** set
+  `DEEPR_LLAMA_CPP_LAUNCH_RECEIPT` to a pinned `deepr-llama-cpp-launch-v1`
+  JSON receipt binding the binary SHA-256, GGUF shards, PID, and loopback
+  endpoint (see [Capacity and Cost](CAPACITY.md#local-text-image-and-native-llamacpp-readiness-482-474)).
+- **Nemalo local library (`nemalo`):** pass exported `nemalo content read
+  --evidence --json` receipts via `deepr expert retain-nemalo`.
+
 ### Development or source install
 
 **Linux / macOS:**

@@ -38,11 +38,19 @@ def _build_16_lane_fixture(tmp_path):
         if idx <= 7:
             atomic_write_json(
                 exp_dir / "formation/current.json",
-                {"schema_version": "deepr-formation-v1", "status": "research_complete", "stage": "review", "api_cost_usd": 0},
+                {
+                    "schema_version": "deepr-formation-v1",
+                    "status": "research_complete",
+                    "stage": "review",
+                    "api_cost_usd": 0,
+                },
             )
             atomic_write_json(
                 exp_dir / "noticed/current.json",
-                {"coverage": {"corpus_sources": 1, "cited_sources": 1}, "totals": {"findings": 3, "grounded_findings": 3, "cross_source_findings": 0}},
+                {
+                    "coverage": {"corpus_sources": 1, "cited_sources": 1},
+                    "totals": {"findings": 3, "grounded_findings": 3, "cross_source_findings": 0},
+                },
             )
             atomic_write_json(
                 exp_dir / "hold/current.json",
@@ -51,7 +59,12 @@ def _build_16_lane_fixture(tmp_path):
         elif idx == 8:
             atomic_write_json(
                 exp_dir / "formation/current.json",
-                {"schema_version": "deepr-formation-v1", "status": "incomplete", "stage": "study", "progress": f"Failed at {tmp_path}"},
+                {
+                    "schema_version": "deepr-formation-v1",
+                    "status": "incomplete",
+                    "stage": "study",
+                    "progress": f"Failed at {tmp_path}",
+                },
             )
         else:
             # Stale: studied 1 source, then a second source arrived
@@ -60,7 +73,9 @@ def _build_16_lane_fixture(tmp_path):
                 {"schema_version": "deepr-formation-v1", "status": "research_complete", "stage": "review"},
             )
             atomic_write_json(exp_dir / "noticed/current.json", {"coverage": {"corpus_sources": 1, "cited_sources": 1}})
-            atomic_write_json(exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]})
+            atomic_write_json(
+                exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]}
+            )
             corpus.add(f"{_BODY} newer-addition", origin_key="url:new.example", title="New", trust_class="tertiary")
 
     # Wave 2: 7 lanes -> 3 complete (publication_eligible=False), 1 profile_only, 1 active, 1 canceled, 1 corrupt/unreadable
@@ -74,13 +89,30 @@ def _build_16_lane_fixture(tmp_path):
             continue
         store.save(ExpertProfile(name=name, vector_store_id="", domain="Wave 2", provider="local", model="qwen3.8:27b"))
         if idx <= 3:
-            atomic_write_json(exp_dir / "formation/current.json", {"schema_version": "deepr-formation-v1", "status": "research_complete", "stage": "review"})
-            atomic_write_json(exp_dir / "noticed/current.json", {"coverage": {"corpus_sources": 0, "cited_sources": 0}, "totals": {"findings": 2, "grounded_findings": 2}})
-            atomic_write_json(exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]})
+            atomic_write_json(
+                exp_dir / "formation/current.json",
+                {"schema_version": "deepr-formation-v1", "status": "research_complete", "stage": "review"},
+            )
+            atomic_write_json(
+                exp_dir / "noticed/current.json",
+                {
+                    "coverage": {"corpus_sources": 0, "cited_sources": 0},
+                    "totals": {"findings": 2, "grounded_findings": 2},
+                },
+            )
+            atomic_write_json(
+                exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]}
+            )
         elif idx == 5:
-            atomic_write_json(exp_dir / "formation/current.json", {"schema_version": "deepr-formation-v1", "status": "running", "stage": "study"})
+            atomic_write_json(
+                exp_dir / "formation/current.json",
+                {"schema_version": "deepr-formation-v1", "status": "running", "stage": "study"},
+            )
         elif idx == 6:
-            atomic_write_json(exp_dir / "formation/current.json", {"schema_version": "deepr-formation-v1", "status": "canceled", "stage": "study"})
+            atomic_write_json(
+                exp_dir / "formation/current.json",
+                {"schema_version": "deepr-formation-v1", "status": "canceled", "stage": "study"},
+            )
 
     # Add an unrelated extra expert that MUST NOT be included in declared manifest receipt
     store.save(ExpertProfile(name="Unrelated Extra Expert", vector_store_id="", domain="Other", provider="local"))
@@ -175,13 +207,32 @@ def test_campaign_status_publication_ineligible_and_unsafe_expert_id_rejected(tm
     store = ExpertStore(base_path=str(experts_root))
     store.save(ExpertProfile(name="Ineligible One", vector_store_id="", domain="Test", provider="local"))
     exp_dir = canonical_expert_dir("Ineligible One", base_path=experts_root)
-    atomic_write_json(exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]})
+    atomic_write_json(
+        exp_dir / "hold/current.json", {"positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]}
+    )
     receipt = build_campaign_receipt(
         {
             "schema_version": CAMPAIGN_MANIFEST_SCHEMA_VERSION,
             "campaign_id": "inelig",
-            "lanes": [{"expert_id": "Ineligible One", "wave": 1, "publication_status": "ineligible", "publication_eligible": False}],
+            "lanes": [
+                {
+                    "expert_id": "Ineligible One",
+                    "wave": 1,
+                    "publication_status": "ineligible",
+                    "publication_eligible": False,
+                }
+            ],
         },
         experts_root=experts_root,
     )
     assert receipt["counts_by_status"]["publication_ineligible"] == 1
+
+    # Traversal or malformed manifest is rejected cleanly before reading experts
+    corrupt_manifest = tmp_path / "corrupt_manifest.json"
+    corrupt_manifest.write_text('{"schema_version": "other/1", "lanes": []}', encoding="utf-8")
+    with pytest.raises(ValueError, match="schema_version"):
+        load_campaign_manifest(corrupt_manifest)
+
+    nonexistent = tmp_path / "missing.json"
+    with pytest.raises(ValueError, match="existing regular file"):
+        load_campaign_manifest(nonexistent)

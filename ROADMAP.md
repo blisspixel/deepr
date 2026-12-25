@@ -1633,6 +1633,26 @@ reliable product, not a four-language architecture diagram.
 
 ## Current Status (v2.51.32)
 
+### Unreleased Local Specialist Waves (#468, #474-#482)
+
+Unreleased work queued for the next release after `v2.51.32` delivers local
+specialist quality and lifecycle reliability across Waves 0-3 (`#467`, `#471`,
+`#468`, `#475`, `#476`, `#477`, `#482`, `#474`, `#478`, `#479`, `#480`, `#481`;
+keeping `#470` Brave Search blocked and `#466` untouched): PDF/XML quality
+guards and bounded exact-ID scholarly lookup (`scholarly_lookup`,
+`scholarly_resolver`), formation failure diagnostics and `--retry-resumable`,
+substantive `[F*]` citation groundedness auditing (`--check-citations`),
+read-only 16-lane `deepr fleet campaign-status` receipts, separate local
+text/image readiness + `smoke-text`/`smoke-image`, pinned native `llama.cpp`
+admission and `$0` completion, `deepr expert retain-nemalo` provenance handoff,
+milestone-only identity reflection (`--preview`/`--milestone`/`--decline`),
+qualified self-described `$0` portrait rendering without silent card side
+effects, and `deepr expert memory-status` (plus Web HTTP routes and 55th MCP
+tool `deepr_expert_memory_status`). Verified at `$0` locally in
+[local-specialist-waves-2026-12-25.md](docs/validation/local-specialist-waves-2026-12-25.md).
+
+### v2.51.32 Baseline
+
 v2.51.32 updates `uv 0.14.0`, `Agent Plugins 1.1.0`, and `MCP 2026-07-28`
 (`Tasks` for long local consults, `notifications/progress`, `idempotency_key`
 deduplication, and `notifications/cancelled`), defaults `deepr_query_expert` to

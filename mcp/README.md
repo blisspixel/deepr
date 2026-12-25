@@ -287,6 +287,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_export_expert_positions` | Export a capped current-positions view with retained source hashes and replacement flags for session start | Free |
 | `deepr_check_expert_independence` | Analyze cross-expert source origin independence, echo corroboration, and version skew (`$0`, read-only) | Free |
 | `deepr_check_retraction_impact` | Compute deterministic ATMS source-retraction blast radius across beliefs, edges, and positions (`$0`, read-only) | Free |
+| `deepr_expert_memory_status` | Read-only `$0` separation of retained corpus, study coverage, draft brief/graph, canonical TKG, and derived wiki state | Free |
 
 ### Task Management Tools
 

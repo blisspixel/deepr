@@ -237,3 +237,9 @@ def test_decline_collision_malformed_card_and_cli_web_parity(tmp_path: Path, mon
     http_stage = http_resp.get_json()["identity_stage"]
     assert cli_status["identity_stage"]["status"] == http_stage["status"] == "declined"
     assert cli_status["identity_stage"]["filed_id"] == http_stage["filed_id"] == "Alpha Ops"
+
+    # Malformed beliefs JSON surfaces corrupt TKG state rather than fabricating zero or raising
+    (dir_b / "beliefs").mkdir(parents=True, exist_ok=True)
+    (dir_b / "beliefs" / "beliefs.json").write_text("{bad", encoding="utf-8")
+    corrupt_tkg_stage = inspect_identity_stage("Beta Ops", directory=dir_b)
+    assert corrupt_tkg_stage["tkg_status"] == "corrupt"

@@ -134,7 +134,13 @@ Audit (optional $0 checks):
 
 | Command / Flag | What it does (`$0` local / offline) |
 | --- | --- |
-| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`) and inspect progress |
+| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`), pass `--retry-resumable`, and inspect progress |
+| `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
+| `deepr expert retain-nemalo NAME --from-json FILE` | Import validated `nemalo-evidence/1` excerpts at `$0` with SHA-256 and `not_revalidated` provenance |
+| `deepr expert profile NAME --preview` / `--milestone` | Preview or reflect optional specialist identity once usable research exists (`--decline` to opt out) |
+| `deepr expert portrait NAME --preview` / `--local` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
+| `deepr capacity readiness` / `smoke-text` / `smoke-image` | Separate local text, image, and native `llama.cpp` readiness checks and `$0` smoke probes |
+| `deepr fleet campaign-status --manifest FILE` | Fold multi-wave specialist lanes into one read-only `deepr-campaign-receipt-v1` handoff |
 | `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
 | `deepr expert brief --delta` | Update only positions whose underlying retained sources changed, recording `REASON_RETIRED` history |
 | `deepr expert knowledge NAME` | Regenerate linked Markdown notebooks without model calls while preserving `authored_notes.md` |
@@ -206,7 +212,7 @@ metered fallback, and a total non-renewing ceiling rather than an open check.
 
 | Class | Current posture |
 | --- | --- |
-| Local Ollama | Preferred for expert setup, maintenance, evaluation, and consultation after endpoint ownership and cloud-disable proof (`$0`, no wallet consumption). |
+| Local Ollama & native `llama.cpp` | Preferred for expert setup, maintenance, evaluation, and consultation after endpoint ownership / cloud-disable proof or pinned `deepr-llama-cpp-launch-v1` admission (`$0`, no wallet consumption). |
 | Plan quota | Visible/read-only. All production plan-quota adapters are currently execution-blocked until process confinement is proven. |
 | Metered API | No automatic fallback. Attended `deepr research --provider openrouter` runs one pinned no-tool completion after a stored key, owner ceiling, wallet credits, and `deepr budget authorize openrouter`. Other metered surfaces, MCP dispatch, and schedules stay blocked. |
 

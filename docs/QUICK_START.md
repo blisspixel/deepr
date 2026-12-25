@@ -278,11 +278,20 @@ the answer with the original passage before relying on its attribution.
 
 ```bash
 deepr expert build "Web Dev Expert"
+deepr expert build "Web Dev Expert" --retry-resumable
+deepr expert memory-status "Web Dev Expert" --json
 ```
 
-Each retry has a new operation record and limits. It retains earlier attempts
+Each retry has a new operation record and limits (`--retry-resumable` reuses
+verified resumable study state cleanly). It retains earlier attempts
 and offers completed study chunks for reuse only when the pinned model, corpus,
-chunk boundaries and prompts match. Existing formed experts require explicit maintenance.
+chunk boundaries and prompts match. `memory-status` inspects retained bytes,
+study coverage, draft briefs/graphs, and canonical TKG status without writing
+or inferring knowledge. Existing formed experts require explicit maintenance.
+
+For verified local library excerpts from `nemalo`, pass a `nemalo-evidence/1`
+export via `deepr expert retain-nemalo "Web Dev Expert" --from-json evidence.json --json`
+to preserve `nemaloevidence2` locators and `not_revalidated` journal status at `$0`.
 
 ### 3. Consult The Expert
 

@@ -283,17 +283,27 @@ class LlamaCppBackend:
         import httpx
 
         with_transport: dict[str, Any] = {"transport": self.transport} if self.transport is not None else {}
-        async with httpx.AsyncClient(
-            timeout=self.timeout, trust_env=False, follow_redirects=False, **with_transport
-        ) as client:
-            response = await client.post(f"{self.receipt.base_url}/v1/chat/completions", json=body)
+        try:
+            async with httpx.AsyncClient(
+                timeout=self.timeout, trust_env=False, follow_redirects=False, **with_transport
+            ) as client:
+                response = await client.post(f"{self.receipt.base_url}/v1/chat/completions", json=body)
+        except httpx.HTTPError as exc:
+            raise LlamaCppAdmissionError(
+                f"llama-server transport failure: {type(exc).__name__}", reason="transport_failed"
+            ) from exc
         if 300 <= response.status_code < 400:
             raise LlamaCppAdmissionError("llama-server redirect refused", reason="redirect_blocked")
         if response.status_code != 200:
             raise LlamaCppAdmissionError(
                 f"llama-server returned HTTP {response.status_code}", reason="completion_failed"
             )
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise LlamaCppAdmissionError(
+                "llama-server completion returned malformed JSON", reason="malformed_response"
+            ) from exc
         if not isinstance(payload, dict):
             raise LlamaCppAdmissionError(
                 "llama-server completion returned non-object JSON", reason="malformed_response"
