@@ -112,6 +112,30 @@ class TestRefresh:
         assert len(store.distinct_origins()) == 1
 
 
+class TestTrustClassification:
+    @pytest.mark.asyncio
+    async def test_unreviewed_web_acquisition_does_not_infer_first_party_trust(self, store):
+        pages = {
+            "https://arxiv.org/abs/fixture-a": _page(_BODY + " abstract"),
+            "https://en.wikipedia.org/wiki/Fixture": _page(_BODY + " encyclopedia"),
+            "https://journal.example/article": _page(_BODY + " journal"),
+        }
+        await acquire_sources(expert_name="E", urls=list(pages), corpus=store, fetch_page=_fetcher(pages))
+        assert store.stats().trust_mix == {"tertiary": 3}
+        assert store.stats().distinct_origins == 3
+
+    @pytest.mark.asyncio
+    async def test_operator_classification_is_explicit_and_refetch_does_not_relabel(self, store):
+        url = "https://publisher.example/article"
+        pages = {url: _page()}
+        await acquire_sources(
+            expert_name="E", urls=[url], corpus=store, fetch_page=_fetcher(pages), trust_class="secondary"
+        )
+        result = await acquire_sources(expert_name="E", urls=[url], corpus=store, fetch_page=_fetcher(pages))
+        assert result.sources[0].status == "unchanged"
+        assert store.stats().trust_mix == {"secondary": 1}
+
+
 class TestFailureIsolation:
     @pytest.mark.asyncio
     async def test_transport_failure_text_cannot_be_retained_as_a_source(self, store):

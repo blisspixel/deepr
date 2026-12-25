@@ -129,13 +129,15 @@ async def acquire_sources(
     urls: list[str],
     corpus: CorpusStore,
     fetch_page: Any,
-    trust_class: str = "secondary",
+    trust_class: str = "tertiary",
 ) -> AcquireResult:
     """Fetch each URL and retain what came back.
 
     ``fetch_page`` is injected (an awaitable url -> page) so this is unit
     testable with no network. One failed URL never aborts the run: a partial
     corpus is more useful than none, and the failures are reported.
+    Web acquisition is not source review; only a deliberate caller-supplied
+    classification can override the conservative default.
     """
     result = AcquireResult(expert_name=expert_name)
     seen: set[str] = set()
