@@ -1647,9 +1647,14 @@ text/image readiness + `smoke-text`/`smoke-image`, pinned native `llama.cpp`
 admission and `$0` completion, `deepr expert retain-nemalo` provenance handoff,
 milestone-only identity reflection (`--preview`/`--milestone`/`--decline`),
 qualified self-described `$0` portrait rendering without silent card side
-effects, and `deepr expert memory-status` (plus Web HTTP routes and 55th MCP
-tool `deepr_expert_memory_status`). Verified at `$0` locally in
-[local-specialist-waves-2026-12-25.md](docs/validation/local-specialist-waves-2026-12-25.md).
+effects, `deepr expert memory-status` (plus Web HTTP routes and `deepr_expert_memory_status`),
+and `#484` cross-project specialist discovery and scoped read-only handoffs
+(`deepr expert discover`, `deepr expert brief-handoff`, 56th MCP tool
+`deepr_expert_discover`, and `evaluate_returning_vs_fresh_study`). Verified at
+`$0` locally in
+[local-specialist-waves-2026-12-25.md](docs/validation/local-specialist-waves-2026-12-25.md)
+and
+[cross-project-specialist-reuse-2026-12-25.md](docs/validation/cross-project-specialist-reuse-2026-12-25.md).
 
 ### v2.51.32 Baseline
 
@@ -3198,7 +3203,7 @@ These features work but APIs or behavior may change:
 - **Native Recon instrument** (v2.11.0): auto-discovery and the structured `deepr-recon-evidence-handoff-v1` contract are available when `recon-tool` is installed. Metered agentic-chat invocation is gated; evidence ingestion remains subject to the explicit local or owned-capacity workflow and belief-write verification gates.
 - **Native Distillr instrument** (v2.12): discovery and free `find_insights` corpus search remain available when `distill-mcp` is installed. Paid ingestion through metered expert chat is gated.
 - **Native Primr instrument** (v2.12): discovery and free `quick_lookup` context remain available when `primr-mcp` is installed. Paid deep-dives through metered expert chat are gated.
-- **MCP server**: Functional with 55 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. The optional MCP Tasks extension shipped in v2.51.19 (#367) with durable SQLite storage and authorization binding, and runs local `$0` `deepr_consult_experts` tasks (#455) alongside `notifications/progress` and `idempotency_key` deduplication; deprecated sampling/roots/logging features remain unadvertised, and production metered `deepr_research` / `deepr_agentic_research` remain blocked.
+- **MCP server**: Functional with 56 tools. Dual-era protocol support landed in v2.41.0: modern `2026-07-28` stateless requests (per-request `_meta` negotiation, mandatory `server/discover`, `resultType`/cache envelopes, `subscriptions/listen`, spec header validation and Origin enforcement on Streamable HTTP) alongside the legacy `initialize` handshake for `2025-06-18`/`2025-03-26`/`2024-11-05` clients. The optional MCP Tasks extension shipped in v2.51.19 (#367) with durable SQLite storage and authorization binding, and runs local `$0` `deepr_consult_experts` tasks (#455) alongside `notifications/progress` and `idempotency_key` deduplication; deprecated sampling/roots/logging features remain unadvertised, and production metered `deepr_research` / `deepr_agentic_research` remain blocked.
 - **Agentic expert chat**: metered dispatch is gated pending the P1
   per-call lifecycle, output-ceiling, parent-budget, and session-serialization
   contract. Local and explicit plan MCP query remains available as a read-only
@@ -3220,7 +3225,7 @@ These features work but APIs or behavior may change:
 - Read-only and derived expert surfaces: stored beliefs, gaps, contradictions, loop status, memory cards, handoffs, health audits, validation, exports, and local/plan consultation. Metered learning, chat, unsafe lifecycle mutation, and paid portraits remain gated; local portrait generation works.
 - Expert skill inventory and scaffolding: 7 built-in skills with Python and MCP metadata and three-tier storage. Skill execution remains quarantined.
 - Conversations API for browsing stored sessions. Resuming with a new metered turn remains gated.
-- MCP server with 55 tools, persistence, security, multi-runtime configs
+- MCP server with 56 tools, persistence, security, multi-runtime configs
 - Web dashboard (12 pages: overview, research studio, research live, results library, result detail, expert hub, expert profile, cost intelligence, models & benchmarks, trace explorer, help, settings). Protected launches gate the application shell on a read-only authenticated probe, keep the shared HTTP and Socket.IO token within the browser session, and distinguish rejected credentials, missing server authentication, and an unreachable server.
 - CLI trace flags (`--explain`, `--timeline`, `--full-trace`)
 - Output modes (`--verbose`, `--json`, `--quiet`)

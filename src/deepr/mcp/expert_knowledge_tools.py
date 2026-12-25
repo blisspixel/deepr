@@ -11,6 +11,7 @@ from deepr.experts.beliefs import BeliefStore
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.conversation_search import search_conversations
 from deepr.experts.corpus_store import CorpusStore
+from deepr.experts.cross_project_reuse import discover_reusable_specialists
 from deepr.experts.expert_layout import part_in
 from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
@@ -314,6 +315,25 @@ KNOWLEDGE_TOOL_SCHEMAS: tuple[ToolSchema, ...] = (
         category="experts",
         cost_tier="free",
     ),
+    ToolSchema(
+        name="deepr_expert_discover",
+        description=(
+            "Discover existing domain specialists by declared field, scope, open questions, retained evidence, "
+            "freshness, limitations, and deliverables ($0, read-only; never auto-creates experts)."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "query": {"type": "string", "minLength": 1, "description": "Domain or question query"},
+                "scope_filter": {"type": "string", "description": "Optional declared scope filter"},
+                "max_results": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+            },
+            "required": ["query"],
+        },
+        category="experts",
+        cost_tier="free",
+    ),
 )
 
 
@@ -325,6 +345,43 @@ def _error(
     retryable: bool = False,
 ) -> dict[str, Any]:
     return {"error_code": error_code, "category": category, "retryable": retryable, "message": message}
+
+
+async def discover_domain_specialists(
+    store: ExpertStore,
+    *,
+    query: Any = "",
+    scope_filter: Any = None,
+    max_results: Any = 10,
+) -> dict[str, Any]:
+    """Discover existing domain specialists by declared field/scope/evidence ($0, read-only)."""
+    cleaned = str(query or "").strip() if isinstance(query, str) else ""
+    if not cleaned:
+        return _error("INVALID_REQUEST", "query must be a non-empty string", category="validation")
+    if isinstance(max_results, bool):
+        return _error("INVALID_REQUEST", "max_results must be an integer", category="validation")
+    try:
+        limit = int(max_results)
+    except (TypeError, ValueError):
+        return _error("INVALID_REQUEST", "max_results must be an integer", category="validation")
+    if not 1 <= limit <= 50:
+        return _error("INVALID_REQUEST", "max_results must be between 1 and 50", category="validation")
+    if scope_filter is not None and not isinstance(scope_filter, str):
+        return _error("INVALID_REQUEST", "scope_filter must be a string", category="validation")
+
+    def _run() -> dict[str, Any]:
+        return discover_reusable_specialists(
+            cleaned,
+            experts_root=store.base_path,
+            scope_filter=scope_filter,
+            max_results=limit,
+        )
+
+    try:
+        return await asyncio.to_thread(_run)
+    except (OSError, ValueError) as exc:
+        logger.warning("Specialist discovery failed: %s", exc)
+        return _error("DISCOVERY_FAILED", "Discovering domain specialists failed safely.")
 
 
 async def get_expert_memory_status(store: ExpertStore, *, expert_name: str = "") -> dict[str, Any]:
@@ -753,6 +810,7 @@ def knowledge_tool_dispatch(
         "deepr_check_expert_independence": lambda args: check_expert_independence(store, **args),
         "deepr_check_retraction_impact": lambda args: check_retraction_impact(store, **args),
         "deepr_expert_memory_status": lambda args: get_expert_memory_status(store, **args),
+        "deepr_expert_discover": lambda args: discover_domain_specialists(store, **args),
     }
 
 
@@ -760,6 +818,7 @@ __all__ = [
     "KNOWLEDGE_TOOL_SCHEMAS",
     "check_expert_independence",
     "check_retraction_impact",
+    "discover_domain_specialists",
     "export_expert_positions",
     "get_expert_history_diff",
     "get_expert_history_pack",

@@ -98,6 +98,7 @@ _FIXED_TOOL_COST_ESTIMATES_USD = {
     "deepr_export_expert_positions": 0.0,
     "deepr_check_expert_independence": 0.0,
     "deepr_check_retraction_impact": 0.0,
+    "deepr_expert_discover": 0.0,
     "deepr_expert_memory_status": 0.0,
     "deepr_fork_expert_conversation": 0.0,
     "deepr_expert_conversation_tree": 0.0,
@@ -592,10 +593,10 @@ def authorize_scoped_mcp_tool_call(
             )
     if context.expert_allowlist:
         allowed_experts = set(context.expert_allowlist)
-        if tool_name == "deepr_list_experts":
+        if tool_name in {"deepr_list_experts", "deepr_expert_discover"}:
             return ScopedMCPAuthzDecision(
                 allowed=False,
-                reason="Expert-scoped keys cannot list every expert",
+                reason="Expert-scoped keys cannot list or discover across every expert",
                 error_code="EXPERT_SCOPE_REQUIRED",
                 requested_experts=requested_experts,
             )

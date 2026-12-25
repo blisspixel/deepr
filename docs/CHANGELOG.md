@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only cross-project specialist discovery, fail-closed scoped brief handoff,
+  and returning-vs-fresh baseline comparison (`src/deepr/experts/cross_project_reuse.py`,
+  `deepr expert discover`, `deepr expert brief-handoff`, and 56th MCP tool
+  `deepr_expert_discover` with `ToolCategory.SENSITIVE` and `expert_allowlist`
+  isolation) enabling single-specialist reuse across harnesses without duplicating
+  experts or mutating canonical state (#484).
 - Local readiness probes and bounded `$0` smoke commands (`deepr capacity readiness`,
   `smoke-text`, `smoke-image`, and read-only Web `GET /api/capacity/local-readiness`
   omitting private host paths) separating text, image, and GPU occupancy state
