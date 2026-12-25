@@ -12,8 +12,47 @@ from flask import Flask, jsonify, request
 from deepr.experts.dashboard_telemetry import build_expert_dashboard_telemetry
 from deepr.experts.loop_status_rollup import build_loop_status_rollup
 from deepr.experts.profile_store import ExpertStore
+from deepr.utils.security import is_contained_path
 from deepr.web.expert_handoff_api import register_expert_handoff_api
 from deepr.web.expert_v2_api import register_expert_v2_api
+
+
+def _register_campaign_status_route(app: Flask, experts_dir: Path, logger: logging.Logger) -> None:
+    """Register strictly read-only $0 campaign receipt endpoint (never launches workers)."""
+
+    @app.route("/api/fleet/campaign-status", methods=["GET"])
+    def get_fleet_campaign_status():
+        from deepr.config import runtime_data_path
+        from deepr.experts.campaign_receipt import build_campaign_receipt, load_campaign_manifest
+
+        raw_manifest = str(request.args.get("manifest") or "").strip()
+        if not raw_manifest or "/" in raw_manifest or "\\" in raw_manifest or ".." in raw_manifest:
+            return jsonify({"error": "Query parameter 'manifest' must be a filename under campaigns/."}), 400
+        campaigns_dir = runtime_data_path("campaigns").resolve()
+        candidate = (campaigns_dir / raw_manifest).resolve()
+        if not is_contained_path(candidate, campaigns_dir):
+            return jsonify({"error": "Invalid campaign manifest path."}), 400
+        if not candidate.is_file():
+            return jsonify({"error": "Campaign manifest not found."}), 404
+        try:
+            manifest = load_campaign_manifest(candidate)
+            wave_raw = request.args.get("wave")
+            wave_filter = int(wave_raw) if wave_raw else None
+            status_filter = str(request.args.get("status") or "").strip() or None
+            receipt = build_campaign_receipt(
+                manifest,
+                experts_root=experts_dir,
+                include_private_paths=False,
+                wave_filter=wave_filter,
+                status_filter=status_filter,
+            )
+            return jsonify(receipt)
+        except ValueError as exc:
+            logger.warning("Invalid campaign status request %s: %s", raw_manifest, exc)
+            return jsonify({"error": "Invalid campaign manifest or filter."}), 400
+        except Exception as exc:
+            logger.error("Error computing campaign status %s: %s", raw_manifest, exc)
+            return jsonify({"error": "Internal server error"}), 500
 
 
 def register_expert_loop_status_api(
@@ -61,6 +100,7 @@ def register_expert_read_apis(
 ) -> None:
     """Register read-only expert state API routes."""
     register_expert_loop_status_api(app, experts_dir, decode_expert_name, safe_int, max_query_limit, logger)
+    _register_campaign_status_route(app, experts_dir, logger)
     register_expert_handoff_api(app, experts_dir, decode_expert_name, safe_int, max_query_limit, logger)
     from deepr.web.expert_formation_api import register_expert_formation_api
 

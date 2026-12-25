@@ -23,6 +23,11 @@ from deepr.experts.corpus_search import interleave_by_arm, run_search_plan
 from deepr.experts.corpus_store import CorpusStore, content_hash
 from deepr.experts.evidence_graph import build_graph, render_graph
 from deepr.experts.expert_layout import part_in
+from deepr.experts.formation_diagnostics import (
+    FormationCoverageRequirements,
+    classify_formation_failure,
+    preflight_formation,
+)
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.loop_lock import expert_verb_lock
 from deepr.experts.notebook import NOTEBOOK_MARKER, build_notebook
@@ -549,6 +554,40 @@ def _write_review(run: FormationRun) -> None:
     atomic_write_text(run.run_dir / "review.md", "\n".join(lines))
 
 
+def _enforce_preflight_requirements(
+    run: FormationRun,
+    profile: Any,
+    corpus: CorpusStore,
+    limits: FormationLimits,
+    backend: Any,
+    requirements: FormationCoverageRequirements | None,
+) -> None:
+    preflight = preflight_formation(
+        profile.name,
+        corpus,
+        max_corpus_chars=limits.max_corpus_chars,
+        chunk_chars=int(getattr(backend, "chunk_chars", 14_000) or 14_000),
+        requirements=requirements,
+    )
+    run.state["preflight"] = preflight
+    run.artifact("preflight.json", preflight)
+    if requirements is not None and not preflight["requirements_met"]:
+        raise ValueError("; ".join(preflight["refusal_reasons"]))
+
+
+def _finalize_formation_outcome(run: FormationRun) -> None:
+    if run.state.get("status") == "research_complete":
+        run.state["failure_category"] = "none"
+        return
+    failure = classify_formation_failure(run.state, run_dir=run.run_dir)
+    run.state["failure_category"] = failure["category"]
+    run.state["failure_missing_fields"] = failure["missing_fields"]
+    run.state["failed_chunks"] = failure["failed_chunks"]
+    run.state["prior_brief_intact"] = any(
+        k.endswith("hold/current.json") and v is not None for k, v in (run.state.get("prior_artifacts") or {}).items()
+    )
+
+
 async def form_expert(
     profile: Any,
     backend: Any,
@@ -557,10 +596,13 @@ async def form_expert(
     on_progress: Any = None,
     discover: bool = True,
     refresh_sources: bool = False,
+    requirements: FormationCoverageRequirements | None = None,
 ) -> dict[str, Any]:
     """Develop an unformed local profile through one attended bounded operation."""
     limits = limits or FormationLimits()
     limits.validate()
+    if requirements is not None:
+        requirements.validate()
     if not str(backend.capacity_source).startswith("local:"):
         raise ValueError("Initial formation requires owned local capacity; paid and plan execution are not enabled")
     directory = canonical_expert_dir(profile.name)
@@ -581,6 +623,7 @@ async def form_expert(
                 await run.preflight()
                 cleanup_eligible = True
                 corpus = await _formation_corpus(run, discover=discover, refresh_sources=refresh_sources)
+                _enforce_preflight_requirements(run, profile, corpus, limits, backend, requirements)
                 study, brief = await _study_and_brief(run, corpus)
                 _publish_foundation(run, corpus, study, brief)
                 run.state.update(
@@ -602,6 +645,7 @@ async def form_expert(
             note = "Formation elapsed-time limit exhausted" if isinstance(error, TimeoutError) else str(error)
             run.state.update(status="incomplete", error_type=type(error).__name__, progress=note[:500])
         finally:
+            _finalize_formation_outcome(run)
             run.save()
             _write_review(run)
             from deepr.backends.local import release_local_model

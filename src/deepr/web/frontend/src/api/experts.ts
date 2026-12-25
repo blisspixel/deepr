@@ -1,5 +1,6 @@
 import apiClient from './client'
 import type {
+  CampaignReceipt,
   Claim,
   ConversationSummary,
   DecisionRecord,
@@ -92,6 +93,12 @@ export const expertsApi = {
       if (error instanceof ApiRequestError && error.status === 404) return null
       throw error
     }
+  },
+  getCampaignStatus: async (manifest: string, params?: { wave?: number; status?: string }) => {
+    const response = await apiClient.get<CampaignReceipt>('/fleet/campaign-status', {
+      params: { manifest, ...params },
+    })
+    return response.data
   },
   list: async () => {
     const response = await apiClient.get<{ experts: Expert[] }>('/experts')

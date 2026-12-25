@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json as _json
 
 import click
 
@@ -12,7 +13,9 @@ from deepr.cli.commands.semantic.local_expert import build_command, local_format
 from deepr.cli.commands.semantic.study_backend import build_study_backend
 from deepr.cli.companion import companion_work, print_companion
 from deepr.cli.validation import ExpertNotFound
+from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.formation import FormationLimits, form_expert, read_formation_state
+from deepr.experts.formation_diagnostics import FormationCoverageRequirements, preflight_formation
 from deepr.experts.profile import ExpertStore
 
 
@@ -24,6 +27,7 @@ def build_local_expert(
     limits: FormationLimits | None = None,
     refresh_sources: bool = False,
     fresh_default: bool = False,
+    requirements: FormationCoverageRequirements | None = None,
 ):
     limits = limits or FormationLimits()
     limits.validate()
@@ -43,6 +47,7 @@ def build_local_expert(
                 limits=limits,
                 discover=discover,
                 refresh_sources=refresh_sources,
+                requirements=requirements,
                 on_progress=lambda note: status.update(note) if status else click.echo(f"  {note}"),
             )
         )
@@ -56,8 +61,10 @@ def build_local_expert(
             max_minutes=limits.max_elapsed_seconds // 60,
             max_corpus_chars=limits.max_corpus_chars,
         )
+        category = result.get("failure_category")
+        cat_note = f"\nFailure category: {category}." if category else ""
         raise click.ClickException(
-            f"{result['progress'].rstrip('.')}. Completed evidence was retained for inspection.\nResume with: {command}"
+            f"{result['progress'].rstrip('.')}. Completed evidence was retained for inspection.{cat_note}\nResume with: {command}"
         )
     click.echo(f"Knowledge: {result['knowledge_index']}")
     click.echo("Research foundation built. Practical advice and currentness still require review.")
@@ -71,12 +78,22 @@ def build_local_expert(
 @click.option(
     "--refresh-sources", is_flag=True, help="Explicitly reacquire sources instead of reusing verified acquisition"
 )
+@click.option("--min-sources", type=click.IntRange(0, 100), default=0, help="Opt-in minimum selected source records")
+@click.option("--min-work-roots", type=click.IntRange(0, 100), default=0, help="Opt-in minimum distinct work roots")
+@click.option("--require-cross-source", is_flag=True, help="Fail closed if fewer than 2 selected sources exist")
+@click.option("--preflight", is_flag=True, help="Report $0 corpus/chunk preflight coverage without running model calls")
+@click.option("--json", "as_json", is_flag=True, help="With --preflight, emit JSON preflight receipt")
 @local_formation_options
 def expert_build(
     name: str,
     local_model: str | None,
     no_discovery: bool,
     refresh_sources: bool,
+    min_sources: int,
+    min_work_roots: int,
+    require_cross_source: bool,
+    preflight: bool,
+    as_json: bool,
     max_minutes: int,
     max_corpus_chars: int,
 ):
@@ -89,11 +106,42 @@ def expert_build(
     if profile is None:
         raise ExpertNotFound(name)
     try:
+        requirements = FormationCoverageRequirements(
+            min_sources=min_sources,
+            min_work_roots=min_work_roots,
+            require_cross_source=require_cross_source,
+        )
+        requirements.validate()
+        if preflight:
+            report = preflight_formation(
+                profile.name,
+                CorpusStore(profile.name),
+                max_corpus_chars=max_corpus_chars,
+                requirements=requirements,
+            )
+            if as_json:
+                click.echo(_json.dumps(report, indent=2, sort_keys=True))
+            else:
+                click.echo(
+                    f"Preflight {profile.name}: {report['readable_records']}/{report['eligible_records']} readable, "
+                    f"{report['selected_records']} selected ({report['selected_bytes']} bytes), "
+                    f"{report['lens_chunk_plan']['total_planned_calls']} planned model calls ($0)."
+                )
+                if not report["requirements_met"]:
+                    click.echo("Refusal reasons: " + "; ".join(report["refusal_reasons"]))
+            if not report["requirements_met"]:
+                raise click.ClickException("; ".join(report["refusal_reasons"]))
+            return
         if refresh_sources and no_discovery:
             raise ValueError("--refresh-sources and --no-discovery cannot be combined")
         limits = FormationLimits(max_elapsed_seconds=max_minutes * 60, max_corpus_chars=max_corpus_chars)
         build_local_expert(
-            profile, model=local_model, discover=not no_discovery, limits=limits, refresh_sources=refresh_sources
+            profile,
+            model=local_model,
+            discover=not no_discovery,
+            limits=limits,
+            refresh_sources=refresh_sources,
+            requirements=requirements if (min_sources or min_work_roots or require_cross_source) else None,
         )
     except (OSError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc

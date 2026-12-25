@@ -845,3 +845,42 @@ export interface ExpertHistoryDiffResponse {
     positions_removed?: number
   }
 }
+
+export interface CampaignLaneReceipt {
+  expert_id: string
+  wave: number
+  role: string
+  status: string
+  stage: string
+  publication_eligible: boolean
+  independently_reviewed: boolean
+  corpus_at_study: { source_count: number; cited_source_count: number }
+  corpus_current: { active_source_count: number; distinct_origins: number; drifted_since_study: boolean }
+  coverage: { findings: number; grounded_findings: number; cross_source_findings: number; failed_anchors: number }
+  advisory_citation_check: {
+    checked_pairs: number
+    supported_count: number
+    unsupported_count: number
+    unverified_count: number
+  }
+  cost_usd: number
+  updated_at: string
+  authored_notes_preserved: boolean
+  artifact_refs: string[]
+  state_errors: string[]
+  diagnostic_note: string
+}
+
+export interface CampaignReceipt {
+  schema_version: string
+  campaign_id: string
+  title: string
+  read_only: boolean
+  launches_workers: boolean
+  cost_usd: number
+  declared_lanes: number
+  returned_lanes: number
+  counts_by_status: Record<string, number>
+  waves: Record<string, { declared: number; completed: number; incomplete_or_missing: number; stale: number }>
+  lanes: CampaignLaneReceipt[]
+}

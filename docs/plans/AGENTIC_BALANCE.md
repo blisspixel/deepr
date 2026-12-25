@@ -518,6 +518,17 @@ permissions, or call an external side-effecting tool.
   export-scope filtering, quoted-vs-inferred labeling, and JSON Canvas 1.0
   form conformance without model calls, live refresh, external embeds, or
   tested-consumer claims.
+- Formation coverage & diagnostics (`src/deepr/experts/formation_diagnostics.py`,
+  #475) compute deterministic corpus denominators, readable source counts,
+  typed failure categories, and corpus/model-pinned resume eligibility without
+  model calls, disguised rebuilds, or fabricated failure causes. Substantive
+  citation audits (`src/deepr/experts/citation_evidence_audit.py`, #476)
+  separate headings/bibliography/abstentions from factual claim sentences and
+  flag structural risks (dated categorical claims, correlation-to-causation,
+  same-work echo, missing delivered anchors) strictly as non-authoritative
+  advisory review aids; independent semantic review remains unperformed.
+  Campaign review receipts (`src/deepr/experts/campaign_receipt.py`, #477) fold
+  read-only artifacts over declared manifest lanes without launching workers.
 
 ## Sources
 

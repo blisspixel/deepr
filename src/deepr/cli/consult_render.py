@@ -70,6 +70,28 @@ def _grounds(
         _text(console, "These are selected stored grounds; answer-level citation review is unassessed.")
 
 
+def _evidence_audit_section(console: Console, audit: dict[str, Any] | None) -> None:
+    if not isinstance(audit, dict):
+        return
+    counts = audit.get("counts") if isinstance(audit.get("counts"), dict) else {}
+    gaps = list(audit.get("highest_risk_gaps") or [])
+    if not counts and not gaps:
+        return
+    _section(console, "Citation & Evidence Audit")
+    _text(
+        console,
+        f"Claim units: {counts.get('eligible_factual_claims', 0)} factual, "
+        f"{counts.get('actually_assessed', 0)} assessed ({counts.get('supported', 0)} supported, "
+        f"{counts.get('unsupported', 0)} unsupported, {counts.get('unassessed', 0)} unassessed); "
+        f"{counts.get('non_claim_structure_excluded', 0)} heading/metadata line(s) excluded; "
+        f"{counts.get('abstention_statements', 0)} abstention(s) preserved.",
+    )
+    for gap in gaps[:4]:
+        _text(
+            console, f"Risk gap ({gap.get('kind', 'unknown')} x{gap.get('count', 1)}): {gap.get('review_action', '')}"
+        )
+
+
 def _support(console: Console, perspectives: list[dict[str, Any]]) -> None:
     _section(console, "Support")
     if not perspectives:
@@ -195,6 +217,7 @@ def render_consult(payload: dict[str, Any], console: Console, *, citation_style:
         answer_citations=payload.get("answer_citations"),
         citation_checks=payload.get("answer_citation_checks"),
     )
+    _evidence_audit_section(console, payload.get("citation_evidence_audit"))
     _support(console, perspectives)
     _currency(console, payload)
     _pushback(console, payload)
