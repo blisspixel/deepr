@@ -12,7 +12,7 @@ pytest.importorskip("flask")
 
 from flask import Flask, jsonify
 
-from deepr.web.expert_loop_status_api import register_expert_loop_status_api
+from deepr.web.expert_loop_status_api import register_expert_loop_status_api, register_expert_read_apis
 
 
 def _safe_int(value, default: int) -> int:
@@ -99,3 +99,58 @@ def test_loop_status_route_uses_decode_error():
 
     assert resp.status_code == 400
     assert resp.get_json() == {"error": "bad name: bad"}
+
+
+def test_fleet_campaign_status_route_validates_filenames_and_filters(tmp_path: Path, monkeypatch):
+    import json
+
+    from deepr.experts.campaign_receipt import CAMPAIGN_MANIFEST_SCHEMA_VERSION
+    from deepr.experts.profile import ExpertProfile, ExpertStore
+
+    experts_root = tmp_path / "experts"
+    ExpertStore(base_path=str(experts_root)).save(
+        ExpertProfile(name="Wave Spec", vector_store_id="", domain="Testing", provider="local")
+    )
+    runtime_root = tmp_path / "runtime"
+    campaigns_dir = runtime_root / "campaigns"
+    campaigns_dir.mkdir(parents=True)
+    (campaigns_dir / "valid.json").write_text(
+        json.dumps(
+            {
+                "schema_version": CAMPAIGN_MANIFEST_SCHEMA_VERSION,
+                "campaign_id": "test-campaign",
+                "lanes": [{"expert_id": "Wave Spec", "wave": 1}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("deepr.config.runtime_data_path", lambda *parts: runtime_root.joinpath(*parts))
+
+    app = Flask(__name__)
+    register_expert_read_apis(
+        app,
+        experts_root,
+        _decode_name,
+        _safe_int,
+        1000,
+        logging.getLogger(__name__),
+    )
+    app.config.update(TESTING=True)
+    tc = app.test_client()
+
+    ok = tc.get("/api/fleet/campaign-status?manifest=valid.json")
+    assert ok.status_code == 200
+    body = ok.get_json()
+    assert body["declared_lanes"] == 1
+    assert body["read_only"] is True
+    assert body["launches_workers"] is False
+
+    for bad_name in ("", "../valid.json", "sub/valid.json", "dot..dot.json", "bad.txt"):
+        resp = tc.get(f"/api/fleet/campaign-status?manifest={bad_name}")
+        assert resp.status_code == 400
+
+    missing = tc.get("/api/fleet/campaign-status?manifest=missing.json")
+    assert missing.status_code == 404
+
+    bad_wave = tc.get("/api/fleet/campaign-status?manifest=valid.json&wave=abc")
+    assert bad_wave.status_code == 400
