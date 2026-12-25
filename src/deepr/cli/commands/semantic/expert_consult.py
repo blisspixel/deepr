@@ -497,6 +497,14 @@ def _attach_advisory_citation_checks(payload: dict[str, Any], *, local_model: st
             checker_label=f"local:{checker_model}",
         )
     )
+    from deepr.experts.citation_evidence_audit import audit_substantive_citations
+
+    payload["citation_evidence_audit"] = audit_substantive_citations(
+        answer,
+        manifest,
+        user_prompt=user_prompt,
+        advisory_checks=payload["answer_citation_checks"],
+    )
 
 
 def _emit_consult_result(

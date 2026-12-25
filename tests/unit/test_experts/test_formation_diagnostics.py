@@ -1,0 +1,175 @@
+"""Offline synthetic tests for #475 formation preflight, typed failures, and pinned resume."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from click.testing import CliRunner
+
+from deepr.cli.main import cli
+from deepr.experts.corpus_store import CorpusStore
+from deepr.experts.formation_diagnostics import (
+    FormationCoverageRequirements,
+    build_formation_status_receipt,
+    preflight_formation,
+)
+from deepr.experts.paths import canonical_expert_dir
+from deepr.experts.profile import ExpertProfile, ExpertStore
+from deepr.experts.study_checkpoint import identity, material_identity
+from deepr.utils.atomic_io import atomic_write_json
+
+_BODY = (
+    "Synthetic scientific evidence text with enough sentences to pass readability validation and serve as a real "
+    "source record inside a controlled formation fixture. "
+) * 4
+
+
+def _make_expert(tmp_path, monkeypatch, name: str) -> tuple[ExpertProfile, CorpusStore]:
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+    store = ExpertStore()
+    profile = ExpertProfile(name=name, vector_store_id="", domain="Testing", provider="local", model="qwen3.8:27b")
+    store.save(profile)
+    corpus = CorpusStore(name, storage_dir=canonical_expert_dir(name) / "corpus")
+    return profile, corpus
+
+
+class TestPreflightAndRequirements:
+    def test_zero_eligible_sources_fails_closed(self, tmp_path, monkeypatch):
+        _, corpus = _make_expert(tmp_path, monkeypatch, "Zero Sources")
+        report = preflight_formation("Zero Sources", corpus)
+        assert report["eligible_records"] == 0
+        assert report["readable_records"] == 0
+        assert report["requirements_met"] is False
+        assert "zero_eligible_readable_sources" in report["refusal_reasons"]
+
+    def test_one_source_eight_records_and_opt_in_cross_source_gate(self, tmp_path, monkeypatch):
+        _, corpus = _make_expert(tmp_path, monkeypatch, "Narrow Origin")
+        for idx in range(8):
+            corpus.add(
+                f"{_BODY} Record {idx} https://doi.org/10.1000/rec-{idx}",
+                origin_key="url:single-publisher.example",
+                title=f"Doc {idx}",
+                url=f"https://single-publisher.example/{idx}",
+                trust_class="tertiary",
+            )
+        default_preflight = preflight_formation("Narrow Origin", corpus)
+        assert default_preflight["eligible_records"] == 8
+        assert default_preflight["distinct_origins"] == 1
+        assert default_preflight["requirements_met"] is True
+
+        strict_preflight = preflight_formation(
+            "Narrow Origin",
+            corpus,
+            max_corpus_chars=1000,
+            requirements=FormationCoverageRequirements(min_sources=6, min_work_roots=6, require_cross_source=True),
+        )
+        assert strict_preflight["selected_records"] < 8
+        assert strict_preflight["omitted_records"] > 0
+        assert strict_preflight["requirements_met"] is False
+
+
+class TestTypedFailuresAndPinnedResume:
+    def test_21_of_21_chunks_plus_insufficient_brief_preserves_prior_brief(self, tmp_path, monkeypatch):
+        name = "Brief Fail Expert"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " alpha", origin_key="url:a.example", title="A", trust_class="tertiary")
+        exp_dir = canonical_expert_dir(name)
+        prior_brief = {"orientation": "Existing brief", "positions": [{"question": "Q", "stance": "S", "supported_by": ["f1"]}]}
+        atomic_write_json(exp_dir / "hold/current.json", prior_brief)
+
+        op_id = uuid.uuid4().hex
+        run_dir = exp_dir / "formation/runs" / op_id
+        atomic_write_json(
+            exp_dir / "formation/current.json",
+            {
+                "schema_version": "deepr-formation-v1",
+                "operation_id": op_id,
+                "expert": name,
+                "model": "qwen3.8:27b",
+                "model_contract": {"digest": "a" * 64},
+                "status": "incomplete",
+                "stage": "perspective",
+                "progress": "Formation brief did not produce its required evidence",
+                "updated_at": datetime.now(UTC).isoformat(),
+                "model_calls": 22,
+                "limitations": [],
+            },
+        )
+        atomic_write_json(run_dir / "study.json", {"totals": {"findings": 10, "grounded_findings": 8}})
+
+        receipt = build_formation_status_receipt(name, directory=exp_dir)
+        assert receipt["failure_category"] == "brief_evidence_requirement"
+        assert receipt["prior_brief_intact"] is True
+        assert "positions citing grounded study findings" in receipt["missing_requirements"]
+        assert receipt["coverage"]["zero_cross_source_note"]
+
+    def test_11_of_12_chunks_identifies_missing_chunk_and_blocks_disguised_corpus_change(self, tmp_path, monkeypatch):
+        name = "Partial Study Expert"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " one", origin_key="url:one.example", title="One", trust_class="tertiary")
+        exp_dir = canonical_expert_dir(name)
+        op_id = uuid.uuid4().hex
+        run_dir = exp_dir / "formation/runs" / op_id
+        material = material_identity(corpus.load_study_material(max_chars=120_000, packing="append_stable"))
+        prompts = {f"chunk-{idx:02d}": "b" * 64 for idx in range(12)}
+        atomic_write_json(
+            run_dir / "study-chunks/manifest.json",
+            {
+                "schema_version": "deepr-study-chunks-v1",
+                "contract": {"material": material, "chunk_chars": 14_000},
+                "contract_id": identity({"material": material, "chunk_chars": 14_000}),
+                "prompts": prompts,
+            },
+        )
+        for idx in range(11):
+            atomic_write_json(run_dir / f"study-chunks/chunk-{idx:02d}.json", {"chunk_id": f"chunk-{idx:02d}"})
+        atomic_write_json(
+            exp_dir / "formation/current.json",
+            {
+                "schema_version": "deepr-formation-v1",
+                "operation_id": op_id,
+                "expert": name,
+                "model": "qwen3.8:27b",
+                "model_contract": {"digest": "c" * 64},
+                "status": "incomplete",
+                "stage": "study",
+                "progress": "Study incomplete after chunk 11",
+                "updated_at": datetime.now(UTC).isoformat(),
+                "model_calls": 11,
+                "limitations": [],
+            },
+        )
+
+        receipt = build_formation_status_receipt(name, directory=exp_dir, model="qwen3.8:27b")
+        assert receipt["failure_category"] == "incomplete_lens"
+        assert receipt["failed_chunks"] == ["chunk-11"]
+        assert receipt["resume_plan"]["eligible"] is True
+        assert receipt["resume_plan"]["reusable_chunks"] == 11
+        assert receipt["resume_plan"]["missing_chunks"] == ["chunk-11"]
+
+        # Mutate corpus -> disguised resume MUST fail closed!
+        corpus.add(_BODY + " new source added", origin_key="url:two.example", title="Two", trust_class="tertiary")
+        changed_receipt = build_formation_status_receipt(name, directory=exp_dir, model="qwen3.8:27b")
+        assert changed_receipt["resume_plan"]["eligible"] is False
+        assert changed_receipt["resume_plan"]["corpus_pin_matches"] is False
+
+    def test_cli_status_and_preflight_agree_with_zero_network(self, tmp_path, monkeypatch):
+        name = "CLI Parity Expert"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " parity", origin_key="url:p.example", title="Parity", trust_class="tertiary")
+
+        runner = CliRunner()
+        res_preflight = runner.invoke(cli, ["expert", "build", name, "--preflight", "--json"])
+        assert res_preflight.exit_code == 0, res_preflight.output
+        preflight_payload = json.loads(res_preflight.output)
+        assert preflight_payload["cost_usd"] == 0.0
+        assert preflight_payload["eligible_records"] == 1
+
+        res_status = runner.invoke(cli, ["expert", "status", name, "--json"])
+        assert res_status.exit_code == 0, res_status.output
+        status_payload = json.loads(res_status.output)
+        assert status_payload["formation_diagnostics"]["preflight"]["eligible_records"] == 1

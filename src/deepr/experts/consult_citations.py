@@ -340,5 +340,13 @@ def finalize_synthesis_response(
         "context_delivery": context_delivery_builder(system_prompt, user_prompt, delivery_manifest),
     }
     if aliases:
-        payload["answer_citations"] = audit_answer_citations(str(admitted.get("text", "")), delivery_manifest)
+        from deepr.experts.citation_evidence_audit import audit_substantive_citations
+
+        answer_text = str(admitted.get("text", ""))
+        payload["answer_citations"] = audit_answer_citations(answer_text, delivery_manifest)
+        payload["citation_evidence_audit"] = audit_substantive_citations(
+            answer_text,
+            delivery_manifest,
+            user_prompt=user_prompt,
+        )
     return payload

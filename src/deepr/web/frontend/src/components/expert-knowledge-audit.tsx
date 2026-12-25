@@ -64,6 +64,12 @@ export function ExpertKnowledgeAudit({ name }: { name: string }) {
     queryFn: () => expertsApi.getPlaybooks(encodedName),
   })
 
+  const memoryStatusQuery = useQuery({
+    queryKey: ['expert-memory-status', name],
+    queryFn: () => expertsApi.getMemoryStatus(encodedName),
+    retry: false,
+  })
+
   const historyPackQuery = useQuery({
     queryKey: ['expert-history-pack', name, submittedAsOf],
     queryFn: () => expertsApi.getHistoryPack(encodedName, { as_of: submittedAsOf ?? '', limit: 25 }),
@@ -111,6 +117,46 @@ export function ExpertKnowledgeAudit({ name }: { name: string }) {
         </span>
         <span>Structural linting, S3 procedural playbooks, and strict S2 point-in-time replay.</span>
       </div>
+
+      {/* Section 0: Draft Formation vs Canonical TKG Separation */}
+      {memoryStatusQuery.data && (
+        <section aria-labelledby="memory-separation-heading" className="rounded-lg border bg-card p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 id="memory-separation-heading" className="text-base font-semibold text-foreground">
+                Memory Separation: Draft Evidence Graph vs Canonical TKG
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {memoryStatusQuery.data.canonical_tkg.disclosure}
+              </p>
+            </div>
+            <span className="px-2 py-0.5 rounded bg-secondary text-[11px] font-medium text-foreground">
+              Canonical TKG: {memoryStatusQuery.data.canonical_tkg.status}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div className="rounded border p-2.5">
+              <p className="text-muted-foreground">Retained Corpus</p>
+              <p className="font-semibold text-foreground">{memoryStatusQuery.data.retained_corpus.source_count} sources</p>
+            </div>
+            <div className="rounded border p-2.5">
+              <p className="text-muted-foreground">Draft Evidence Graph</p>
+              <p className="font-semibold text-foreground">{memoryStatusQuery.data.evidence_graph.node_count} nodes (Not TKG)</p>
+            </div>
+            <div className="rounded border p-2.5">
+              <p className="text-muted-foreground">Canonical TKG</p>
+              <p className="font-semibold text-foreground">{memoryStatusQuery.data.canonical_tkg.active_beliefs} active / {memoryStatusQuery.data.canonical_tkg.archived_beliefs} archived</p>
+            </div>
+            <div className="rounded border p-2.5">
+              <p className="text-muted-foreground">Derived Wiki</p>
+              <p className="font-semibold text-foreground">
+                {memoryStatusQuery.data.derived_wiki.status}
+                {memoryStatusQuery.data.derived_wiki.authored_notes_preserved ? ' (notes kept)' : ''}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Section 1: Knowledge Lint */}
       <section aria-labelledby="knowledge-lint-heading" className="rounded-lg border bg-card p-4 sm:p-5 space-y-4">

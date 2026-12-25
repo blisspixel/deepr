@@ -611,6 +611,53 @@ def _register_playbooks_route(app: Flask, resolve: Resolver, logger: logging.Log
     )
 
 
+def _register_read_only_lifecycle_route(
+    app: Flask,
+    route_suffix: str,
+    endpoint: str,
+    payload_key: str,
+    builder: Callable[[str, Path], dict[str, Any]],
+    resolve: Resolver,
+    logger: logging.Logger,
+) -> None:
+    def view(name: str):
+        decoded, directory, err = resolve(name)
+        if err:
+            return err
+        if not directory.is_dir():
+            return jsonify({"error": f"Expert '{decoded}' not found"}), 404
+        try:
+            return jsonify({payload_key: builder(decoded, directory)})
+        except Exception as exc:
+            logger.error("Error computing %s for %s: %s", route_suffix, name, exc)
+            return jsonify({"error": "Internal server error"}), 500
+
+    app.add_url_rule(
+        f"/api/experts/<name>/{route_suffix}",
+        endpoint=endpoint,
+        view_func=view,
+        methods=["GET"],
+    )
+
+
+def _read_identity_stage(decoded: str, directory: Path) -> dict[str, Any]:
+    from deepr.experts.milestone_identity import inspect_identity_stage
+
+    return inspect_identity_stage(decoded, directory=directory, include_private_paths=False)
+
+
+def _read_portrait_readiness(decoded: str, directory: Path) -> dict[str, Any]:
+    from deepr.experts.portrait_lifecycle import inspect_portrait_readiness
+
+    return inspect_portrait_readiness(decoded, directory=directory, include_private_paths=False)
+
+
+def _read_memory_status(decoded: str, directory: Path) -> dict[str, Any]:
+    from deepr.experts.memory_lifecycle_status import inspect_memory_lifecycle
+
+    return inspect_memory_lifecycle(decoded, directory=directory, include_private_paths=False)
+
+
 def register_expert_v2_api(
     app: Flask,
     decode_expert_name: Callable[[str], tuple[str, Any]],
@@ -648,4 +695,19 @@ def register_expert_v2_api(
     _register_history_pack_route(app, resolve, logger)
     _register_history_diff_route(app, resolve, logger)
     _register_playbooks_route(app, resolve, logger)
+    _register_read_only_lifecycle_route(
+        app, "identity-stage", "expert_v2_identity_stage", "identity_stage", _read_identity_stage, resolve, logger
+    )
+    _register_read_only_lifecycle_route(
+        app,
+        "portrait-readiness",
+        "expert_v2_portrait_readiness",
+        "portrait_readiness",
+        _read_portrait_readiness,
+        resolve,
+        logger,
+    )
+    _register_read_only_lifecycle_route(
+        app, "memory-status", "expert_v2_memory_status", "memory_status", _read_memory_status, resolve, logger
+    )
     _register_fleet_health_route(app, logger)

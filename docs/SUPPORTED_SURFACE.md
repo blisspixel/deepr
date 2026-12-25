@@ -9,6 +9,26 @@ provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
 
+**Unreleased local specialist waves (#468, #474-#482).** Adds exact-ID scholarly
+alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,
+`scholarly_resolver`, `corpus_content_quality`, per-arm search quotas),
+formation failure diagnostics + `--retry-resumable` (`formation_diagnostics`),
+substantive `[F*]` citation groundedness auditing (`--check-citations`,
+`citation_evidence_audit`), read-only multi-expert campaign receipts (`deepr fleet
+campaign-status`, `campaign_receipt`), separate `$0` local text/image readiness
+and GPU-busy deferral (`deepr capacity readiness`, `smoke-text`, `smoke-image`,
+`GET /api/capacity/local-readiness`), pinned native single-model `llama.cpp`
+admission and `$0` completion (`llama_cpp_admission`, `llama_cpp`), bounded
+Nemalo library evidence handoff (`deepr expert retain-nemalo`,
+`nemalo_handoff`), milestone personal identity reflection (`deepr expert
+profile --preview|--milestone|--decline`, `GET /api/experts/<name>/identity-stage`),
+qualified self-described `$0` portraits (`deepr expert portrait --preview`,
+`portrait_lifecycle`, no hidden auto-render on profile updates), and explicit
+memory lifecycle separation (`deepr expert memory-status`, Web
+`GET /api/experts/<name>/memory-status`, and 55th MCP tool
+`deepr_expert_memory_status`). See the
+[December 25 local validation report](validation/local-specialist-waves-2026-12-25.md).
+
 **v2.51.32 highlights.** Pins `uv 0.14.0`, `Agent Plugins 1.1.0`, and full
 `MCP 2026-07-28` (`Tasks`, `notifications/progress`, `idempotency_key`
 deduplication, `notifications/cancelled`), sets `deepr_query_expert` default

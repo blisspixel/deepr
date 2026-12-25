@@ -295,6 +295,32 @@ Admissions are machine-local because local hardware and local model quality
 differ per machine. Use `--local` as an explicit override when you want local
 execution even without automatic admission.
 
+### Local Text, Image, and Native llama.cpp Readiness (#482, #474)
+
+```bash
+deepr capacity readiness --json
+deepr capacity smoke-text --backend ollama --json
+deepr capacity smoke-text --backend ollama --confirm --json
+deepr capacity smoke-text --backend llama_cpp --confirm --json
+deepr capacity smoke-image --backend local_cli --json
+```
+
+`deepr capacity readiness --json` reports `deepr-local-readiness-v1` with
+separate local text, image, and GPU occupancy state: text readiness never
+implies text-to-image capability, and `/api/capacity/local-readiness` omits
+host filesystem paths. `smoke-text` and `smoke-image` preview at `$0` by
+default and require `--confirm` to run one bounded probe (deferring cleanly
+when GPU occupancy is busy unless `--allow-busy-gpu` is explicitly supplied,
+e.g., for CPU-only checks).
+
+For direct single-model native `llama.cpp` inference at `$0`, point
+`DEEPR_LLAMA_CPP_LAUNCH_RECEIPT` at a pinned `deepr-llama-cpp-launch-v1`
+receipt generated from the regular `llama-server` binary and GGUF (or split
+`*-00001-of-NNNNN.gguf`) shard SHA-256 digests on loopback HTTP. Deepr
+verifies live PID ownership plus `/health`, `/props`, and single-model
+`/v1/models`, refuses router/tool/MCP modes and HTTP redirects, never executes
+silently on unpinned loopback servers, and records `$0` ledger events.
+
 ## Plan-Quota CLIs
 
 Plan-quota adapters drive a vendor CLI as a subprocess instead of a metered HTTP

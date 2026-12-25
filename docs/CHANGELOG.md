@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Local readiness probes and bounded `$0` smoke commands (`deepr capacity readiness`,
+  `smoke-text`, `smoke-image`, and read-only Web `GET /api/capacity/local-readiness`
+  omitting private host paths) separating text, image, and GPU occupancy state
+  (#482).
+- Fail-closed native `llama.cpp` admission and `$0` local backend
+  (`src/deepr/backends/llama_cpp_admission.py`, `llama_cpp.py`) with pinned
+  `deepr-llama-cpp-launch-v1` SHA-256 verification across binaries and split GGUF
+  shards, single-model `/props` and `/v1/models` checks, slot-idle cancellation,
+  and `CostLedger` accounting (#474).
+- Bounded Nemalo library evidence handoff (`deepr expert retain-nemalo --from-json`,
+  `src/deepr/experts/nemalo_handoff.py`) supporting `nemalo-evidence/1`,
+  `nemalo 0.5.1` CLI envelopes, edition identity extraction, `not_revalidated`
+  preservation, and same-work origin deduplication (#478).
+- Milestone personal identity reflection (`deepr expert profile --preview|--milestone|--decline`,
+  `src/deepr/experts/milestone_identity.py`, `PortraitBrief`, Web
+  `GET /api/experts/<name>/identity-stage`) gated on usable research foundations
+  (#479).
+- Self-described `$0` portrait lifecycle (`src/deepr/experts/portrait_lifecycle.py`,
+  `deepr expert portrait --preview`, Web `GET /api/experts/<name>/portrait-readiness`)
+  with pure-stdlib PNG verification, atomic card-hash binding, and archived
+  replacements (#480).
+- Read-only memory lifecycle separation (`deepr expert memory-status`, Web
+  `GET /api/experts/<name>/memory-status`, and 55th MCP tool
+  `deepr_expert_memory_status`) plus UI surfacing on `ExpertProfile` and
+  `KnowledgeAudit` (#481).
+- Read-only multi-expert campaign status handoff (`deepr fleet campaign-status`,
+  `src/deepr/experts/campaign_receipt.py`, #477), substantive `[F*]` citation
+  groundedness auditing (`citation_evidence_audit.py`, #476), and formation
+  failure diagnostics with `--retry-resumable` (`formation_diagnostics.py`, #475).
+- Bounded exact-ID scholarly alternate-route discovery (`deepr expert scholarly-lookup`,
+  `scholarly_resolver.py`, `scholarly_identifiers.py`) and PDF/navigation/XML
+  content-quality guards (`corpus_content_quality.py`, `<!DOCTYPE`/`<!ENTITY`
+  rejection before XML parsing) plus per-arm search quotas (#468).
+
+### Changed
+
+- Removed hidden portrait auto-rendering side effects from `deepr expert profile`;
+  portraits render only via explicit `deepr expert portrait` confirmation (#480).
+- Defaulted unreviewed web/URL corpus acquisition to `trust_class="tertiary"` (#471)
+  and updated `deepr capacity` `Local readiness:` output to wrap cleanly within
+  60-column terminals via `capacity_inventory._print_local_readiness`.
+
+### Security
+
+- Rejected `<!DOCTYPE` and `<!ENTITY` declarations across both Europe PMC OA
+  full-text XML and arXiv Atom XML feeds before ElementTree parsing (#468).
+- Mapped `httpx` transport/malformed JSON errors in `LlamaCppBackend` cleanly to
+  `LlamaCppAdmissionError` with `$0.00` failed `CostLedger` events (#474), and
+  blocked generic loopback `DEEPR_LOCAL_IMAGE_URL` rendering in `portrait_lifecycle`
+  without explicit `$0` backend qualification (#480).
+
 ## [2.51.32] - 2026-12-22
 
 ### Added

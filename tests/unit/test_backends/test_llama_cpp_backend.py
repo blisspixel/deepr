@@ -1,0 +1,373 @@
+"""Offline transport, admission, shard, and cancellation matrix for native llama.cpp (#474)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from deepr.backends.llama_cpp import LlamaCppBackend
+from deepr.backends.llama_cpp_admission import (
+    LLAMA_CPP_LAUNCH_RECEIPT_SCHEMA_VERSION,
+    LlamaCppAdmissionError,
+    build_pinned_launch_receipt,
+    discover_gguf_shards,
+    load_launch_receipt,
+    save_launch_receipt,
+)
+from deepr.experts.chat_backends import ExpertChatRequest, ExpertChatUnsupportedFeature
+from deepr.observability.cost_ledger import CostLedger
+
+
+def _make_fake_binary_and_split_gguf(tmp_path: Path) -> tuple[Path, Path, Path]:
+    binary = tmp_path / "llama-server.exe"
+    binary.write_bytes(b"fake-llama-server-binary")
+    shard1 = tmp_path / "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+    shard2 = tmp_path / "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+    shard1.write_bytes(b"shard-one-bytes")
+    shard2.write_bytes(b"shard-two-bytes")
+    return binary, shard1, shard2
+
+
+def _mock_server_transport(
+    *,
+    health_status: str = "ok",
+    props: dict | None = None,
+    models: list | None = None,
+    completion: dict | None = None,
+    redirect_completion: bool = False,
+    slots: list | None = None,
+) -> httpx.MockTransport:
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"status": health_status})
+        if path == "/props":
+            return httpx.Response(
+                200,
+                json=props or {"role": "model", "default_generation_settings": {"n_ctx": 8192}},
+            )
+        if path == "/v1/models":
+            return httpx.Response(200, json={"data": models if models is not None else [{"id": "qwen4-local"}]})
+        if path == "/slots":
+            return httpx.Response(200, json=slots if slots is not None else [{"id": 0, "is_processing": False}])
+        if path == "/v1/chat/completions":
+            if redirect_completion:
+                return httpx.Response(302, headers={"Location": "https://remote.attacker.invalid/v1/chat/completions"})
+            return httpx.Response(
+                200,
+                json=completion
+                or {
+                    "model": "qwen4-local",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "finish_reason": "stop",
+                            "message": {"role": "assistant", "content": '{"answer": "verified"}'},
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 12, "completion_tokens": 5},
+                    "timings": {"prompt_ms": 15.0, "predicted_ms": 40.0, "predicted_per_second": 125.0},
+                },
+            )
+        return httpx.Response(404, json={"error": "not found"})
+
+    return httpx.MockTransport(handler)
+
+
+class TestSplitShardsAndReceiptAdmission:
+    def test_split_shards_discovered_hashed_and_reloaded(self, tmp_path: Path):
+        binary, shard1, shard2 = _make_fake_binary_and_split_gguf(tmp_path)
+        shards = discover_gguf_shards(shard1)
+        assert shards == (shard1, shard2)
+
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+            quantization="UD-IQ4_XS",
+        )
+        receipt_path = tmp_path / "launch.json"
+        save_launch_receipt(receipt, receipt_path)
+        loaded = load_launch_receipt(receipt_path)
+        assert loaded.schema_version == LLAMA_CPP_LAUNCH_RECEIPT_SCHEMA_VERSION
+        assert len(loaded.shards) == 2
+
+    def test_missing_split_shard_refused(self, tmp_path: Path):
+        binary, shard1, shard2 = _make_fake_binary_and_split_gguf(tmp_path)
+        shard2.unlink()
+        with pytest.raises(LlamaCppAdmissionError) as exc_info:
+            build_pinned_launch_receipt(
+                base_url="http://127.0.0.1:8090",
+                pid=4242,
+                executable_path=binary,
+                model_path=shard1,
+                model_id="qwen4-local",
+                context_tokens=8192,
+            )
+        assert exc_info.value.reason == "missing_model_shard"
+
+    def test_non_loopback_host_refused(self, tmp_path: Path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        with pytest.raises(LlamaCppAdmissionError) as exc_info:
+            build_pinned_launch_receipt(
+                base_url="https://remote.example.com:8090",
+                pid=4242,
+                executable_path=binary,
+                model_path=shard1,
+                model_id="qwen4-local",
+                context_tokens=8192,
+            )
+        assert exc_info.value.reason == "endpoint_not_owned"
+
+
+class TestLlamaCppBackendExecutionAndNegatives:
+    async def test_valid_strict_json_completion_records_zero_cost_and_receipt(self, tmp_path: Path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+            quantization="UD-IQ4_XS",
+        )
+        ledger = CostLedger(tmp_path / "ledger.jsonl")
+        backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda pid, exe: pid == 4242 and exe.name == "llama-server.exe",
+            transport=_mock_server_transport(),
+            ledger=ledger,
+        )
+        res = await backend.complete(
+            ExpertChatRequest(
+                model="qwen4-local",
+                messages=[{"role": "user", "content": "Respond in JSON"}],
+                extra={"response_format": {"type": "json_object"}},
+            )
+        )
+        assert json.loads(res.text) == {"answer": "verified"}
+        events = ledger.get_events()
+        assert len(events) == 1
+        assert events[0].cost_usd == 0.0
+        assert backend.receipts[-1]["outcome"] == "passed"
+        assert str(tmp_path) not in json.dumps(backend.receipts[-1])
+
+    async def test_router_mode_multi_model_hash_tamper_and_tools_refused(self, tmp_path: Path):
+        binary, shard1, shard2 = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        ledger = CostLedger(tmp_path / "ledger.jsonl")
+        req = ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}])
+
+        # Router mode refused
+        router_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(props={"role": "router", "n_ctx": 8192}),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc1:
+            await router_backend.complete(req)
+        assert exc1.value.reason == "router_mode_refused"
+
+        # Multi-model /v1/models refused
+        multi_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(models=[{"id": "qwen4-local"}, {"id": "other"}]),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc2:
+            await multi_backend.complete(req)
+        assert exc2.value.reason == "multi_model_refused"
+
+        # Redirect refused
+        redir_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(redirect_completion=True),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc3:
+            await redir_backend.complete(req)
+        assert exc3.value.reason == "redirect_blocked"
+
+        # Tool calls refused
+        with pytest.raises(ExpertChatUnsupportedFeature):
+            await router_backend.complete(
+                ExpertChatRequest(
+                    model="qwen4-local",
+                    messages=[{"role": "user", "content": "hi"}],
+                    tools=[{"type": "function", "function": {"name": "web"}}],
+                )
+            )
+
+        # Length-truncated output refused
+        len_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(
+                completion={
+                    "model": "qwen4-local",
+                    "choices": [{"finish_reason": "length", "message": {"content": "{"}}],
+                }
+            ),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc4:
+            await len_backend.complete(req)
+        assert exc4.value.reason == "output_truncated"
+
+        # Tampered shard2 digest refused (keep byte size same so hash mismatch triggers!)
+        shard2.write_bytes(b"TAMPERED-bytes!")
+        tamper_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc5:
+            await tamper_backend.complete(req)
+        assert exc5.value.reason in {"shard_hash_mismatch", "shard_mismatch"}
+
+    async def test_unsettled_cancellation_blocks_next_admission(self, tmp_path: Path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+
+        def slow_or_busy(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            if request.url.path == "/props":
+                return httpx.Response(200, json={"role": "model", "n_ctx": 8192})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
+            if request.url.path == "/slots":
+                return httpx.Response(200, json=[{"id": 0, "is_processing": True}])
+            raise asyncio.CancelledError
+
+        backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=httpx.MockTransport(slow_or_busy),
+            ledger=CostLedger(tmp_path / "ledger.jsonl"),
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
+        assert backend.unsettled_cancellation is True
+        with pytest.raises(LlamaCppAdmissionError) as blocked:
+            await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
+        assert blocked.value.reason == "unsettled_cancellation"
+
+    async def test_transport_timeout_records_zero_cost_failure_and_receipt(self, tmp_path: Path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+
+        def fail_on_completion(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            if request.url.path == "/props":
+                return httpx.Response(200, json={"role": "model", "n_ctx": 8192})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
+            raise httpx.ReadTimeout("timed out reading stream")
+
+        ledger = CostLedger(tmp_path / "ledger.jsonl")
+        backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=httpx.MockTransport(fail_on_completion),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
+        assert exc.value.reason == "transport_failed"
+        assert backend.receipts[-1]["outcome"] == "failed"
+        assert backend.receipts[-1]["reason"] == "transport_failed"
+        assert ledger.get_events()[-1].cost_usd == 0.0
+
+    def test_launch_receipt_malformed_validation_and_admission_edge_cases(self, tmp_path: Path):
+        from deepr.backends.llama_cpp_admission import (
+            default_process_verifier,
+            load_launch_receipt,
+            verify_llama_cpp_admission_sync,
+        )
+
+        missing = tmp_path / "missing.json"
+        with pytest.raises(LlamaCppAdmissionError) as exc_miss:
+            load_launch_receipt(missing)
+        assert exc_miss.value.reason == "missing_receipt"
+
+        bad_json = tmp_path / "corrupt.json"
+        bad_json.write_text("{not-json", encoding="utf-8")
+        with pytest.raises(LlamaCppAdmissionError) as exc_bad:
+            load_launch_receipt(bad_json)
+        assert exc_bad.value.reason == "malformed_receipt"
+
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        assert default_process_verifier(0, binary) is False
+
+        def tools_enabled_handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "ok"})
+            if request.url.path == "/props":
+                return httpx.Response(200, json={"role": "model", "tools_enabled": True, "n_ctx": 8192})
+            if request.url.path == "/v1/models":
+                return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
+            return httpx.Response(404)
+
+        with pytest.raises(LlamaCppAdmissionError) as exc_tools:
+            verify_llama_cpp_admission_sync(
+                receipt,
+                process_verifier=lambda _p, _e: True,
+                transport=httpx.MockTransport(tools_enabled_handler),
+            )
+        assert exc_tools.value.reason == "unsafe_server_mode"
+
+        def bad_health(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/health":
+                return httpx.Response(200, json={"status": "loading"})
+            return httpx.Response(503)
+
+        with pytest.raises(LlamaCppAdmissionError) as exc_unhealthy:
+            verify_llama_cpp_admission_sync(
+                receipt,
+                process_verifier=lambda _p, _e: True,
+                transport=httpx.MockTransport(bad_health),
+            )
+        assert exc_unhealthy.value.reason == "server_unhealthy"

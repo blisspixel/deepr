@@ -77,6 +77,21 @@ def start_formation(profile: Any) -> bool:
     return True
 
 
+def _enrich_formation_payload(expert_name: str, formation: Any) -> Any:
+    if not isinstance(formation, dict):
+        return formation
+    from deepr.experts.formation_diagnostics import build_formation_status_receipt
+
+    diag = build_formation_status_receipt(expert_name, directory=canonical_expert_dir(expert_name))
+    return {
+        **formation,
+        "failure_category": diag.get("failure_category", "none"),
+        "prior_brief_intact": diag.get("prior_brief_intact", False),
+        "coverage": diag.get("coverage"),
+        "resume_plan": diag.get("resume_plan"),
+    }
+
+
 def register_expert_formation_api(app, decode_expert_name, log) -> None:
     def resolve(name):
         decoded, error = decode_expert_name(name)
@@ -92,7 +107,8 @@ def register_expert_formation_api(app, decode_expert_name, log) -> None:
         if error:
             return error
         try:
-            return jsonify({"formation": read_formation_state(profile.name)})
+            formation = _enrich_formation_payload(profile.name, read_formation_state(profile.name))
+            return jsonify({"formation": formation})
         except (OSError, ValueError):
             log.warning("Unreadable formation status for %s", profile.name, exc_info=True)
             return jsonify({"error": "Formation record could not be read"}), 500

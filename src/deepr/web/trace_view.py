@@ -147,6 +147,9 @@ def page_trace(job_id: str, data: dict[str, Any]) -> dict[str, Any]:
     }
     if expert_name:
         payload["expert_name"] = expert_name
+    citation_audit = data.get("citation_evidence_audit")
+    if isinstance(citation_audit, dict):
+        payload["citation_evidence_audit"] = citation_audit
     return payload
 
 

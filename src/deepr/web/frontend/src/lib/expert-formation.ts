@@ -5,6 +5,22 @@ export type ExpertFormation = {
   updated_at: string
   model_calls: number
   limitations: string[]
+  failure_category?: string
+  prior_brief_intact?: boolean
+  coverage?: {
+    retained_sources: number
+    selected_sources: number
+    studied_sources: number
+    cited_sources: number
+    cross_source_findings_count: number
+    zero_cross_source_note?: string
+  }
+  resume_plan?: {
+    eligible: boolean
+    reusable_chunks: number
+    missing_chunks: string[]
+    reason_if_ineligible: string
+  }
 }
 
 export function parseExpertFormation(value: unknown): ExpertFormation {
@@ -18,6 +34,20 @@ export function parseExpertFormation(value: unknown): ExpertFormation {
   }
   const limitations = record.limitations ?? []
   if (!Array.isArray(limitations) || limitations.some(item => typeof item !== 'string')) throw new Error('Invalid formation limitations.')
-  return { status: record.status as ExpertFormation['status'], stage: record.stage, progress: record.progress,
-    updated_at: record.updated_at, model_calls: record.model_calls, limitations }
+  return {
+    status: record.status as ExpertFormation['status'],
+    stage: record.stage,
+    progress: record.progress,
+    updated_at: record.updated_at,
+    model_calls: record.model_calls,
+    limitations,
+    ...(typeof record.failure_category === 'string' && { failure_category: record.failure_category }),
+    ...(typeof record.prior_brief_intact === 'boolean' && { prior_brief_intact: record.prior_brief_intact }),
+    ...(record.coverage && typeof record.coverage === 'object'
+      ? { coverage: record.coverage as ExpertFormation['coverage'] }
+      : {}),
+    ...(record.resume_plan && typeof record.resume_plan === 'object'
+      ? { resume_plan: record.resume_plan as ExpertFormation['resume_plan'] }
+      : {}),
+  }
 }

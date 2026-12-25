@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from deepr.experts.corpus_content_quality import assess_acquired_content
 from deepr.experts.corpus_store import CorpusStore
 
 ACQUIRE_SCHEMA_VERSION = "deepr-expert-acquire-v1"
@@ -40,7 +41,7 @@ class AcquiredSource:
 
     url: str
     status: str
-    """retained | unchanged | too_short | too_large | fetch_failed | blocked"""
+    """retained | unchanged | too_short | too_large | unusable_content | fetch_failed | blocked"""
     sha256: str = ""
     origin_key: str = ""
     title: str = ""
@@ -49,6 +50,11 @@ class AcquiredSource:
     observed_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     final_url: str = ""
     http_status: int | None = None
+    content_type: str = ""
+    extraction_representation: str = "plain_text"
+    read_depth: str = "full_text"
+    coverage_gaps: list[str] = field(default_factory=list)
+    quality_reason: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -91,6 +97,7 @@ class AcquireResult:
                 "attempted": len(self.sources),
                 "retained": len(self.retained),
                 "failed": len(self.failed),
+                "unusable_content": sum(s.status == "unusable_content" for s in self.sources),
             },
             "sources": [s.to_dict() for s in self.sources],
             "limitations": self.limitations,
@@ -175,28 +182,27 @@ async def acquire_sources(
             continue
 
         text = _as_source_text(page, url)
-        body_len = len((getattr(page, "text", "") or "").strip())
-        if body_len < _MIN_USEFUL_CHARS:
-            # A near-empty fetch is a nav shell or a soft error page. Retaining
-            # it would add an origin that carries nothing and inflate coverage.
+        content_type = str(getattr(page, "content_type", "") or "")
+        quality = assess_acquired_content(
+            text,
+            content_type=content_type,
+            url=url,
+            min_chars=_MIN_USEFUL_CHARS,
+            max_chars=_MAX_SOURCE_CHARS,
+        )
+        if not quality.usable:
             result.sources.append(
                 AcquiredSource(
                     url=url,
-                    status="too_short",
+                    status=quality.status,
                     observed_at=observed_at,
                     http_status=status_code,
-                    detail=f"{body_len} chars of body; likely a nav shell or error page",
-                )
-            )
-            continue
-        if len(text) > _MAX_SOURCE_CHARS:
-            result.sources.append(
-                AcquiredSource(
-                    url=url,
-                    status="too_large",
-                    detail=f"{len(text)} chars",
-                    observed_at=observed_at,
-                    http_status=status_code,
+                    content_type=quality.content_type,
+                    extraction_representation=quality.extraction_representation,
+                    read_depth=quality.read_depth,
+                    coverage_gaps=list(quality.coverage_gaps),
+                    quality_reason=quality.reason,
+                    detail=quality.detail,
                 )
             )
             continue
@@ -223,6 +229,11 @@ async def acquire_sources(
                 final_url=final_url,
                 observed_at=observed_at,
                 http_status=status_code,
+                content_type=quality.content_type,
+                extraction_representation=quality.extraction_representation,
+                read_depth=quality.read_depth,
+                coverage_gaps=list(quality.coverage_gaps),
+                quality_reason=quality.reason,
             )
         )
 
@@ -231,6 +242,11 @@ async def acquire_sources(
         result.limitations.append(
             f"All sources came from one origin ({next(iter(origins))}). Agreement "
             "within one publisher is not corroboration."
+        )
+    unusable = [s for s in result.sources if s.status == "unusable_content"]
+    if unusable:
+        result.limitations.append(
+            f"{len(unusable)} URL(s) returned unreadable/non-prose content and were excluded from the retained corpus."
         )
     if result.failed:
         result.limitations.append(

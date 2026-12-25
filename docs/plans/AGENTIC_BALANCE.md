@@ -518,6 +518,42 @@ permissions, or call an external side-effecting tool.
   export-scope filtering, quoted-vs-inferred labeling, and JSON Canvas 1.0
   form conformance without model calls, live refresh, external embeds, or
   tested-consumer claims.
+- Formation coverage & diagnostics (`src/deepr/experts/formation_diagnostics.py`,
+  #475) compute deterministic corpus denominators, readable source counts,
+  typed failure categories, and corpus/model-pinned resume eligibility without
+  model calls, disguised rebuilds, or fabricated failure causes. Substantive
+  citation audits (`src/deepr/experts/citation_evidence_audit.py`, #476)
+  separate headings/bibliography/abstentions from factual claim sentences and
+  flag structural risks (dated categorical claims, correlation-to-causation,
+  same-work echo, missing delivered anchors) strictly as non-authoritative
+  advisory review aids; independent semantic review remains unperformed.
+  Campaign review receipts (`src/deepr/experts/campaign_receipt.py`, #477) fold
+  read-only artifacts over declared manifest lanes without launching workers.
+- Local text/image readiness (`src/deepr/backends/local_readiness.py`, #482)
+  separates text generation from text-to-image capability, keeps fit `"unknown"`
+  unless backed by metadata, refuses generic loopback image URLs, and writes
+  scoped `$0` smoke receipts only after explicit `--confirm`. Native `llama.cpp`
+  execution (`src/deepr/backends/llama_cpp.py`, `llama_cpp_admission.py`, #474)
+  enforces pinned binary/shard SHA-256 launch receipts, single-model loopback
+  introspection, tool refusal, strict JSON/length checks, and slot-release
+  verification without automatic fallback or default changes. Bounded Nemalo
+  evidence handoffs (`src/deepr/experts/nemalo_handoff.py`, #478) validate
+  `nemalo-evidence/1` and `nemaloevidence2:` locators read-only, deduplicate
+  excerpts by work root, and preserve `byte_status: "not_revalidated"`.
+- Milestone personal identity (`src/deepr/experts/milestone_identity.py`, #479)
+  separates filed IDs from model-chosen display names, enforces research-ready
+  prerequisites and deduplicated milestone IDs deterministically, exposes
+  read-only `$0` previews and explicit decline opt-outs, and never treats persona
+  or chosen names as factual authority. Qualified self-described portraits
+  (`src/deepr/experts/portrait_lifecycle.py`, #480) validate structured briefs,
+  reject declined or ambiguous descriptions before dispatch without demographic
+  stereotype injection, verify PNG structure before promotion, bind outputs to
+  card revision hashes without automatic re-renders on card edits, and keep
+  generic `DEEPR_LOCAL_IMAGE_URL` blocked. Memory lifecycle separation
+  (`src/deepr/experts/memory_lifecycle_status.py`, #481) distinguishes draft
+  `evidence_graph` counts (`is_canonical_tkg: false`) from canonical TKG
+  `beliefs/beliefs.json` and `events.jsonl` and preserves `authored_notes.md`
+  across regenerable wiki builds without auto-promoting draft findings.
 
 ## Sources
 

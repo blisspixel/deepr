@@ -47,6 +47,14 @@ def command_fixtures(monkeypatch):
         ),
     )
     monkeypatch.setattr("deepr.backends.admission.list_active", lambda: [])
+    monkeypatch.setattr(
+        capacity,
+        "collect_local_readiness",
+        lambda **_kw: {
+            "text": {"state": "unconfigured", "primary_backend": "ollama"},
+            "image": {"state": "unconfigured", "backend": "none"},
+        },
+    )
     monkeypatch.setattr(doctor, "load_config", lambda: {})
     ready = doctor.DiagnosticCheck("State directory", "Environment")
     ready.passed, ready.message = True, "Private runtime roots are configured."
@@ -79,6 +87,7 @@ def command_fixtures(monkeypatch):
         "check_mcp_host_wiring",
     ):
         monkeypatch.setattr(doctor, name, lambda: [])
+    monkeypatch.setattr(doctor, "check_local_readiness", lambda **_kw: [])
     return doctor, inventory
 
 
@@ -114,10 +123,46 @@ def test_complete_next_command_is_the_documented_width_exception():
     assert output.getvalue() == "Next: " + command + "\n"
 
 
+def test_local_readiness_and_doctor_checks_wrap_at_60_columns(monkeypatch):
+    from io import StringIO
+
+    inventory = importlib.import_module("deepr.cli.commands.capacity_inventory")
+    doctor = importlib.import_module("deepr.cli.commands.doctor")
+
+    output = StringIO()
+    console = colors.make_console(file=output, force_terminal=False, width=60)
+    monkeypatch.setattr(inventory, "console", console)
+    inventory._print_local_readiness(
+        {
+            "text": {"state": "loadable", "primary_backend": "llama_cpp"},
+            "image": {"state": "unconfigured", "backend": "local_cli"},
+        }
+    )
+    lines = output.getvalue().splitlines()
+    assert lines and all(len(line) <= 60 for line in lines), lines
+
+    monkeypatch.setattr(
+        "deepr.backends.local_readiness.collect_local_readiness",
+        lambda **_kw: {
+            "text": {
+                "state": "loadable",
+                "primary_backend": "ollama",
+                "backends": [{"fit": {"status": "fits_in_vram"}}],
+            },
+            "image": {"state": "unconfigured", "backend": "none", "actionable_refusal": "Configure image CLI."},
+        },
+    )
+    checks = doctor.check_local_readiness(skip_connectivity=True)
+    assert len(checks) == 2
+    assert checks[0].category == "Local Capacity"
+    assert checks[1].category == "Image Readiness"
+
+
 @pytest.mark.parametrize("width", [60, 100])
 @pytest.mark.parametrize("indent", [4, 8])
 def test_root_help_normalizes_template_before_inserting_preview(monkeypatch, width, indent):
     import inspect
+
     original = inspect.cleandoc(cli.help)
     template = "\n".join(" " * indent + line if line else "" for line in original.splitlines())
     monkeypatch.setattr(cli, "help", template)

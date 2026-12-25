@@ -185,6 +185,83 @@ async function fixture(width, theme) {
         summary: { beliefs_added: 0, beliefs_revised: 0, beliefs_archived: 0, beliefs_restored: 0, beliefs_unchanged: 1, edges_added: 0, edges_removed: 0, edges_unchanged: 0 },
       })
     }
+    if (url.pathname.endsWith('/identity-stage')) {
+      return state.mode === 'error' ? json({ error: 'Synthetic identity failure' }, 500) : json({
+        identity_stage: {
+          schema_version: 'deepr-identity-stage-v1',
+          expert_name: expertName,
+          filed_id: expertName,
+          domain: 'Systems engineering evaluation',
+          read_only: true,
+          status: state.mode === 'populated' ? 'completed' : 'absent',
+          research_foundation_ready: state.mode === 'populated',
+          chosen_name: state.mode === 'populated' ? 'Keel' : '',
+          appearance: '',
+          voice: '',
+          standpoint: state.mode === 'populated' ? 'Synthetic standpoint grounded in retained research.' : '',
+          limitations: [],
+          tkg_status: 'empty',
+          tkg_belief_count: 0,
+          portrait_brief_status: 'absent',
+          portrait_status: 'absent',
+          milestone_eligible: state.mode === 'populated',
+          milestone_state: state.mode === 'populated' ? 'eligible' : 'ineligible_incomplete_research',
+          milestone_reason: 'Synthetic local QA fixture.',
+          milestone_id: '',
+          reflection_count: 0,
+          cost_preview: { estimated_usd: 0, model_calls: 1, scope: 'single_specialist_local_profile', local_only: true },
+          note: 'Persona and display name never confer factual authority, evidence grade, or agency.',
+          next_commands: [],
+        },
+      })
+    }
+    if (url.pathname.endsWith('/portrait-readiness')) {
+      return state.mode === 'error' ? json({ error: 'Synthetic portrait failure' }, 500) : json({
+        portrait_readiness: {
+          schema_version: 'deepr-portrait-readiness-v1',
+          expert_name: expertName,
+          read_only: true,
+          cost_usd: 0,
+          generation_executed: false,
+          card_status: 'absent',
+          current_card_hash: '',
+          appearance: '',
+          portrait_brief: null,
+          backend: 'none',
+          backend_status: 'none',
+          cost_scope: 'blocked',
+          model_id: '',
+          manifest_sha256: '',
+          blocked_reason: 'No local image backend configured in QA.',
+          image_status: 'absent',
+          image: { sha256: '', bytes: 0, width: 0, height: 0 },
+          bound_card_hash: '',
+          card_updated_since_render: false,
+          receipt: null,
+          next_commands: [],
+        },
+      })
+    }
+    if (url.pathname.endsWith('/memory-status')) {
+      return state.mode === 'error' ? json({ error: 'Synthetic memory failure' }, 500) : json({
+        memory_status: {
+          schema_version: 'deepr-memory-lifecycle-v1',
+          kind: 'deepr.expert.memory_lifecycle',
+          expert_name: expertName,
+          read_only: true,
+          cost_usd: 0,
+          writes_canonical_state: false,
+          retained_corpus: { status: 'present', source_count: 1, verified_bytes: 120, missing_hashes: [], duplicate_origins: 0 },
+          study_coverage: { status: 'present', finding_count: 1, grounded_finding_count: 1, study_started_at: '2026-09-05T10:00:00Z' },
+          draft_brief: { status: 'present', position_count: 1, study_binding: 'matched' },
+          evidence_graph: { is_canonical_tkg: false, status: 'present', node_count: 3, edge_count: 2, note: 'Draft graph.' },
+          position_history: { status: 'present', version_count: 1 },
+          canonical_tkg: { is_canonical_tkg: true, status: 'empty', populated: false, active_beliefs: 0, archived_beliefs: 0, typed_edges: 0, event_count: 0, mutation_audit_count: 0, disclosure: 'Canonical temporal belief store is unpopulated.' },
+          unresolved_gaps_and_dissent: { open_gap_count: 0, dissenting_position_count: 0 },
+          derived_wiki: { is_canonical_authority: false, status: 'present', index_path: 'knowledge/INDEX.md', authored_notes_preserved: false, authored_notes_sha256: '' },
+        },
+      })
+    }
     if (url.pathname.endsWith('/formation')) {
       if (state.buildRequested && ++state.pendingBuildReads > 1) {
         state.buildRequested = false
@@ -240,6 +317,31 @@ async function fixture(width, theme) {
       return json({ findings: [] })
     }
     if (url.pathname === '/api/config') return json({ config: { has_api_key: state.hasKey, default_model: 'gpt-6.2-sol', monthly_limit: 5 } })
+    if (url.pathname === '/api/capacity/local-readiness') return json({
+      readiness: {
+        schema_version: 'deepr-local-readiness-v1',
+        read_only: true,
+        cost_usd: 0,
+        generation_executed: false,
+        text_readiness_does_not_imply_image_readiness: true,
+        hardware: { gpu: 'Synthetic GPU', vram_total_bytes: 0, vram_free_bytes: 0 },
+        text: {
+          modality: 'text',
+          primary_backend: 'ollama',
+          state: 'unconfigured',
+          backends: [{ backend: 'ollama', supported: true, state: 'unconfigured', cloud_admission: 'unverified', selected_model: '', fit: { status: 'unknown' }, smoke: { tested: false, stale: false, outcome: 'not_tested' } }],
+        },
+        image: {
+          modality: 'image',
+          backend: 'none',
+          supported: false,
+          state: 'unconfigured',
+          attestation: 'none',
+          model: '',
+          smoke: { tested: false, stale: false, outcome: 'not_tested' },
+        },
+      },
+    })
     if (url.pathname === '/api/benchmarks') return json({ benchmarks: [] })
     if (url.pathname === '/api/benchmarks/latest') return json({ result: null })
     if (url.pathname === '/api/benchmarks/status') return json({ status: 'idle' })

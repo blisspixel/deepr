@@ -74,12 +74,32 @@ export function ExpertPerspective({ name }: { name: string }) {
   const perspective = useQuery({ queryKey: ['experts', name, 'perspective'], queryFn: () => expertsApi.getPerspective(encodedName), retry: false })
   const study = useQuery({ queryKey: ['experts', name, 'study'], queryFn: () => expertsApi.getStudy(encodedName), retry: false })
   const sources = useQuery({ queryKey: ['experts', name, 'sources'], queryFn: () => expertsApi.getSources(encodedName), retry: false })
+  const identityStage = useQuery({ queryKey: ['experts', name, 'identity-stage'], queryFn: () => expertsApi.getIdentityStage(encodedName), retry: false })
   const brief = perspective.data
   const studyDate = expertStudyDate(study.data?.started_at || '')
 
   return (
     <div className="p-4 sm:p-6 space-y-6 break-words">
       <ExpertFormation name={name} hasPerspective={!!brief} />
+      {identityStage.data && (
+        <section aria-label="Optional identity stage" className="rounded-xl border bg-muted/20 p-4 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-medium text-foreground">
+              Optional identity stage: {identityStage.data.status}
+              {identityStage.data.chosen_name ? ` (chosen name: ${identityStage.data.chosen_name})` : ' (filed label only)'}
+            </span>
+            <span className="text-muted-foreground">
+              TKG: {identityStage.data.tkg_status} ({identityStage.data.tkg_belief_count}) | Portrait: {identityStage.data.portrait_status}
+            </span>
+          </div>
+          <p className="text-muted-foreground">{identityStage.data.note}</p>
+          {identityStage.data.next_commands.length > 0 && (
+            <code className="block rounded border bg-background px-2.5 py-1.5 text-[11px] text-foreground break-all">
+              {identityStage.data.next_commands[0]}
+            </code>
+          )}
+        </section>
+      )}
       {perspective.isError && <PartialQueryError title="Perspective unavailable" description="The retained perspective could not be loaded. Any previously loaded perspective below may be out of date." onRetry={() => void perspective.refetch()} retrying={perspective.isFetching} />}
       {study.isError && <PartialQueryError title="Study unavailable" description="Supporting findings and the study date could not be loaded." onRetry={() => void study.refetch()} retrying={study.isFetching} />}
       {sources.isError && <PartialQueryError title="Sources unavailable" description="The retained source inventory could not be loaded." onRetry={() => void sources.refetch()} retrying={sources.isFetching} />}

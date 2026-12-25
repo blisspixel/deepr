@@ -360,3 +360,85 @@ def install_schedule(
         return
 
     _render_recipe_to_stdout(recipe)
+
+
+@fleet.command(name="campaign-status")
+@click.option(
+    "--manifest",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    required=True,
+    help="Path to a declared campaign manifest JSON (deepr-campaign-manifest-v1).",
+)
+@click.option("--wave", type=int, default=None, help="Filter lanes to one wave number.")
+@click.option("--status", "status_filter", default=None, help="Filter lanes by exact status.")
+@click.option("--json", "json_output", is_flag=True, help="Emit versioned JSON receipt.")
+@click.option(
+    "--export-md",
+    type=click.Path(dir_okay=False, path_type=Path),
+    default=None,
+    help="Write concise Markdown review handoff to this path.",
+)
+@click.option("--include-paths", is_flag=True, help="Include local path strings (redacted by default).")
+@click.option(
+    "--experts-root",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    default=None,
+    help="Explicit experts root directory.",
+)
+def campaign_status(
+    manifest: Path,
+    wave: int | None,
+    status_filter: str | None,
+    json_output: bool,
+    export_md: Path | None,
+    include_paths: bool,
+    experts_root: Path | None,
+) -> None:
+    """Summarize an explicitly scoped multi-expert research campaign ($0, read-only).
+
+    Reads only declared manifest lanes and prior artifacts; never launches
+    workers, models, or source acquisition.
+    """
+    from deepr.experts.campaign_receipt import (
+        build_campaign_receipt,
+        load_campaign_manifest,
+        render_campaign_markdown,
+    )
+
+    try:
+        loaded = load_campaign_manifest(manifest)
+        receipt = build_campaign_receipt(
+            loaded,
+            experts_root=experts_root,
+            include_private_paths=include_paths,
+            wave_filter=wave,
+            status_filter=status_filter,
+        )
+    except (OSError, ValueError) as exc:
+        print_error(f"Could not read campaign manifest: {exc}")
+        sys.exit(2)
+
+    if export_md is not None:
+        atomic_write_text(export_md, render_campaign_markdown(receipt), encoding="utf-8")
+
+    if json_output:
+        click.echo(_json.dumps(receipt, indent=2))
+        return
+
+    console.print(f"[bold]{_terminal_safe_text(receipt['title'])}[/bold] ({receipt['campaign_id']})")
+    console.print(
+        f"Declared lanes: {receipt['declared_lanes']} | Returned: {receipt['returned_lanes']} | "
+        f"Cost: ${receipt['cost_usd']:.2f} | Launches workers: no"
+    )
+    for wave_id, stats in (receipt.get("waves") or {}).items():
+        console.print(
+            f"  Wave {wave_id}: {stats['completed']}/{stats['declared']} completed, "
+            f"{stats['stale']} stale, {stats['incomplete_or_missing']} incomplete/missing"
+        )
+    for lane in receipt["lanes"]:
+        console.print(
+            f"  [{_terminal_safe_text(lane['status'])}] Wave {lane['wave']} "
+            f"[bold]{_terminal_safe_text(lane['expert_id'])}[/bold] "
+            f"(stage={lane['stage']}, study={lane['corpus_at_study']['source_count']}, "
+            f"now={lane['corpus_current']['active_source_count']}, ${lane['cost_usd']:.2f})"
+        )

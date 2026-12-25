@@ -40,7 +40,7 @@ structured expert state. See the
 | **Multi-expert sanity** | Blind parallel agents easily echo the same blog post or video | `independence-check` traces canonical source origins and flags echo corroboration while preserving reasoned dissent |
 | **Grounded answers** | Uncited summaries or best-effort inline links | Opt-in `--cite-sentences` `[P*]` / `[F*]` / `[S*]` footnotes, BM25 SHA-256 corpus reads, and advisory grounding checks |
 | **Spend safety** | Open-ended agent loops and surprise API bills | `$0` local Ollama first, fail-closed `$5` default monthly ceiling, zero automatic metered fallback, append-only cost ledger |
-| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 54 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
+| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 55 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
 
 ---
 
@@ -53,7 +53,7 @@ flowchart LR
     B --> C["4. Consult (--cite-sentences + BM25 reads)"]
     C --> A["5. Audit (retraction-impact, independence, crux)"]
     A -->|Revise affected positions| B
-    B --> Out["CLI / Web Dashboard / 54 MCP Tools / Wiki"]
+    B --> Out["CLI / Web Dashboard / 55 MCP Tools / Wiki"]
 ```
 
 **Honest boundary:**
@@ -134,7 +134,13 @@ Audit (optional $0 checks):
 
 | Command / Flag | What it does (`$0` local / offline) |
 | --- | --- |
-| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`) and inspect progress |
+| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`), pass `--retry-resumable`, and inspect progress |
+| `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
+| `deepr expert retain-nemalo NAME --from-json FILE` | Import validated `nemalo-evidence/1` excerpts at `$0` with SHA-256 and `not_revalidated` provenance |
+| `deepr expert profile NAME --preview` / `--milestone` | Preview or reflect optional specialist identity once usable research exists (`--decline` to opt out) |
+| `deepr expert portrait NAME --preview` / `--local` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
+| `deepr capacity readiness` / `smoke-text` / `smoke-image` | Separate local text, image, and native `llama.cpp` readiness checks and `$0` smoke probes |
+| `deepr fleet campaign-status --manifest FILE` | Fold multi-wave specialist lanes into one read-only `deepr-campaign-receipt-v1` handoff |
 | `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
 | `deepr expert brief --delta` | Update only positions whose underlying retained sources changed, recording `REASON_RETIRED` history |
 | `deepr expert knowledge NAME` | Regenerate linked Markdown notebooks without model calls while preserving `authored_notes.md` |
@@ -167,7 +173,7 @@ preserved. Configuration and keys default to `~/.deepr/.env` (override via
 
 ### 2. MCP Hosts & Agent Teams
 
-Deepr exposes 54 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
+Deepr exposes 55 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
 transports, plus the portable Agent Plugins `1.1.0` package:
 
 - **No 60s host timeouts:** Long local `deepr_consult_experts` runs support
@@ -206,7 +212,7 @@ metered fallback, and a total non-renewing ceiling rather than an open check.
 
 | Class | Current posture |
 | --- | --- |
-| Local Ollama | Preferred for expert setup, maintenance, evaluation, and consultation after endpoint ownership and cloud-disable proof (`$0`, no wallet consumption). |
+| Local Ollama & native `llama.cpp` | Preferred for expert setup, maintenance, evaluation, and consultation after endpoint ownership / cloud-disable proof or pinned `deepr-llama-cpp-launch-v1` admission (`$0`, no wallet consumption). |
 | Plan quota | Visible/read-only. All production plan-quota adapters are currently execution-blocked until process confinement is proven. |
 | Metered API | No automatic fallback. Attended `deepr research --provider openrouter` runs one pinned no-tool completion after a stored key, owner ceiling, wallet credits, and `deepr budget authorize openrouter`. Other metered surfaces, MCP dispatch, and schedules stay blocked. |
 
@@ -279,7 +285,7 @@ gates, see [docs/plans/living-expertise.md](docs/plans/living-expertise.md) and
 - [Quick Start](docs/QUICK_START.md) - local Ollama setup, retaining sources, and first expert loop
 - [Capacity and Cost](docs/CAPACITY.md) - local, plan-quota, and metered spend boundaries
 - [Experts](docs/EXPERTS.md) - study, briefs, consultation, currency, and linked notebooks
-- [MCP Integration Guide](mcp/README.md) & [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 54 MCP tools, Tasks extension, and conformance
+- [MCP Integration Guide](mcp/README.md) & [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md) - 55 MCP tools, Tasks extension, and conformance
 - [Architecture](docs/ARCHITECTURE.md) - package layers and canonical storage seams
 - [Models](docs/MODELS.md) - registered models, lifecycle notices, and OpenRouter preview catalog
 - [Threat Model](docs/security/THREAT_MODEL.md) - security boundaries and key quarantine

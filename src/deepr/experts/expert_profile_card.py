@@ -46,9 +46,84 @@ from dataclasses import fields as dataclass_fields
 from typing import Any, Literal
 
 PROFILE_SCHEMA_VERSION = "deepr-expert-profile-v1"
+PORTRAIT_BRIEF_SCHEMA_VERSION = "deepr-portrait-brief-v1"
 
 _MAX_FIELD_CHARS = 900
 _MAX_ITEMS = 8
+_ALLOWED_SUBJECT_KINDS = frozenset({"human_like", "nonhuman", "abstract", "unspecified", "declined"})
+
+
+def _bound_brief_text(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    cleaned = " ".join(value.split())
+    return cleaned[:_MAX_FIELD_CHARS]
+
+
+@dataclass(frozen=True)
+class PortraitBrief:
+    """Bounded structured self-description for optional portrait generation."""
+
+    subject_kind: Literal["human_like", "nonhuman", "abstract", "unspecified", "declined"] = "unspecified"
+    subject: str = ""
+    visible_features: str = ""
+    attire: str = ""
+    expression_pose: str = ""
+    surroundings: str = ""
+    visual_style: str = ""
+    avoid: list[str] = field(default_factory=list)
+    declined: bool = False
+    clarification_needed: bool = False
+    clarification_reason: str = ""
+    schema_version: str = PORTRAIT_BRIEF_SCHEMA_VERSION
+
+    def has_explicit_subject(self) -> bool:
+        return not self.declined and bool(self.subject.strip() or self.visible_features.strip())
+
+    def is_ambiguous(self) -> bool:
+        if self.declined:
+            return False
+        has_context_only = bool(self.surroundings.strip() or self.visual_style.strip() or self.attire.strip())
+        return not self.has_explicit_subject() and has_context_only
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Any) -> PortraitBrief | None:
+        if not isinstance(data, dict) or not data:
+            return None
+        raw_kind = str(data.get("subject_kind") or "unspecified").strip().lower()
+        kind = raw_kind if raw_kind in _ALLOWED_SUBJECT_KINDS else "unspecified"
+        declined = bool(data.get("declined", False)) or kind == "declined"
+        if declined:
+            kind = "declined"
+        raw_avoid = data.get("avoid") or []
+        avoid = [_bound_brief_text(item) for item in raw_avoid[:_MAX_ITEMS] if _bound_brief_text(item)]
+        brief = cls(
+            subject_kind=kind,  # type: ignore[arg-type]
+            subject=_bound_brief_text(data.get("subject", "")),
+            visible_features=_bound_brief_text(data.get("visible_features", "")),
+            attire=_bound_brief_text(data.get("attire", "")),
+            expression_pose=_bound_brief_text(data.get("expression_pose", "")),
+            surroundings=_bound_brief_text(data.get("surroundings", "")),
+            visual_style=_bound_brief_text(data.get("visual_style", "")),
+            avoid=avoid,
+            declined=declined,
+            clarification_needed=bool(data.get("clarification_needed", False)),
+            clarification_reason=_bound_brief_text(data.get("clarification_reason", "")),
+            schema_version=PORTRAIT_BRIEF_SCHEMA_VERSION,
+        )
+        if brief.is_ambiguous() and not brief.clarification_needed:
+            return cls(
+                **{
+                    **brief.to_dict(),
+                    "clarification_needed": True,
+                    "clarification_reason": brief.clarification_reason
+                    or "Description names setting or style without specifying subject or visible features.",
+                }
+            )
+        return brief
 
 
 @dataclass
@@ -108,6 +183,9 @@ class ExpertProfile:
     shifts: list[PerspectiveShift] = field(default_factory=list)
     corpus_fingerprint: str = ""
     sources_read: int = 0
+    identity_status: str = ""
+    portrait_brief: PortraitBrief | None = None
+    milestone_reflections: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def has_standpoint(self) -> bool:
@@ -176,8 +254,16 @@ class ExpertProfile:
                 raise ValueError("Unreadable shift")
             if not shift.get("was", "").strip() or not shift.get("now", "").strip():
                 raise ValueError("Incomplete shift")
+        reflections = data.get("milestone_reflections", [])
+        if not isinstance(reflections, list) or not all(isinstance(item, dict) for item in reflections):
+            raise ValueError("Invalid milestone reflection history")
+        if data.get("portrait_brief") is not None and not isinstance(data.get("portrait_brief"), dict):
+            raise ValueError("Invalid portrait brief")
         card = cls.from_dict(data)
-        if not all(isinstance(item, str) for item in (card.chosen_name, card.standpoint, card.voice, card.appearance)):
+        if not all(
+            isinstance(item, str)
+            for item in (card.chosen_name, card.standpoint, card.voice, card.appearance, card.identity_status)
+        ):
             raise ValueError("Invalid identity")
         return card
 
@@ -197,6 +283,11 @@ class ExpertProfile:
             glad_to_be_asked_about=list(data.get("glad_to_be_asked_about") or []),
             corpus_fingerprint=data.get("corpus_fingerprint", ""),
             sources_read=int(data.get("sources_read", 0) or 0),
+            identity_status=str(data.get("identity_status", "") or ""),
+            portrait_brief=PortraitBrief.from_dict(data.get("portrait_brief")),
+            milestone_reflections=[
+                dict(item) for item in (data.get("milestone_reflections") or []) if isinstance(item, dict)
+            ],
         )
         profile.shifts = [
             PerspectiveShift(
@@ -330,6 +421,31 @@ def _model_fields(parsed: dict[str, Any]) -> dict[str, Any]:
     return fields
 
 
+def _apply_optional_profile_extras(profile: ExpertProfile, parsed: dict[str, Any], prior: ExpertProfile | None) -> None:
+    raw_brief = parsed.get("portrait_brief")
+    if isinstance(raw_brief, dict):
+        profile.portrait_brief = PortraitBrief.from_dict(raw_brief)
+    raw_status = _model_text(parsed.get("identity_status", "")) if parsed.get("identity_status") else ""
+    if raw_status in {"completed", "declined", "deferred"}:
+        profile.identity_status = raw_status
+    elif profile.chosen_name.strip() or profile.standpoint.strip():
+        profile.identity_status = "completed"
+    if prior is None:
+        return
+    profile.shifts = list(prior.shifts)
+    profile.milestone_reflections = list(prior.milestone_reflections)
+    if prior.portrait_brief is not None and profile.portrait_brief is None:
+        profile.portrait_brief = prior.portrait_brief
+    if prior.identity_status and not profile.identity_status:
+        profile.identity_status = prior.identity_status
+    if prior.chosen_name.strip():
+        profile.chosen_name = prior.chosen_name
+    if prior.appearance.strip():
+        profile.appearance = prior.appearance
+    if not profile.voice:
+        profile.voice = prior.voice
+
+
 def parse_profile(
     parsed: dict[str, Any],
     *,
@@ -339,37 +455,12 @@ def parse_profile(
     corpus_fingerprint: str = "",
     sources_read: int = 0,
 ) -> ExpertProfile:
-    """Build a profile from what the model returned, carrying the history forward.
-
-    The two halves of this are separate on purpose. ``from_dict`` reads a
-    profile that was already persisted, so ``shifts`` are already in it. This
-    reads a fresh model reply, where the shift is reported as a *pair of loose
-    fields* (``shift_from_prior``, ``shift_because``) and the prior profile's
-    accumulated shifts live somewhere else entirely - on the prior object.
-
-    Without this step a re-profile silently drops every recorded change of
-    mind, which would make the one artifact in this system that tracks a
-    revision lossy on exactly the operation that produces revisions.
-    """
+    """Build a profile from what the model returned, carrying the history forward."""
     fields = _model_fields(parsed)
     profile = ExpertProfile.from_dict({**fields, "expert_name": expert_name})
     profile.corpus_fingerprint = corpus_fingerprint
     profile.sources_read = sources_read
-
-    if prior is not None:
-        profile.shifts = list(prior.shifts)
-        # A name, once answered to, is kept. Re-reading a corpus is not an
-        # occasion to become someone else, and the alternative is not
-        # hypothetical: a re-profile pass silently replaced Keel and Cairn -
-        # two distinct, established names - with "Merritt" and "Marlow Chen",
-        # and anything that had cited them by name was left pointing at nobody.
-        if prior.chosen_name.strip():
-            profile.chosen_name = prior.chosen_name
-
-        if prior.appearance.strip():
-            profile.appearance = prior.appearance
-        if not profile.voice:
-            profile.voice = prior.voice
+    _apply_optional_profile_extras(profile, parsed, prior)
 
     because = fields["shift_because"]
     if (

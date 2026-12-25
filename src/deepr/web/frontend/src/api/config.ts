@@ -1,5 +1,6 @@
 import apiClient from './client'
 import type { Config } from '../types'
+import type { LocalReadinessReport } from '../components/local-readiness-card'
 
 export const configApi = {
   // Get current configuration
@@ -46,5 +47,12 @@ export const healthApi = {
   get: async () => {
     const response = await apiClient.get<{ version: string }>('/health')
     return response.data
+  },
+}
+
+export const capacityReadinessApi = {
+  getLocalReadiness: async () => {
+    const response = await apiClient.get<{ readiness: LocalReadinessReport }>('/capacity/local-readiness')
+    return response.data.readiness
   },
 }

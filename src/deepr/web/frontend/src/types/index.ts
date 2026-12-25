@@ -845,3 +845,134 @@ export interface ExpertHistoryDiffResponse {
     positions_removed?: number
   }
 }
+
+export interface CampaignLaneReceipt {
+  expert_id: string
+  wave: number
+  role: string
+  status: string
+  stage: string
+  publication_eligible: boolean
+  independently_reviewed: boolean
+  corpus_at_study: { source_count: number; cited_source_count: number }
+  corpus_current: { active_source_count: number; distinct_origins: number; drifted_since_study: boolean }
+  coverage: { findings: number; grounded_findings: number; cross_source_findings: number; failed_anchors: number }
+  advisory_citation_check: {
+    checked_pairs: number
+    supported_count: number
+    unsupported_count: number
+    unverified_count: number
+  }
+  cost_usd: number
+  updated_at: string
+  authored_notes_preserved: boolean
+  artifact_refs: string[]
+  state_errors: string[]
+  diagnostic_note: string
+}
+
+export interface CampaignReceipt {
+  schema_version: string
+  campaign_id: string
+  title: string
+  read_only: boolean
+  launches_workers: boolean
+  cost_usd: number
+  declared_lanes: number
+  returned_lanes: number
+  counts_by_status: Record<string, number>
+  waves: Record<string, { declared: number; completed: number; incomplete_or_missing: number; stale: number }>
+  lanes: CampaignLaneReceipt[]
+}
+
+export interface ExpertIdentityStage {
+  schema_version: string
+  expert_name: string
+  filed_id: string
+  domain: string
+  read_only: boolean
+  status: string
+  research_foundation_ready: boolean
+  chosen_name: string
+  appearance: string
+  voice: string
+  standpoint: string
+  limitations: string[]
+  tkg_status: string
+  tkg_belief_count: number
+  portrait_brief_status: string
+  portrait_status: string
+  milestone_eligible: boolean
+  milestone_state: string
+  milestone_reason: string
+  milestone_id: string
+  reflection_count: number
+  cost_preview: {
+    estimated_usd: number
+    model_calls: number
+    scope: string
+    local_only: boolean
+  }
+  note: string
+  next_commands: string[]
+}
+
+export interface ExpertMemoryLifecycleStatus {
+  schema_version: string
+  kind: string
+  expert_name: string
+  read_only: boolean
+  cost_usd: number
+  writes_canonical_state: boolean
+  retained_corpus: {
+    status: string
+    source_count: number
+    verified_bytes: number
+    missing_hashes: string[]
+    duplicate_origins: number
+  }
+  study_coverage: {
+    status: string
+    finding_count: number
+    grounded_finding_count: number
+    study_started_at: string
+  }
+  draft_brief: {
+    status: string
+    position_count: number
+    study_binding: string
+  }
+  evidence_graph: {
+    is_canonical_tkg: boolean
+    status: string
+    node_count: number
+    edge_count: number
+    note: string
+  }
+  position_history: {
+    status: string
+    version_count: number
+  }
+  canonical_tkg: {
+    is_canonical_tkg: boolean
+    status: string
+    populated: boolean
+    active_beliefs: number
+    archived_beliefs: number
+    typed_edges: number
+    event_count: number
+    mutation_audit_count: number
+    disclosure: string
+  }
+  unresolved_gaps_and_dissent: {
+    open_gap_count: number
+    dissenting_position_count: number
+  }
+  derived_wiki: {
+    is_canonical_authority: boolean
+    status: string
+    index_path: string
+    authored_notes_preserved: boolean
+    authored_notes_sha256: string
+  }
+}
