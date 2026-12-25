@@ -130,6 +130,31 @@ procedure across visits are [team development goals](research/returning-expert-t
 See the [local trial](validation/returning-specialists-2026-12-17.md) for
 what survived a restart and what still needs review.
 
+**Reuse a specialist across projects without duplicating state (#484).** Keep one
+canonical specialist store (`stable_expert_id`) and let independent projects
+discover and hand off bounded evidence at `$0`:
+
+```bash
+deepr expert discover "idempotency retry webhook" --scope protocol --json
+deepr expert brief-handoff "Archive Specialist" --project-id proj-b --host-id claude --authorize-scope --allowed-origin docs.method.example --private-marker SECRET_A --inapplicable-context legacy_only --question "What applies in Project B?" --json
+```
+
+`deepr expert discover` (and 56th MCP tool `deepr_expert_discover`) matches on
+declared domain, description, brief orientation, settled/live claims, open
+questions, limitations, and study findings, never by chosen name or portrait,
+and abstains with `no_relevant_specialist` rather than auto-creating a placeholder.
+`deepr expert brief-handoff` fails closed unless `--authorize-scope` is supplied
+(a host `project_id` never grants authority by itself), filters sources by
+origin, private markers, and `--as-of`, flags `--inapplicable-context` rules,
+keeps `--temp-context` ephemeral (`persisted=false`), surfaces superseded prior
+versions alongside live claims, computes replay-stable `request_digest` values
+across harnesses, and leaves canonical expert memory unchanged. Use
+`evaluate_returning_vs_fresh_study` in `deepr.experts.cross_project_reuse` to
+compare returning specialists against fresh investigators on valid claims,
+duplication, decision-changing misses, and negative-outcome recall without
+conflating raw recall or stale claims with expertise. See the
+[cross-project reuse validation record](validation/cross-project-specialist-reuse-2026-12-25.md).
+
 ## Current capabilities and the next milestone
 
 Experts retain sources, studied findings, positions, reasoning, perspective

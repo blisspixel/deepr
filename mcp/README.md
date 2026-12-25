@@ -288,6 +288,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
 | `deepr_check_expert_independence` | Analyze cross-expert source origin independence, echo corroboration, and version skew (`$0`, read-only) | Free |
 | `deepr_check_retraction_impact` | Compute deterministic ATMS source-retraction blast radius across beliefs, edges, and positions (`$0`, read-only) | Free |
 | `deepr_expert_memory_status` | Read-only `$0` separation of retained corpus, study coverage, draft brief/graph, canonical TKG, and derived wiki state | Free |
+| `deepr_expert_discover` | Read-only `$0` discovery of reusable specialists by declared field, scope, open questions, and deliverables (never by display name or portrait) | Free |
 
 ### Task Management Tools
 
@@ -538,6 +539,6 @@ StdioServer (JSON-RPC transport)
 
 ---
 
-**Tools:** 55 (3 system + 5 research + 41 expert + 4 task management + 2 skills)
+**Tools:** 56 (3 system + 5 research + 42 expert + 4 task management + 2 skills)
 **Resources:** 10 URI schemes across 4 resource types
 **Prompts:** 3 templates

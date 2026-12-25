@@ -9,7 +9,7 @@ provider prepaid-no-overage or hard-stop evidence. Attended OpenRouter research
 is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`.
 
-**Unreleased local specialist waves (#468, #474-#482).** Adds exact-ID scholarly
+**Unreleased local specialist waves (#468, #474-#482, #484).** Adds exact-ID scholarly
 alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,
 `scholarly_resolver`, `corpus_content_quality`, per-arm search quotas),
 formation failure diagnostics + `--retry-resumable` (`formation_diagnostics`),
@@ -23,11 +23,16 @@ Nemalo library evidence handoff (`deepr expert retain-nemalo`,
 `nemalo_handoff`), milestone personal identity reflection (`deepr expert
 profile --preview|--milestone|--decline`, `GET /api/experts/<name>/identity-stage`),
 qualified self-described `$0` portraits (`deepr expert portrait --preview`,
-`portrait_lifecycle`, no hidden auto-render on profile updates), and explicit
+`portrait_lifecycle`, no hidden auto-render on profile updates), explicit
 memory lifecycle separation (`deepr expert memory-status`, Web
-`GET /api/experts/<name>/memory-status`, and 55th MCP tool
-`deepr_expert_memory_status`). See the
-[December 25 local validation report](validation/local-specialist-waves-2026-12-25.md).
+`GET /api/experts/<name>/memory-status`, and `deepr_expert_memory_status`),
+and read-only cross-project specialist discovery, scoped handoff, and
+returning-vs-fresh comparison (`deepr expert discover`, `deepr expert brief-handoff`,
+`deepr.experts.cross_project_reuse`, and 56th MCP tool `deepr_expert_discover`).
+See the
+[December 25 local validation report](validation/local-specialist-waves-2026-12-25.md)
+and the
+[cross-project reuse validation report](validation/cross-project-specialist-reuse-2026-12-25.md).
 
 **v2.51.32 highlights.** Pins `uv 0.14.0`, `Agent Plugins 1.1.0`, and full
 `MCP 2026-07-28` (`Tasks`, `notifications/progress`, `idempotency_key`
