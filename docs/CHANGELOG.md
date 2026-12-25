@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reservation freeze/reconciliation, credential redaction, zero-retry attempt
   caps, and transient URL-only delivery while keeping live Brave execution disabled
   (#470).
+- Post-quantum release verification (`deepr-release-manifest-v1` with FIPS 204
+  `ML-DSA-65` and optional hybrid `ML-DSA-65 + Ed25519`, anti-downgrade, and
+  revocation) and confidential transport qualification (`X25519MLKEM768` /
+  `SecP256r1MLKEM768` vs classical fallback) contract tested offline with
+  disposable keys (`docs/design/post-quantum-release-and-transport.md`,
+  `src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`,
+  #488).
 - Local readiness probes and bounded `$0` smoke commands (`deepr capacity readiness`,
   `smoke-text`, `smoke-image`, and read-only Web `GET /api/capacity/local-readiness`
   omitting private host paths) separating text, image, and GPU occupancy state
