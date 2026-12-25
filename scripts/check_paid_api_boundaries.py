@@ -196,6 +196,7 @@ _REQUIRED_SAFETY_FRAGMENTS = {
         'code="research_file_storage_unbounded"',
     ),
     "src/deepr/storage/blob.py": ("_require_blob_storage_accounting()",),
+    "src/deepr/tools/brave_discovery.py": ("LIVE_BRAVE_DISCOVERY_ENABLED = False",),
     "src/deepr/tools/search_backend.py": ("SearXNG dispatch is disabled",),
     "src/deepr/tools/web_search.py": (
         '_REVIEWED_DDGS_VERSION = "9.16.1"',
