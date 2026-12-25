@@ -309,7 +309,11 @@ def observe_local_ollama_generation(base_url: str | None = None, *, timeout: flo
         return OllamaGenerationReadiness("unverified", "Ollama proof was not valid JSON.", "invalid_status")
     except (httpx.HTTPError, OSError):
         return OllamaGenerationReadiness(
-            "unverified", "Ollama proof is not reachable; check OLLAMA_HOST and the daemon.", "unreachable"
+            "unverified",
+            f"Ollama proof is not reachable at {endpoint}; check OLLAMA_HOST and the daemon startup output. "
+            "If startup reports a bind failure, inspect listeners and excluded ports, then choose an unused "
+            "loopback port for both Ollama and Deepr. See docs/QUICK_START.md#local-ollama-setup.",
+            "unreachable",
         )
 
 

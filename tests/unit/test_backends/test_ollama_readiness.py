@@ -116,6 +116,20 @@ def test_missing_or_unreadable_status_is_unverified_and_never_followed(server, o
     assert len(requests) == 1
 
 
+def test_unreachable_alternate_loopback_has_actionable_bind_guidance_without_claiming_conflict(server):
+    requests = server({}, connect_error=True)
+    endpoint = "http://127.0.0.1:18080"
+    proof = observe_local_ollama_generation(endpoint)
+    assert proof.status == "unverified"
+    assert proof.reason == "unreachable"
+    assert endpoint in proof.detail
+    assert "If startup reports a bind failure" in proof.detail
+    assert "excluded ports" in proof.detail
+    assert "loopback port" in proof.detail
+    assert "private detail" not in proof.detail
+    assert [str(item.url) for item in requests] == [f"{endpoint}/api/status"]
+
+
 @pytest.mark.parametrize("inventory", [{"models": []}, {"models": [dict(MODEL, remote=True)]}, {"models": "bad"}])
 def test_cloud_proof_without_materialized_model_is_not_ready(server, inventory):
     server({"cloud": {"disabled": True, "source": "config"}}, inventory=inventory)

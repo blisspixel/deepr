@@ -64,6 +64,36 @@ disablement on the remote daemon, under its daemon user's home. Direct LAN and
 public endpoints remain refused; the forward does not bypass cloud or exact
 materialized-model checks, and every generation revalidates current proof.
 
+If `deepr capacity` reports that the local daemon is unreachable, first check
+its startup output and confirm that `OLLAMA_HOST` points to its actual loopback
+listener. An HTTP connection failure alone does not establish a port conflict.
+On Windows, Ollama's usual TCP port 11434 may be in an excluded port range even
+when there is no listening process. Read-only PowerShell diagnostics:
+
+```powershell
+netsh interface ipv4 show excludedportrange protocol=tcp
+Get-NetTCPConnection -LocalPort 11434 -State Listen -ErrorAction SilentlyContinue
+```
+
+For an IPv6 loopback listener, also inspect `netsh interface ipv6 show excludedportrange protocol=tcp`.
+If startup reports a bind failure, choose an unused, unexcluded loopback port
+rather than deleting OS reservations or changing firewall settings. For example,
+only if TCP 18080 is available, set the same endpoint in the terminal that
+starts the owned Ollama server and in the terminal using Deepr:
+
+```powershell
+$env:OLLAMA_HOST = 'http://127.0.0.1:18080'
+# In the server terminal, after confirming no other server is using this port:
+ollama serve
+# In another terminal, set the same OLLAMA_HOST before running:
+deepr capacity
+```
+
+This does not change the persistent cloud-disabled proof requirement. Deepr
+never chooses a new port or starts/restarts the daemon itself. See the
+[Windows netsh reference](https://learn.microsoft.com/windows-server/administration/windows-commands/netsh-interface)
+and [Ollama configuration FAQ](https://docs.ollama.com/faq).
+
 See the official [cloud configuration](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features)
 and [Linux service setup](https://docs.ollama.com/linux#adding-ollama-as-a-startup-service-recommended).
 

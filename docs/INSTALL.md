@@ -88,6 +88,13 @@ For a manual pip/pipx install on an interpreter without a PyYAML wheel, set
 package-specific build setting.
 
 Install, repair, `deepr upgrade`, and uninstall preserve the selected manager.
+For an existing release installation, run `deepr upgrade --check` to see the
+latest GitHub release, then `deepr upgrade` to install it. A wheel URL pinned
+to a particular GitHub release is not a package index requirement: `pipx upgrade
+deepr-research` can report that the recorded wheel is current even when a newer
+GitHub release exists. Deepr's own upgrade command resolves the newer release,
+checks its published checksum, and preserves the owning manager. Confirm with
+`deepr --version` in a new shell after upgrading.
 Conflicting uv/pipx installations or an unmanaged CLI require explicit cleanup
 before retrying. The installers exit without changing an existing Deepr
 installation when GitHub is unreachable or the latest release
