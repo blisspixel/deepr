@@ -22,7 +22,7 @@ jobs:
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           activate-environment: true
-          python-version: "3.15.2"
+          python-version: "3.15.3"
           version: "0.14.0"
 
       - name: Install lint tooling
@@ -95,7 +95,7 @@ jobs:
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           activate-environment: true
-          python-version: "3.15.2"
+          python-version: "3.15.3"
           version: "0.14.0"
 
       - name: Secret scan (Gitleaks, blocking)
@@ -191,7 +191,7 @@ jobs:
         uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           activate-environment: true
-          python-version: "3.15.2"
+          python-version: "3.15.3"
           version: "0.14.0"
 
       - name: Build Python and Agent Plugin distributions
@@ -217,7 +217,7 @@ jobs:
             --wheel-dir "${RUNNER_TEMP}/deepr-wheelhouse" \
             -r "${RUNNER_TEMP}/deepr-core-requirements.txt"
           cp "$(find dist -maxdepth 1 -name '*.whl' -print -quit)" "${RUNNER_TEMP}/deepr-wheelhouse/"
-          uv venv .agent-plugin-venv --python 3.15.2
+          uv venv .agent-plugin-venv --python 3.15.3
           uv pip install \
             --offline \
             --no-index \
@@ -289,7 +289,7 @@ jobs:
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
         with:
           activate-environment: true
-          python-version: "3.15.2"
+          python-version: "3.15.3"
           version: "0.14.0"
 
       - name: Verify committed frontend archive is current

@@ -187,9 +187,9 @@ else
 fi
 
 if [ -z "$PYTHON" ]; then
-    uv python install 3.15.2
+    uv python install 3.15.3
     UV_PYTHON_READY=true
-    PYTHON=$(uv python find --managed-python 3.15.2)
+    PYTHON=$(uv python find --managed-python 3.15.3)
 fi
 
 if ! RELEASE_INFO=$(printf '%s' "$RELEASE_JSON" | "$PYTHON" -c '
@@ -294,8 +294,8 @@ else WHEEL_SOURCE="$WHEEL_URL#sha256=$WHEEL_SHA256"; fi
 
 # Keep manager and interpreter choice identical through install and repair.
 if [ "$MANAGER" = uv ]; then
-    if [ "$UV_PYTHON_READY" = false ]; then uv python install 3.15.2; fi
-    INSTALL=(uv tool install --python 3.15.2 --managed-python)
+    if [ "$UV_PYTHON_READY" = false ]; then uv python install 3.15.3; fi
+    INSTALL=(uv tool install --python 3.15.3 --managed-python)
     REMOVE=(uv tool uninstall)
 else
     INSTALL=("${PIPX[@]}" install --python "$PIPX_PYTHON")
@@ -346,5 +346,5 @@ echo "Update later:  re-run this one-liner, or '$CLI upgrade'"
 echo "Uninstall:     re-run this one-liner with -- --uninstall"
 echo ""
 echo "Dev / editable from source:"
-echo "  git clone https://github.com/blisspixel/deepr.git && cd deepr && uv tool install --python 3.15.2 --managed-python -e ."
+echo "  git clone https://github.com/blisspixel/deepr.git && cd deepr && uv tool install --python 3.15.3 --managed-python -e ."
 echo ""
