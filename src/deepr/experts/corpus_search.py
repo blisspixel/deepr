@@ -107,10 +107,45 @@ class SearchResult:
     ``plan_queries`` emits a terminology arm only for some subjects, so a plan
     can legitimately hold five of the six declared arms. Coverage has to be
     judged against what was planned rather than against the constant."""
+    per_arm_budget: dict[str, int] = field(default_factory=dict)
+    arm_planned_queries: dict[str, int] = field(default_factory=dict)
+    arm_attempted_queries: dict[str, int] = field(default_factory=dict)
+    arm_urls_found: dict[str, int] = field(default_factory=dict)
+    arm_urls_selected: dict[str, int] = field(default_factory=dict)
+    arm_failed_queries: dict[str, int] = field(default_factory=dict)
 
     @property
     def distinct_hosts(self) -> set[str]:
         return {hit.host for hit in self.hits}
+
+    def per_arm_summary(self) -> dict[str, dict[str, Any]]:
+        """Per-arm planned, attempted, found, selected, failed, and completion status."""
+        arms = sorted(
+            self.planned_arms | self.attempted_arms | set(self.arm_planned_queries) | set(self.arm_attempted_queries)
+        )
+        selected_counts: dict[str, int] = {}
+        for hit in self.hits:
+            if hit.arm:
+                selected_counts[hit.arm] = selected_counts.get(hit.arm, 0) + 1
+        summary: dict[str, dict[str, Any]] = {}
+        for arm in arms:
+            planned_q = int(self.arm_planned_queries.get(arm, 0))
+            attempted_q = int(self.arm_attempted_queries.get(arm, 1 if arm in self.attempted_arms else 0))
+            selected = int(self.arm_urls_selected.get(arm, selected_counts.get(arm, 0)))
+            found = int(self.arm_urls_found.get(arm, selected))
+            failed = int(self.arm_failed_queries.get(arm, 0))
+            summary[arm] = {
+                "initial_url_budget": self.per_arm_budget.get(arm),
+                "queries_planned": planned_q,
+                "queries_attempted": attempted_q,
+                "urls_found": found,
+                "urls_selected": selected,
+                "queries_failed": failed,
+                "unsupported": selected == 0,
+                # An arm is complete only when all planned queries actually ran, not merely because URLs arrived.
+                "complete": planned_q > 0 and attempted_q >= planned_q,
+            }
+        return summary
 
     def arms_that_found_nothing(self) -> list[str]:
         """Arms that returned nothing, named rather than quietly absent.
@@ -154,16 +189,27 @@ class SearchResult:
         return self.answered == 0 and len(self.failures) >= 5
 
     def to_dict(self) -> dict[str, Any]:
+        from deepr.experts.scholarly_identifiers import summarize_work_editions
+
+        work_summary = summarize_work_editions([hit.to_dict() for hit in self.hits])
         return {
             "looks_throttled": self.looks_throttled,
             "stopped_early": self.stopped_early,
+            "partial": bool(self.stopped_early or self.unrun_queries > 0 or self.failures),
             "unrun_queries": self.unrun_queries,
             "answered": self.answered,
             "hit_count": len(self.hits),
             "distinct_hosts": len(self.distinct_hosts),
+            "distinct_work_roots": work_summary["distinct_work_roots"],
+            "same_work_edition_groups": work_summary["same_work_edition_groups"],
+            "planned_arms": sorted(self.planned_arms),
+            "attempted_arms": sorted(self.attempted_arms),
+            "per_arm_budget": dict(self.per_arm_budget),
+            "per_arm_summary": self.per_arm_summary(),
             "hits": [hit.to_dict() for hit in self.hits],
             "failures": self.failures,
             "arms_that_found_nothing": self.arms_that_found_nothing(),
+            "unsupported_arms": self.arms_that_found_nothing(),
         }
 
 
@@ -237,55 +283,111 @@ def interleave_by_arm(queries: list[Any]) -> list[Any]:
     return ordered
 
 
+def _arm_query_counts(queries: list[Any]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for query in queries:
+        if query.arm:
+            counts[query.arm] = counts.get(query.arm, 0) + 1
+    return counts
+
+
+def _initial_arm_budgets(planned_arms: set[str], max_urls: int) -> dict[str, int]:
+    if not planned_arms or max_urls <= 0:
+        return {}
+    share = max(1, max_urls // len(planned_arms))
+    return {arm: share for arm in sorted(planned_arms)}
+
+
+def _add_unique_hits(
+    result: SearchResult,
+    *,
+    urls: list[str],
+    query: Any,
+    seen: set[str],
+    arm_cap: int | None,
+    max_urls: int,
+) -> int:
+    added = 0
+    for url in urls:
+        if len(result.hits) >= max_urls:
+            break
+        if arm_cap is not None and result.arm_urls_selected.get(query.arm, 0) >= arm_cap:
+            break
+        if url in seen:
+            continue
+        seen.add(url)
+        result.hits.append(SearchHit(url=url, query=query.text, arm=query.arm))
+        if query.arm:
+            result.arm_urls_selected[query.arm] = result.arm_urls_selected.get(query.arm, 0) + 1
+        added += 1
+    return added
+
+
+def _stop_reason(result: SearchResult, *, max_urls: int, target_hosts: int) -> str:
+    if len(result.hits) >= max_urls:
+        return f"reached the {max_urls}-URL ceiling"
+    if target_hosts and len(result.distinct_hosts) >= target_hosts and result.every_arm_tried:
+        return f"reached {len(result.distinct_hosts)} distinct hosts"
+    return ""
+
+
 async def run_search_plan(
     plan: Any,
     *,
     per_query: int = 4,
     max_urls: int = 60,
+    max_queries: int | None = None,
     target_hosts: int = 0,
     client: Any = None,
     on_progress: Any = None,
     min_interval_s: float | None = None,
 ) -> SearchResult:
-    """Execute an acquisition plan, stopping once the corpus is diverse enough.
+    """Execute an acquisition plan with bounded per-arm round-robin URL quotas.
 
-    The plan decided what to ask, including the arms nobody asks unprompted.
-    This carries those questions to the network and brings back addresses; it
-    makes no judgment about which are worth reading.
-
-    ``target_hosts`` is the important parameter and the reason for the
-    interleave. Running every query of every plan put roughly 120 requests at
-    one free endpoint in a burst, which got three builds rate-limited into
-    returning nothing. The goal was never to run every query; it was to end up
-    with a corpus spanning enough independent publishers. Once that holds, the
-    remaining queries are waste for us and abuse for them.
+    Each planned arm keeps a fair initial URL budget in the first round so
+    early arms cannot consume ``max_urls`` before adversarial, primary, or
+    terminology arms run. Remaining budget is reallocated across subsequent
+    round-robin queries without ever exceeding ``max_urls`` or query limits.
     """
     seen: set[str] = set()
-    queries = interleave_by_arm(list(plan.queries))
-    result = SearchResult(planned_arms={q.arm for q in queries if q.arm})
+    all_queries = interleave_by_arm(list(plan.queries))
+    queries = all_queries[:max_queries] if max_queries is not None and max_queries >= 0 else all_queries
+    planned_arms = {q.arm for q in queries if q.arm}
+    budgets = _initial_arm_budgets(planned_arms, max_urls)
+    result = SearchResult(
+        planned_arms=planned_arms,
+        per_arm_budget=budgets,
+        arm_planned_queries=_arm_query_counts(queries),
+    )
 
     for index, query in enumerate(queries, 1):
-        if len(result.hits) >= max_urls:
-            result.stopped_early = f"reached the {max_urls}-URL ceiling"
-        elif target_hosts and len(result.distinct_hosts) >= target_hosts and result.every_arm_tried:
-            result.stopped_early = f"reached {len(result.distinct_hosts)} distinct hosts"
-        if result.stopped_early:
-            result.unrun_queries = len(queries) - index + 1
+        reason = _stop_reason(result, max_urls=max_urls, target_hosts=target_hosts)
+        if reason:
+            result.stopped_early = reason
+            result.unrun_queries = len(all_queries) - index + 1
             break
 
+        first_round = query.arm and query.arm not in result.attempted_arms
         result.attempted_arms.add(query.arm)
+        if query.arm:
+            result.arm_attempted_queries[query.arm] = result.arm_attempted_queries.get(query.arm, 0) + 1
         if on_progress:
             on_progress(f"query {index}/{len(queries)} [{query.arm}] {query.text[:60]}")
 
         urls = await search_once(query.text, limit=per_query, client=client, min_interval_s=min_interval_s)
+        if query.arm:
+            result.arm_urls_found[query.arm] = result.arm_urls_found.get(query.arm, 0) + len(urls)
         if not urls:
             result.failures.append(f"{query.arm}::{query.text}")
+            if query.arm:
+                result.arm_failed_queries[query.arm] = result.arm_failed_queries.get(query.arm, 0) + 1
             continue
         result.answered += 1
-        for url in urls:
-            if url in seen:
-                continue
-            seen.add(url)
-            result.hits.append(SearchHit(url=url, query=query.text, arm=query.arm))
+        arm_cap = budgets.get(query.arm) if first_round and max_urls >= len(planned_arms) else None
+        _add_unique_hits(result, urls=urls, query=query, seen=seen, arm_cap=arm_cap, max_urls=max_urls)
+
+    if not result.stopped_early and len(all_queries) > len(queries):
+        result.unrun_queries = len(all_queries) - len(queries)
+        result.stopped_early = f"reached the {max_queries}-query ceiling"
 
     return result
