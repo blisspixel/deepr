@@ -39,7 +39,7 @@ explicit refresh; follow [the installer trust repair](docs/INSTALL.md#installer-
 and the [2026-11-15 runtime pin](docs/design/maintained-runtime-support.md).
 
 Requires Python 3.11.5+ (tested on 3.11 / 3.12 / 3.13 / 3.14 / 3.15).
-The development default is final 3.15.2. CI uses uv 0.14.0. `uv` is the canonical toolchain; plain `pip`
+The development default is final 3.15.3. CI uses uv 0.14.0. `uv` is the canonical toolchain; plain `pip`
 works too.
 
 Install a C toolchain (for Windows, Visual Studio Build Tools with C++ support)

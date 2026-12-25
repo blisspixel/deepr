@@ -322,7 +322,7 @@ def test_installer_preserves_owner_and_pins_interpreter(tmp_path, family, owner,
     else:
         assert all(op.endswith(f"py3-none-any.whl#sha256={WHEEL_DIGEST}") for op in installs), installs
     if expected == "uv":
-        assert all("--python 3.15.2 --managed-python" in op for op in installs)
+        assert all("--python 3.15.3 --managed-python" in op for op in installs)
     assert all(not op.startswith("pip ") for op in operations)
     assert all(op.startswith(expected) for op in operations)
 

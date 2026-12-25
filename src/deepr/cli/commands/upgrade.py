@@ -215,7 +215,7 @@ def _upgrade_command(origin: str, wheel_url: str) -> list[str] | None:
             raise click.ClickException(
                 "uv 0.13.8 or newer is required. Update uv through its official instructions, then retry. No changes were made."
             )
-        return ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python", wheel_url]
+        return ["uv", "tool", "install", "--force", "--python", "3.15.3", "--managed-python", wheel_url]
     if origin == "pipx":
         if (
             sys.implementation.name != "cpython"

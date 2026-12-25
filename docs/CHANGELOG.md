@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the pinned managed CPython default and container base images
+  (`python:3.15.3-slim`) from `3.15.2` to `3.15.3` (#466).
+
 ### Added
 
 - Local readiness probes and bounded `$0` smoke commands (`deepr capacity readiness`,

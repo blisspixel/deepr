@@ -263,7 +263,7 @@ def test_uv_upgrade_keeps_manager_and_requires_managed_stable_python(monkeypatch
     result = CliRunner().invoke(upgrade, [])
     assert result.exit_code == 0
     assert calls[0] == ["uv", "--version"]
-    assert calls[1][:-1] == ["uv", "tool", "install", "--force", "--python", "3.15.2", "--managed-python"]
+    assert calls[1][:-1] == ["uv", "tool", "install", "--force", "--python", "3.15.3", "--managed-python"]
     # uv tool install does not check a hash in a URL, so uv is handed the file this command hashed.
     source = Path(calls[1][-1])
     assert source.name == "deepr_research-9.9.9-py3-none-any.whl"

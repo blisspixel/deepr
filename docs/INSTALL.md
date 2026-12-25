@@ -9,8 +9,8 @@ These repair independent certificate bundles after the
 [emSign incident](https://discuss.python.org/t/information-for-python-users-regarding-emudhra-emsign-ca-certificate-security-incident/109576).
 Updating application certifi does not update pip, uv, existing environments,
 base interpreters or previously built images. Managed installation now requests
-CPython 3.15.2. The 2026-10-22 repair used 3.15.1 and uv 0.13.5; uv 0.13.5
-cannot download CPython 3.15.2. Old or unparseable uv is
+CPython 3.15.3. The 2026-10-22 repair used 3.15.1 and uv 0.13.5; uv 0.13.5
+cannot download CPython 3.15.2 or 3.15.3. Old or unparseable uv is
 refused before managed installation; uninstall remains available.
 
 Update uv using its official installation instructions and verify `uv --version`.
@@ -66,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/blisspixel/deepr/main/scripts/insta
 
 The installers resolve the latest supported wheel from GitHub Releases and
 preserve an existing uv or pipx owner. A fresh install prefers uv and explicitly
-requires managed stable CPython 3.15.2. A Python version request alone does not
+requires managed stable CPython 3.15.3. A Python version request alone does not
 require a managed interpreter. If uv is unavailable, an existing pipx uses an
 explicit stable CPython 3.11, 3.12, 3.13, 3.14 or 3.15 interpreter.
 Install a manager first:
@@ -74,7 +74,7 @@ Install a manager first:
 [pipx installation](https://pipx.pypa.io/stable/installation/). The scripts never
 bootstrap pipx with `pip --user` into a venv or externally managed interpreter.
 
-Managed installation requests final CPython 3.15.2 exactly. CI uses uv 0.14.0;
+Managed installation requests final CPython 3.15.3 exactly. CI uses uv 0.14.0;
 if an older manager cannot find that release, update uv through its owning
 installation method. A beta is not a supported substitute. The core runtime has
 current native wheels apart from PyYAML; optional dependencies without a wheel
