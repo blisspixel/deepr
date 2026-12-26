@@ -284,9 +284,63 @@ def _preferred_plan_backends() -> list[str]:
         return []
 
 
+def _build_pinned_llama_cpp_study_backend(*, model: str | None, max_tokens: int) -> StudyBackend | None:
+    from deepr.backends.llama_cpp_admission import LlamaCppAdmissionError, verify_llama_cpp_admission_async
+    from deepr.backends.local_backend_resolver import (
+        make_llama_cpp_study_completion,
+        resolve_llama_cpp_runtime,
+    )
+
+    try:
+        pinned = resolve_llama_cpp_runtime()
+    except LlamaCppAdmissionError as exc:
+        raise StudyBackendError(f"Pinned llama.cpp admission refused ({exc.reason}): {exc}") from exc
+    if pinned is None:
+        return None
+    if model and model.strip() and model.strip() != pinned.receipt.model_id:
+        raise StudyBackendError(
+            f"Requested local model {model.strip()!r} does not match pinned llama.cpp launch receipt "
+            f"model {pinned.receipt.model_id!r}."
+        )
+    effective_ctx = pinned.receipt.context_tokens
+
+    async def preflight_llama() -> None:
+        await verify_llama_cpp_admission_async(pinned.receipt)
+
+    def llama_model_contract() -> dict[str, Any]:
+        return {
+            "protocol": "llama-cpp-native-study-v1",
+            "model": pinned.receipt.model_id,
+            "quantization": pinned.receipt.quantization,
+            "executable_sha256": pinned.receipt.executable_sha256,
+            "shard_sha256s": [shard.sha256 for shard in pinned.receipt.shards],
+            "options": {
+                "n_ctx": effective_ctx,
+                "max_tokens": max_tokens,
+                "temperature": 0.2,
+                "cache_prompt": True,
+            },
+        }
+
+    return StudyBackend(
+        completion=make_llama_cpp_study_completion(pinned, max_tokens=max_tokens),
+        capacity_source=f"local:llama_cpp:{pinned.receipt.model_id}",
+        model=pinned.receipt.model_id,
+        preflight=preflight_llama,
+        model_contract=llama_model_contract,
+        cost_note=f"$0 (native llama.cpp {pinned.receipt.model_id} @ {effective_ctx} ctx)",
+        max_output_tokens=max_tokens,
+        brief_prompt_chars=brief_prompt_allowance(effective_ctx),
+    )
+
+
 def _build_local_backend(
     *, profile: Any, model: str | None, max_tokens: int, context_tokens: int = 16384
 ) -> StudyBackend:
+    pinned_backend = _build_pinned_llama_cpp_study_backend(model=model, max_tokens=max_tokens)
+    if pinned_backend is not None:
+        return pinned_backend
+
     from deepr.backends.local import resolve_local_maintenance_model
     from deepr.experts.investigation.ollama_backend import NativeOllamaInvestigationBackend
 

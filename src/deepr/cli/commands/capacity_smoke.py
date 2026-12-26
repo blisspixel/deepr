@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json as _json
 import sys
+from pathlib import Path
 
 import click
 
@@ -82,8 +83,67 @@ def _exec_smoke_image(backend: str, allow_busy_gpu: bool, confirm: bool, json_ou
         sys.exit(1)
 
 
+def _exec_pin_llama_cpp(
+    *,
+    base_url: str,
+    pid: int,
+    executable: Path,
+    model_path: Path,
+    model_id: str,
+    context_tokens: int,
+    quantization: str,
+    output: Path,
+    skip_verify: bool,
+    json_output: bool,
+) -> None:
+    from deepr.backends.llama_cpp_admission import (
+        LlamaCppAdmissionError,
+        build_pinned_launch_receipt,
+        save_launch_receipt,
+        verify_llama_cpp_admission_sync,
+    )
+    from deepr.backends.local_backend_resolver import LLAMA_CPP_LAUNCH_RECEIPT_ENV
+
+    try:
+        receipt = build_pinned_launch_receipt(
+            base_url=base_url,
+            pid=pid,
+            executable_path=executable,
+            model_path=model_path,
+            model_id=model_id,
+            context_tokens=context_tokens,
+            quantization=quantization,
+        )
+        if not skip_verify:
+            verify_llama_cpp_admission_sync(receipt)
+        save_launch_receipt(receipt, output)
+    except (LlamaCppAdmissionError, OSError, ValueError) as exc:
+        reason = exc.reason if isinstance(exc, LlamaCppAdmissionError) else "pin_failed"
+        if json_output:
+            click.echo(_json.dumps({"ok": False, "reason": reason, "error": str(exc)}, indent=2))
+        else:
+            click.echo(f"Refused pin-llama-cpp ({reason}): {exc}", err=True)
+        sys.exit(1)
+
+    payload = {
+        "ok": True,
+        "receipt_path": str(output.resolve()),
+        "env_var": LLAMA_CPP_LAUNCH_RECEIPT_ENV,
+        "verified": not skip_verify,
+        "receipt": receipt.to_dict(),
+    }
+    if json_output:
+        click.echo(_json.dumps(payload, indent=2))
+    else:
+        click.echo(
+            f"Pinned {receipt.model_id} (ctx={receipt.context_tokens}, pid={receipt.pid}, "
+            f"verified={not skip_verify}) -> {payload['receipt_path']}"
+        )
+        click.echo(f"Set {LLAMA_CPP_LAUNCH_RECEIPT_ENV}={payload['receipt_path']} to use it.")
+
+
 def register_capacity_smoke_commands(capacity_group: click.Group) -> None:
-    """Attach readiness, smoke-text, and smoke-image commands to ``deepr capacity``."""
+    """Attach readiness, smoke-text, smoke-image, and pin-llama-cpp commands to ``deepr capacity``."""
 
     @capacity_group.command(name="readiness")
     @click.option("--skip-connectivity", is_flag=True, help="Skip loopback HTTP probes.")
@@ -126,3 +186,55 @@ def register_capacity_smoke_commands(capacity_group: click.Group) -> None:
     def capacity_smoke_image(backend: str, allow_busy_gpu: bool, confirm: bool, json_output: bool) -> None:
         """Preview or execute one bounded $0 disposable local image smoke probe."""
         _exec_smoke_image(backend, allow_busy_gpu, confirm, json_output)
+
+    @capacity_group.command(name="pin-llama-cpp")
+    @click.option("--base-url", default="http://127.0.0.1:8080", show_default=True, help="Loopback server URL.")
+    @click.option("--pid", required=True, type=int, help="Local llama-server process ID.")
+    @click.option(
+        "--executable",
+        required=True,
+        type=click.Path(exists=False, dir_okay=False, path_type=Path),
+        help="Path to the llama-server executable.",
+    )
+    @click.option(
+        "--model-path",
+        required=True,
+        type=click.Path(exists=False, dir_okay=False, path_type=Path),
+        help="Path to the primary GGUF file or split shard.",
+    )
+    @click.option("--model-id", required=True, help="Single model identifier exposed by llama-server.")
+    @click.option("--context-tokens", default=32768, show_default=True, type=int, help="Configured context window.")
+    @click.option("--quantization", default="unknown", show_default=True, help="Quantization label for the receipt.")
+    @click.option(
+        "--output",
+        required=True,
+        type=click.Path(exists=False, dir_okay=False, path_type=Path),
+        help="Where to write the signed/hashed launch receipt JSON.",
+    )
+    @click.option("--skip-verify", is_flag=True, help="Skip live HTTP admission check (keeps SHA-256 hashing).")
+    @click.option("--json", "json_output", is_flag=True, help="Emit machine-readable JSON output.")
+    def capacity_pin_llama_cpp(
+        base_url: str,
+        pid: int,
+        executable: Path,
+        model_path: Path,
+        model_id: str,
+        context_tokens: int,
+        quantization: str,
+        output: Path,
+        skip_verify: bool,
+        json_output: bool,
+    ) -> None:
+        """Hash, verify, and save a fail-closed deepr-llama-cpp-launch-v1 receipt."""
+        _exec_pin_llama_cpp(
+            base_url=base_url,
+            pid=pid,
+            executable=executable,
+            model_path=model_path,
+            model_id=model_id,
+            context_tokens=context_tokens,
+            quantization=quantization,
+            output=output,
+            skip_verify=skip_verify,
+            json_output=json_output,
+        )

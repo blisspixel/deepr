@@ -621,6 +621,10 @@ async def build_brief(
         brief.limitations.append(str(exc))
         _record_selection(brief, exc.selection)
         return brief
+    if hasattr(completion, "with_json_schema"):
+        from deepr.experts.brief_contracts import brief_json_schema
+
+        completion = completion.with_json_schema(brief_json_schema(selection.presented_ids))
     try:
         raw = await completion(prompt)
     except Exception as exc:

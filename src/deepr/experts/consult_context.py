@@ -127,6 +127,11 @@ class ConsultContext:
     preparation_notice: str = ""
     study_binding: str = ""
     """matched, unbound, mismatch, or no_study, as resolved for this turn."""
+    practitioner_playbooks: list[dict[str, object]] = field(default_factory=list)
+    outcome_history: list[dict[str, object]] = field(default_factory=list)
+    perspective_history: list[dict[str, object]] = field(default_factory=list)
+    self_identified_limits: list[str] = field(default_factory=list)
+    belief_graph_paths: list[dict[str, object]] = field(default_factory=list)
 
     @property
     def coverage(self) -> str:
@@ -556,6 +561,7 @@ def build_consult_context(
     prepared: PreparedConsultation | None = None,
     semantic_ranking: list[str] | None = None,
     routing_note: str = "",
+    expert_dir: Path | None = None,
 ) -> ConsultContext:
     """Assemble one turn's evidence. $0 and deterministic for the inputs given.
 
@@ -630,6 +636,9 @@ def build_consult_context(
         result=result,
         passages=context.finding_sources,
     )
+    from deepr.experts.consult_enrichment import enrich_consult_context
+
+    enrich_consult_context(context, expert_dir=expert_dir, question=question)
     return context
 
 
@@ -712,6 +721,12 @@ def render_consult_packet(context: ConsultContext) -> str:
             lines.append(_source_passage(passage, anchors, 1200))
             lines.append("")
         blocks.append("\n".join(lines).strip())
+
+    from deepr.experts.consult_enrichment import render_practitioner_sections
+
+    for _, section_text in render_practitioner_sections(context):
+        if section_text:
+            blocks.append(section_text)
 
     return "\n\n".join(block for block in blocks if block)
 

@@ -554,6 +554,17 @@ permissions, or call an external side-effecting tool.
   `evidence_graph` counts (`is_canonical_tkg: false`) from canonical TKG
   `beliefs/beliefs.json` and `events.jsonl` and preserves `authored_notes.md`
   across regenerable wiki builds without auto-promoting draft findings.
+  Practitioner consult enrichment (`src/deepr/experts/consult_enrichment.py`)
+  deterministically routes and packs reviewed playbooks (with counterexamples),
+  supersession-filtered operator outcomes (prioritizing failures and mixed
+  outcomes), standpoint shifts and self-identified limits from `self.json`,
+  2-hop read-only TKG edges, and optional crux rows at `$0` without promoting
+  drafts, mutating beliefs, or scoring meaning. Structured `json_schema` form
+  enforcement (`brief_json_schema`), prompt KV reuse (`cache_prompt`), and
+  fail-closed `DEEPR_LLAMA_CPP_LAUNCH_RECEIPT` admission via
+  `src/deepr/backends/local_backend_resolver.py` constrain output structure
+  and local runtime identity only; calibrated model judgment still owns stances,
+  falsifiers, and dissent.
 
 ## Sources
 
