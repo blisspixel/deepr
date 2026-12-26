@@ -7,10 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Updated the pinned managed CPython default and container base images
-  (`python:3.15.3-slim`) from `3.15.2` to `3.15.3` (#466).
+## [2.51.33] - 2026-12-25
 
 ### Added
 
@@ -69,11 +66,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Consolidated `ROADMAP.md` into a 149-line active decision entrypoint while
+  preserving dated trial logs, superseded `v2.43.1` status, promotion checklists,
+  and Phase 1-6 execution plans verbatim in `docs/roadmap/HISTORY.md` with
+  `docs/validation/roadmap-entrypoint-check-2026-12-25.md` (#490).
+- Updated the pinned managed CPython default and container base images
+  (`python:3.15.3-slim`) from `3.15.2` to `3.15.3` (#466).
 - Removed hidden portrait auto-rendering side effects from `deepr expert profile`;
   portraits render only via explicit `deepr expert portrait` confirmation (#480).
 - Defaulted unreviewed web/URL corpus acquisition to `trust_class="tertiary"` (#471)
   and updated `deepr capacity` `Local readiness:` output to wrap cleanly within
-  60-column terminals via `capacity_inventory._print_local_readiness`.
+  60-column terminals via `capacity_inventory._print_local_readiness` (#467).
 
 ### Security
 
