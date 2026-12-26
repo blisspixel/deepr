@@ -85,7 +85,11 @@ def check_local_readiness(*, skip_connectivity: bool) -> list[DiagnosticCheck]:
     text_check.passed = text_row["state"] in {"loadable", "exercised"}
     text_check.unverified = bool(skip_connectivity)
     text_check.message = f"{text_row['state']} (backend={text_row['primary_backend']}, generation_executed=false)"
-    primary_detail = (text_row.get("backends") or [{}])[0]
+    backends = text_row.get("backends") or []
+    primary_detail = next(
+        (b for b in backends if b.get("backend") == text_row.get("primary_backend")),
+        backends[0] if backends else {},
+    )
     text_check.details.append(f"Fit: {(primary_detail.get('fit') or {}).get('status', 'unknown')}")
     text_check.details.append("Note: text readiness does not imply text-to-image capability.")
 

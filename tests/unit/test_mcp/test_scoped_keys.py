@@ -568,3 +568,33 @@ class TestRemoteMCPAuditLog:
 
         with pytest.raises(ValueError, match="Maximum stored MCP keys limit reached"):
             store.create_key("key_3")
+
+    def test_expert_allowlist_rejects_non_string_scalar_and_omitted_expert_on_expert_tools(self, tmp_path):
+        import asyncio
+
+        from deepr.experts.paths import canonical_expert_dir
+        from deepr.experts.profile import ExpertProfile
+        from deepr.experts.profile_store import ExpertStore
+        from deepr.mcp.expert_knowledge_tools import get_expert_memory_status
+
+        context = ScopedMCPKeyContext("agent", ResearchMode.UNRESTRICTED, ("alpha",))
+        scalar_bypass = authorize_scoped_mcp_tool_call(
+            context, "deepr_expert_memory_status", {"expert_name": 2026}
+        )
+        assert not scalar_bypass.allowed
+        assert scalar_bypass.error_code == "EXPERT_SCOPE_REQUIRED"
+
+        omitted_expert = authorize_scoped_mcp_tool_call(context, "deepr_expert_memory_status", {})
+        assert not omitted_expert.allowed
+        assert omitted_expert.error_code == "EXPERT_SCOPE_REQUIRED"
+
+        store = ExpertStore(base_path=str(tmp_path / "custom_experts"))
+        store.save(ExpertProfile(name="Alpha", vector_store_id="", domain="Testing", provider="local"))
+        exp_dir = canonical_expert_dir("Alpha", base_path=store.base_path)
+        (exp_dir / "beliefs").mkdir(parents=True, exist_ok=True)
+
+        bad_arg = asyncio.run(get_expert_memory_status(store, expert_name=2026))  # type: ignore[arg-type]
+        assert bad_arg["error_code"] == "INVALID_REQUEST"
+        ok_status = asyncio.run(get_expert_memory_status(store, expert_name="Alpha"))
+        assert ok_status["expert_name"] == "Alpha"
+        assert ok_status["read_only"] is True

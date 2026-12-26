@@ -243,3 +243,57 @@ def test_decline_collision_malformed_card_and_cli_web_parity(tmp_path: Path, mon
     (dir_b / "beliefs" / "beliefs.json").write_text("{bad", encoding="utf-8")
     corrupt_tkg_stage = inspect_identity_stage("Beta Ops", directory=dir_b)
     assert corrupt_tkg_stage["tkg_status"] == "corrupt"
+
+
+def test_repeat_milestone_prompt_shift_contract_and_declined_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from deepr.experts.milestone_identity import build_milestone_context_packet, build_milestone_reflection_prompt
+
+    directory = _seed_expert(tmp_path, monkeypatch, "Revisionist", with_brief=True)
+    part_in(directory, "self").write_text(
+        json.dumps(
+            {
+                "expert_name": "Revisionist",
+                "chosen_name": "Beryl",
+                "standpoint": "Prefer explicit schema checks before ingestion.",
+                "voice": "Crisp",
+            }
+        ),
+        encoding="utf-8",
+    )
+    prior_res = json.loads(part_in(directory, "self").read_text(encoding="utf-8"))
+    from deepr.experts.expert_profile_card import ExpertProfile as Card
+
+    prior_card = Card.for_refresh(prior_res, "Revisionist")
+    packet = build_milestone_context_packet("Revisionist", directory=directory)
+    prompt = build_milestone_reflection_prompt("Revisionist", packet=packet, prior=prior_card)
+    assert "shift_from_prior" in prompt
+    assert "shift_because" in prompt
+
+    # Repeat --milestone returning updated standpoint + shift_from_prior + shift_because succeeds cleanly
+    class _ShiftBackend:
+        capacity_source = "local_ollama"
+        model = "qwen3.8:27b"
+        cost_note = "$0.00 local"
+
+        async def completion(self, _prompt: str) -> str:
+            return json.dumps(
+                {
+                    "chosen_name": "Beryl",
+                    "standpoint": "Verify schema checks and content hashes before ingestion.",
+                    "what_the_subject_is_about": "Validation",
+                    "preferred_lens": "Empirical",
+                    "voice": "Crisp",
+                    "shift_from_prior": "Prefer explicit schema checks before ingestion.",
+                    "shift_because": "Observed hash-less truncated records.",
+                    "identity_status": "declined",
+                }
+            )
+
+    monkeypatch.setattr(
+        "deepr.cli.commands.semantic.expert_profile_card_cmd.build_study_backend",
+        lambda **_kw: _ShiftBackend(),
+    )
+    res = CliRunner().invoke(expert, ["profile", "Revisionist", "--local", "--milestone", "--json"])
+    assert res.exit_code == 0, res.output
+    saved = json.loads(res.output)
+    assert saved["identity_status"] == "declined"

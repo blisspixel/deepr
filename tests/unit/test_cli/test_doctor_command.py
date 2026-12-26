@@ -397,6 +397,27 @@ class TestDiagnosticsCommand:
         # May or may not exist as separate command
         # Just verify it doesn't crash unexpectedly
 
+    def test_doctor_local_readiness_picks_primary_llama_cpp_backend_details(self, monkeypatch):
+        from deepr.cli.commands.doctor import check_local_readiness
+
+        monkeypatch.setattr(
+            "deepr.backends.local_readiness.collect_local_readiness",
+            lambda **_kw: {
+                "text": {
+                    "state": "loadable",
+                    "primary_backend": "llama_cpp",
+                    "backends": [
+                        {"backend": "ollama", "fit": {"status": "unknown"}},
+                        {"backend": "llama_cpp", "fit": {"status": "fits"}},
+                    ],
+                },
+                "image": {"state": "unconfigured", "backend": "none"},
+            },
+        )
+        text_chk, _ = check_local_readiness(skip_connectivity=True)
+        assert "backend=llama_cpp" in text_chk.message
+        assert "Fit: fits" in text_chk.details
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

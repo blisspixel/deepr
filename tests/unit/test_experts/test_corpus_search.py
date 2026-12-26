@@ -218,3 +218,17 @@ class TestCoverageIsJudgedAgainstThePlan:
 
     def test_a_hand_built_result_does_not_read_as_permanently_incomplete(self):
         assert SearchResult(attempted_arms={"descriptive"}).every_arm_tried
+
+
+@pytest.mark.asyncio
+async def test_run_search_plan_ignores_empty_arm_in_attempted_arms():
+    from unittest.mock import patch
+
+    plan = SimpleNamespace(queries=[SimpleNamespace(text="untagged query", arm="")])
+
+    async def _fake_search(_text, limit=8, client=None, min_interval_s=0.0):
+        return ["https://example.org/doc1"]
+
+    with patch("deepr.experts.corpus_search.search_once", side_effect=_fake_search):
+        res = await run_search_plan(plan, client=SimpleNamespace(), max_urls=5)
+    assert "" not in res.attempted_arms

@@ -331,3 +331,12 @@ async def test_formation_briefs_within_the_backend_allowance(environment, monkey
     await formation.form_expert(profile, backend)
 
     assert seen == [36344]
+
+
+def test_finalize_formation_outcome_recognizes_windows_and_posix_hold_paths(environment):
+    directory, profile, backend = environment
+    run = formation.FormationRun(profile, backend, formation.FormationLimits())
+    run.state["status"] = "incomplete"
+    run.state["prior_artifacts"] = {r"hold\current.json": "abc123", "noticed/current.json": None}
+    formation._finalize_formation_outcome(run)
+    assert run.state["prior_brief_intact"] is True

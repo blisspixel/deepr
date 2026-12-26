@@ -308,3 +308,46 @@ class TestAlternateScholarlyResolver:
         )
         rec_xxe = resolve_alternate_scholarly_source("arXiv:2212.14787v2", fetch=Mock(return_value=(200, xxe_atom)))
         assert rec_xxe.text == ""
+
+    def test_resolver_security_and_edition_identifier_regressions(self):
+        from deepr.experts.scholarly_identifiers import extract_scholarly_identifiers, summarize_work_editions
+
+        # 1. Path traversal / backslash / query / fragment DOIs are refused
+        assert extract_scholarly_identifiers("10.1234/../../members") == []
+        assert extract_scholarly_identifiers("10.1234/abc\\def") == []
+
+        # 2. Bare pmid and arxiv_id metadata rows resolve in summarize_work_editions
+        edition_summary = summarize_work_editions([{"pmid": "38123456"}, {"arxiv_id": "2212.14787"}])
+        assert edition_summary["unknown_work_root_count"] == 0
+        assert edition_summary["distinct_work_roots"] == 2
+
+        # 3. Europe PMC row mismatch & invalid PMCID refused; Crossref [[None]] / malformed JSON handled; arXiv route set
+        wrong_epmc = json.dumps(
+            {
+                "resultList": {
+                    "result": [{"doi": "10.9999/wrong-paper", "pmcid": "PMC../../evil", "abstractText": "Wrong"}]
+                }
+            }
+        ).encode("utf-8")
+        mismatch = resolve_alternate_scholarly_source("10.1234/wanted", fetch=Mock(return_value=(200, wrong_epmc)))
+        assert mismatch.acquisition_status == "refused_ambiguous_mismatch"
+
+        cr_none_date = json.dumps(
+            {
+                "message": {
+                    "DOI": "10.1234/valid",
+                    "title": ["Valid Article"],
+                    "license": ["plain-string-not-dict"],
+                    "issued": {"date-parts": [[None]]},
+                }
+            }
+        ).encode("utf-8")
+        cr_ok = resolve_alternate_scholarly_source(
+            "10.1234/valid",
+            fetch=Mock(side_effect=[(200, b'{"resultList":{"result":[]}}'), (200, cr_none_date)]),
+        )
+        assert cr_ok.publication_date == ""
+        assert cr_ok.acquisition_status == "metadata_only"
+
+        arxiv_err = resolve_alternate_scholarly_source("arXiv:2212.14787", fetch=Mock(return_value=(503, b"")))
+        assert arxiv_err.route == "arxiv_metadata"

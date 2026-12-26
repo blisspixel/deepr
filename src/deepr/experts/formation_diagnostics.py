@@ -8,7 +8,6 @@ changed corpus as an unchanged resume, and launches no model or network calls.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ from deepr.experts.expert_layout import part_in
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.scholarly_identifiers import summarize_work_editions
 from deepr.experts.study_checkpoint import StudyCheckpoint, identity, material_identity, read_record
+from deepr.security.output_safety import strip_host_paths
 
 FORMATION_PREFLIGHT_SCHEMA_VERSION = "deepr-formation-preflight-v1"
 FORMATION_STATUS_SCHEMA_VERSION = "deepr-formation-status-v2"
@@ -35,9 +35,6 @@ FAILURE_CATEGORIES = (
     "capacity_refused",
     "unknown",
 )
-
-_WINDOWS_PATH_RE = re.compile(r"[A-Za-z]:\\[^\s\"']+")
-_POSIX_HOME_RE = re.compile(r"/(?:Users|home)/[^\s\"']+")
 
 
 @dataclass(frozen=True)
@@ -58,12 +55,7 @@ class FormationCoverageRequirements:
 
 def redact_diagnostic_text(text: str, *, max_len: int = 400) -> str:
     """Redact local filesystem home/user paths while keeping diagnostic meaning."""
-    cleaned = _WINDOWS_PATH_RE.sub("<redacted-path>", text or "")
-    cleaned = _POSIX_HOME_RE.sub("<redacted-path>", cleaned)
-    home = str(Path.home())
-    if home and home in cleaned:
-        cleaned = cleaned.replace(home, "<redacted-home>")
-    return cleaned.strip()[:max_len]
+    return strip_host_paths(text).strip()[:max_len]
 
 
 def _count_readable_entries(corpus: CorpusStore, entries: list[CorpusEntry]) -> tuple[int, list[str]]:

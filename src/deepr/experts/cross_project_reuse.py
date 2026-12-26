@@ -311,7 +311,10 @@ def _safe_position_shas(
     permitted: Mapping[str, CorpusEntry],
     markers: Sequence[str],
 ) -> list[str] | None:
-    text_blob = f"{position.question} {position.stance} {position.reasoning} {position.unresolved_dissent}"
+    text_blob = (
+        f"{position.question} {position.stance} {position.reasoning} "
+        f"{position.unresolved_dissent} {position.would_change_my_mind}"
+    )
     if _contains_marker(text_blob, markers):
         return None
     shas: list[str] = []
@@ -564,7 +567,14 @@ def build_scoped_project_brief(
     inapplicable_rules = _detect_inapplicable_rules(claims, boundary.inapplicable_contexts)
     missing_evidence = list(
         dict.fromkeys(
-            [*(brief.state.unknown if brief else []), *(["excluded_out_of_scope_sources"] if excluded_count else [])]
+            [
+                *[
+                    u
+                    for u in (brief.state.unknown if brief else [])
+                    if not _contains_marker(u, boundary.private_markers)
+                ],
+                *(["excluded_out_of_scope_sources"] if excluded_count else []),
+            ]
         )
     )
 
@@ -577,7 +587,7 @@ def build_scoped_project_brief(
     digest_material = {
         "base_digest": request_digest,
         "permitted_shas": sorted(permitted.keys()),
-        "study_fingerprint": study_fingerprint(study),
+        "study_fingerprint": study_fingerprint(study) if study is not None else "",
     }
     full_digest = hashlib.sha256(json.dumps(digest_material, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 

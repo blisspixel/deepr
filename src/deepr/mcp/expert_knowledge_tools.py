@@ -386,17 +386,17 @@ async def discover_domain_specialists(
 
 async def get_expert_memory_status(store: ExpertStore, *, expert_name: str = "") -> dict[str, Any]:
     """Return read-only $0 draft-evidence-vs-canonical-TKG lifecycle breakdown."""
-    name = str(expert_name or "").strip()
-    if not name:
+    if not isinstance(expert_name, str) or not expert_name.strip():
         return _error("INVALID_REQUEST", "expert_name is required", category="validation")
+    name = expert_name.strip()
 
     def _run() -> dict[str, Any]:
-        expert = store.load(name)
+        expert = store.load(name, persist_migration=False)
         if not expert:
             return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
         return inspect_memory_lifecycle(
             expert.name,
-            directory=canonical_expert_dir(expert.name),
+            directory=canonical_expert_dir(expert.name, base_path=store.base_path),
             include_private_paths=False,
         )
 

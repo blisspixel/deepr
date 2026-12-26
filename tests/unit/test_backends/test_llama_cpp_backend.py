@@ -371,3 +371,150 @@ class TestLlamaCppBackendExecutionAndNegatives:
                 transport=httpx.MockTransport(bad_health),
             )
         assert exc_unhealthy.value.reason == "server_unhealthy"
+
+    async def test_security_and_admission_hardening_regressions(self, tmp_path: Path, monkeypatch):
+        import ctypes
+        from types import SimpleNamespace
+
+        from deepr.backends.llama_cpp_admission import (
+            _verify_windows_pid,
+            load_launch_receipt,
+            verify_llama_cpp_admission_sync,
+            verify_pinned_artifacts,
+        )
+
+        binary, shard1, shard2 = _make_fake_binary_and_split_gguf(tmp_path)
+
+        # 1. Windows PID verification checks FULL resolved path, never basename only
+        other_dir = tmp_path / "other"
+        other_dir.mkdir()
+        decoy_bin = other_dir / "llama-server.exe"
+        decoy_bin.write_bytes(b"decoy-binary")
+
+        def _fake_query(path_text: str):
+            def _q(_h, _flags, buf, _plen):
+                buf.value = path_text
+                return 1
+
+            return SimpleNamespace(
+                kernel32=SimpleNamespace(
+                    OpenProcess=lambda *_a: 123,
+                    QueryFullProcessImageNameW=_q,
+                    CloseHandle=lambda _h: 1,
+                )
+            )
+
+        monkeypatch.setattr(ctypes, "windll", _fake_query(str(decoy_bin)), raising=False)
+        assert _verify_windows_pid(4242, binary, binary.name.casefold()) is False
+        monkeypatch.setattr(ctypes, "windll", _fake_query(str(binary)), raising=False)
+        assert _verify_windows_pid(4242, binary, binary.name.casefold()) is True
+
+        # 2. Duplicate/mismatched shard pins in 2-shard receipt rejected cleanly
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        dup_receipt_path = tmp_path / "dup.json"
+        raw = receipt.to_dict()
+        raw["shards"] = [raw["shards"][0], raw["shards"][0]]
+        dup_receipt_path.write_text(json.dumps(raw), encoding="utf-8")
+        dup_loaded = load_launch_receipt(dup_receipt_path)
+        with pytest.raises(LlamaCppAdmissionError) as exc_dup:
+            verify_pinned_artifacts(dup_loaded, process_verifier=lambda _p, _e: True)
+        assert exc_dup.value.reason == "shard_mismatch"
+
+        # 3. Pre-resolve symlink check + out-of-bounds shard index rejected
+        orig_is_symlink = Path.is_symlink
+        monkeypatch.setattr(Path, "is_symlink", lambda self: True if self == binary else orig_is_symlink(self))
+        with pytest.raises(LlamaCppAdmissionError) as exc_sym:
+            build_pinned_launch_receipt(
+                base_url="http://127.0.0.1:8090",
+                pid=4242,
+                executable_path=binary,
+                model_path=shard1,
+                model_id="qwen4-local",
+                context_tokens=8192,
+            )
+        assert exc_sym.value.reason == "invalid_binary"
+        monkeypatch.undo()
+
+        oob_shard = tmp_path / "Qwen4-00000-of-00002.gguf"
+        oob_shard.write_bytes(b"bad")
+        with pytest.raises(LlamaCppAdmissionError) as exc_oob:
+            discover_gguf_shards(oob_shard)
+        assert exc_oob.value.reason == "invalid_model_shards"
+
+        # 4. Naive expires_at and bool PID rejected; httpx transport errors mapped to LlamaCppAdmissionError
+        naive_path = tmp_path / "naive.json"
+        naive_raw = receipt.to_dict()
+        naive_raw["expires_at"] = "2026-12-31T00:00:00"
+        naive_path.write_text(json.dumps(naive_raw), encoding="utf-8")
+        with pytest.raises(LlamaCppAdmissionError) as exc_naive:
+            load_launch_receipt(naive_path)
+        assert exc_naive.value.reason == "malformed_receipt"
+
+        bool_path = tmp_path / "bool.json"
+        bool_raw = receipt.to_dict()
+        bool_raw["pid"] = True
+        bool_path.write_text(json.dumps(bool_raw), encoding="utf-8")
+        with pytest.raises(LlamaCppAdmissionError):
+            load_launch_receipt(bool_path)
+
+        def _connect_error(_request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("connection refused")
+
+        with pytest.raises(LlamaCppAdmissionError) as exc_net:
+            verify_llama_cpp_admission_sync(
+                receipt,
+                process_verifier=lambda _p, _e: True,
+                transport=httpx.MockTransport(_connect_error),
+            )
+        assert exc_net.value.reason == "transport_failed"
+
+        # 5. Usage preserved on truncated JSON error + temperature=None & non-mapping response_format handled safely
+        ledger = CostLedger(tmp_path / "ledger_hardened.jsonl")
+        len_backend = LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(
+                completion={
+                    "model": "qwen4-local",
+                    "choices": [{"finish_reason": "length", "message": {"content": "{"}}],
+                    "usage": {"prompt_tokens": 33, "completion_tokens": 7},
+                }
+            ),
+            ledger=ledger,
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc_trunc:
+            await len_backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "x"}]))
+        assert exc_trunc.value.reason == "output_truncated"
+        ev = ledger.get_events()[-1]
+        assert (ev.tokens_input, ev.tokens_output) == (33, 7)
+
+        ok_temp = await LlamaCppBackend(
+            receipt,
+            process_verifier=lambda _p, _e: True,
+            transport=_mock_server_transport(),
+            ledger=ledger,
+        ).complete(
+            ExpertChatRequest(
+                model="qwen4-local",
+                messages=[{"role": "user", "content": "x"}],
+                extra={"temperature": None, "response_format": {"type": "json_object"}},
+            )
+        )
+        assert json.loads(ok_temp.text) == {"answer": "verified"}
+        with pytest.raises(LlamaCppAdmissionError) as exc_rf:
+            await len_backend.complete(
+                ExpertChatRequest(
+                    model="qwen4-local",
+                    messages=[{"role": "user", "content": "x"}],
+                    extra={"response_format": "invalid-string"},
+                )
+            )
+        assert exc_rf.value.reason == "invalid_request"
+        assert shard2.is_file()

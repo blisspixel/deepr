@@ -367,9 +367,9 @@ async def run_search_plan(
             result.unrun_queries = len(all_queries) - index + 1
             break
 
-        first_round = query.arm and query.arm not in result.attempted_arms
-        result.attempted_arms.add(query.arm)
+        first_round = bool(query.arm) and query.arm not in result.attempted_arms
         if query.arm:
+            result.attempted_arms.add(query.arm)
             result.arm_attempted_queries[query.arm] = result.arm_attempted_queries.get(query.arm, 0) + 1
         if on_progress:
             on_progress(f"query {index}/{len(queries)} [{query.arm}] {query.text[:60]}")

@@ -246,3 +246,79 @@ async def test_synthetic_lifecycle_from_formation_to_reviewed_tkg_replay_wiki_an
     corrupt_status = inspect_memory_lifecycle("Registry Specialist", directory=directory)
     assert corrupt_status["retained_corpus"]["status"] == "corrupt"
     assert corrupt_status["retained_corpus"]["missing_hashes"] == [s_oppose.sha256[:12]]
+
+
+def test_memory_lifecycle_reports_current_binding_edges_archives_and_blocks_parent_symlinks(tmp_path, monkeypatch):
+    directory = tmp_path / "experts" / "edge_specialist"
+    directory.mkdir(parents=True)
+    corpus = CorpusStore("Edge Specialist", storage_dir=directory / "corpus")
+    s1, _ = corpus.add(
+        "Primary source document for edge and archival lifecycle check.",
+        origin_key="url:edge.example",
+        title="Edge Doc",
+        trust_class="primary",
+    )
+    finding = StudyFinding(
+        finding_id="f1",
+        lens="failure",
+        axis="interrogation",
+        kind="evidence",
+        title="Verified claim",
+        payload={"summary": "Verified passage"},
+        anchors=["verified passage"],
+        corpus_shas=[s1.sha256],
+        grounded_anchor_count=1,
+    )
+    study = StudyResult(
+        expert_name="Edge Specialist",
+        started_at="2026-10-04T00:00:00Z",
+        outcomes=[
+            LensOutcome(
+                lens="failure",
+                axis="interrogation",
+                status="ok",
+                corpus_fingerprint="fp-edge",
+                findings=[finding],
+            )
+        ],
+    )
+    from deepr.experts.consult_support import study_fingerprint
+
+    brief = ExpertBrief(
+        expert_name="Edge Specialist",
+        study_fingerprint=study_fingerprint(study),
+        orientation="Edge orientation",
+        positions=[
+            Position(
+                question="Q",
+                stance="Verified stance",
+                reasoning="Verified reasoning",
+                would_change_my_mind="Contravening primary source",
+                supported_by=["f1"],
+            )
+        ],
+    )
+    atomic_write_json(part_in(directory, "noticed"), study.to_dict())
+    atomic_write_json(part_in(directory, "hold_current"), brief.to_dict())
+
+    bs = BeliefStore("Edge Specialist", storage_dir=directory / "beliefs")
+    b1 = Belief(id="b1", claim="Active belief one", confidence=0.8, evidence_refs=[s1.sha256])
+    b2 = Belief(id="b2", claim="Archived belief two", confidence=0.6, evidence_refs=[s1.sha256])
+    bs.add_belief(b1)
+    bs.add_belief(b2)
+    bs.add_edge("b1", "b2", "supports", provenance="model_confirmed")
+    bs.archive_belief("b2", reason="Superseded in test")
+
+    report = inspect_memory_lifecycle("Edge Specialist", directory=directory)
+    assert report["draft_brief"]["study_binding"] == "matched"
+    assert report["draft_brief"]["status"] == "present"
+    assert report["canonical_tkg"]["typed_edges"] == 1
+    assert report["canonical_tkg"]["active_beliefs"] == 1
+    assert report["canonical_tkg"]["archived_beliefs"] == 1
+
+    # Symlinked parent directory beliefs/ fails containment check
+    beliefs_dir = directory / "beliefs"
+    orig_is_symlink = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda self: True if self == beliefs_dir else orig_is_symlink(self))
+    symlinked = inspect_memory_lifecycle("Edge Specialist", directory=directory)
+    assert symlinked["canonical_tkg"]["status"] == "corrupt"

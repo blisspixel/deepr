@@ -51,7 +51,17 @@ class ScholarlyIdentifier:
 
 
 def _clean_doi(raw: str) -> str:
-    return raw.rstrip(".,;:)>").lower()
+    cleaned = raw.rstrip(".,;:)>").lower()
+    if (
+        not cleaned
+        or ".." in cleaned
+        or "\\" in cleaned
+        or "?" in cleaned
+        or "#" in cleaned
+        or any(ord(ch) < 32 for ch in cleaned)
+    ):
+        return ""
+    return cleaned
 
 
 def extract_scholarly_identifiers(text: str) -> list[ScholarlyIdentifier]:
@@ -114,6 +124,16 @@ def canonical_work_root(
     return "work:unknown"
 
 
+def _prefixed_field(item: Mapping[str, Any], key: str, prefix: str) -> str:
+    raw = str(item.get(key) or "").strip()
+    if not raw:
+        return ""
+    lowered = raw.lower()
+    if lowered.startswith(f"{prefix}:") or lowered.startswith("http"):
+        return raw
+    return f"{prefix}:{raw}"
+
+
 def summarize_work_editions(
     items: Sequence[Mapping[str, Any]],
     *,
@@ -124,7 +144,18 @@ def summarize_work_editions(
     unknown_count = 0
     for idx, item in enumerate(items):
         text_hint = " ".join(
-            str(item.get(k) or "") for k in ("url", "final_url", "title", "doi", "pmid", "pmcid", "arxiv_id", "sha256")
+            part
+            for part in (
+                str(item.get("url") or ""),
+                str(item.get("final_url") or ""),
+                str(item.get("title") or ""),
+                _prefixed_field(item, "doi", "doi"),
+                _prefixed_field(item, "pmid", "pmid"),
+                _prefixed_field(item, "pmcid", "pmcid"),
+                _prefixed_field(item, "arxiv_id", "arxiv"),
+                str(item.get("sha256") or ""),
+            )
+            if part
         )
         ids = extract_scholarly_identifiers(text_hint)
         if not ids:

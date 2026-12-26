@@ -278,3 +278,17 @@ class TestNemaloNegativeControls:
         receipts = retain_nemalo_from_sequences("Nemalo Scholar", library_dir=lib, asset_id=_ASSET, units=(0,))
         assert len(receipts) == 1
         assert receipts[0]["asset_id"] == _ASSET
+
+    def test_delivered_sha256_mismatch_and_cli_option_injection_rejected(self, tmp_path: Path, monkeypatch):
+        tampered = _sample_evidence_payload()
+        tampered["evidence"]["delivered_sha256"] = "0" * 64
+        with pytest.raises(NemaloHandoffError) as sha_err:
+            parse_nemalo_evidence_payload(tampered)
+        assert sha_err.value.reason == "delivered_sha256_mismatch"
+
+        lib = tmp_path / "lib"
+        lib.mkdir()
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/nemalo")
+        with pytest.raises(NemaloHandoffError) as flag_err:
+            run_nemalo_content_read(library_dir=lib, asset_id=_ASSET, representation="--exec=evil")
+        assert flag_err.value.reason == "invalid_cli_argument"

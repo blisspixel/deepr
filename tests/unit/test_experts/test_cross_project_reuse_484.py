@@ -500,3 +500,48 @@ def test_evaluate_returning_vs_fresh_study_reports_honest_verdicts():
         ),
     )
     assert underperforming["verdict"] == "underperforming_or_irrelevant"
+
+
+def test_scoped_brief_study_none_private_markers_and_cli_usage_error(tmp_path):
+    from deepr.experts.expert_layout import part_in
+
+    experts_root = tmp_path / "experts"
+    store = ExpertStore(base_path=str(experts_root))
+    store.save(ExpertProfile(name="Corpus Only", vector_store_id="", domain="Distributed", provider="local"))
+    exp_dir = canonical_expert_dir("Corpus Only", base_path=experts_root)
+    corpus = CorpusStore("Corpus Only", storage_dir=exp_dir / "corpus")
+    entry, _ = corpus.add("Retry spec text.", origin_key="docs.example", title="Spec", url="https://docs.example/1")
+    brief_obj = ExpertBrief(
+        expert_name="Corpus Only",
+        orientation="Safe orientation",
+        positions=[
+            Position(
+                question="Q",
+                stance="S",
+                reasoning="R",
+                would_change_my_mind="SECRET_MARKER triggers leak",
+                supported_by=[],
+            )
+        ],
+        state=SettledState(unknown=["Missing SECRET_MARKER log", "Public unknown gap"]),
+    )
+    atomic_write_json(part_in(exp_dir, "hold_current"), brief_obj.to_dict())
+
+    brief = build_scoped_project_brief(
+        "Corpus Only",
+        ProjectScopeBoundary(
+            project_id="proj-b",
+            host_id="cli",
+            question="Status?",
+            scope_authorized=True,
+            private_markers=("SECRET_MARKER",),
+        ),
+        experts_root=experts_root,
+    )
+    assert brief["abstained"] is False
+    assert "SECRET_MARKER" not in json.dumps(brief)
+    assert "Public unknown gap" in brief["missing_evidence"]
+    assert entry.sha256
+
+    bad_cli = CliRunner().invoke(cli, ["expert", "discover", "   ", "--experts-root", str(experts_root)])
+    assert bad_cli.exit_code == 2

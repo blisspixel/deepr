@@ -284,3 +284,34 @@ def test_campaign_receipt_redacts_posix_and_windows_paths(tmp_path, monkeypatch)
 
     raw = build_campaign_receipt(manifest, experts_root=experts_root, include_private_paths=True)
     assert "/tmp/pytest-of-runner/pytest-0/case" in raw["lanes"][0]["diagnostic_note"]
+
+
+def test_campaign_receipt_skips_corpus_and_artifacts_on_unsafe_symlink_and_invalid_id(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    experts_root = tmp_path / "experts"
+    store = ExpertStore(base_path=str(experts_root))
+    store.save(ExpertProfile(name="Symlink Test", vector_store_id="", domain="Test", provider="local"))
+    exp_dir = canonical_expert_dir("Symlink Test", base_path=experts_root)
+    CorpusStore("Symlink Test", storage_dir=exp_dir / "corpus").add(
+        "Unreadable under symlink", origin_key="url:a.example", title="Doc"
+    )
+    atomic_write_json(exp_dir / "hold/current.json", {"positions": []})
+
+    orig_is_symlink = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda self: True if self == exp_dir else orig_is_symlink(self))
+    receipt = build_campaign_receipt(
+        {
+            "schema_version": CAMPAIGN_MANIFEST_SCHEMA_VERSION,
+            "campaign_id": "sym",
+            "lanes": [
+                {"expert_id": "Symlink Test", "wave": 1},
+                {"expert_id": "CON", "wave": 1},
+            ],
+        },
+        experts_root=experts_root,
+    )
+    assert receipt["lanes"][0]["status"] == "unknown_or_missing"
+    assert receipt["lanes"][0]["corpus_current"]["active_source_count"] == 0
+    assert receipt["lanes"][0]["artifact_refs"] == []
+    assert "unsafe_expert_path" in receipt["lanes"][1]["state_errors"]

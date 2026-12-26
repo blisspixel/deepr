@@ -123,7 +123,7 @@ def successful_formation_model(name: str) -> str | None:
 def _snapshot(directory: Path) -> dict[str, str | None]:
     paths = [part_in(directory, name) for name in ("noticed", "hold_current", "hold_history")]
     return {
-        str(path.relative_to(directory)): hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+        path.relative_to(directory).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
         for path in paths
     }
 
@@ -584,7 +584,8 @@ def _finalize_formation_outcome(run: FormationRun) -> None:
     run.state["failure_missing_fields"] = failure["missing_fields"]
     run.state["failed_chunks"] = failure["failed_chunks"]
     run.state["prior_brief_intact"] = any(
-        k.endswith("hold/current.json") and v is not None for k, v in (run.state.get("prior_artifacts") or {}).items()
+        Path(k).as_posix().endswith("hold/current.json") and v is not None
+        for k, v in (run.state.get("prior_artifacts") or {}).items()
     )
 
 

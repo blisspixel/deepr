@@ -65,11 +65,15 @@ def validate_png_bytes(data: bytes) -> dict[str, Any]:
     if not idat_bytes:
         return {"valid": False, "error": "PNG contains no compressed image data (IDAT)."}
     try:
-        raw = zlib.decompress(idat_bytes)
+        max_raw = min(64 * 1024 * 1024, height * (width * 8 + 1))
+        decomp = zlib.decompressobj()
+        raw = decomp.decompress(idat_bytes, max_raw + 1)
     except zlib.error as exc:
         return {"valid": False, "error": f"PNG image data stream is corrupt: {exc}"}
     if not raw:
         return {"valid": False, "error": "Decoded PNG pixel payload is empty."}
+    if len(raw) > max_raw or decomp.unconsumed_tail or not decomp.eof:
+        return {"valid": False, "error": "PNG image data exceeds safe decompressed bounds."}
     return {
         "valid": True,
         "width": int(width),
@@ -168,11 +172,17 @@ def _detect_local_backend_status() -> dict[str, Any]:
     lemonade_url = os.getenv(lemonade_image.LEMONADE_URL_ENV, "").strip()
     if lemonade_url:
         if lemonade_image.is_available():
+            attested = lemonade_image.attested_model()
+            resolved_model = (
+                attested[0]
+                if attested is not None
+                else (os.getenv(lemonade_image.LEMONADE_IMAGE_MODEL_ENV, "").strip() or "lemonade")
+            )
             return {
                 "backend": "lemonade",
                 "backend_status": "verified_lemonade",
                 "cost_scope": "measured_verified",
-                "model_id": os.getenv(lemonade_image.LEMONADE_MODEL_ENV, "").strip() or "lemonade",
+                "model_id": resolved_model,
                 "manifest_sha256": "",
                 "blocked_reason": "",
             }
@@ -180,7 +190,7 @@ def _detect_local_backend_status() -> dict[str, Any]:
             "backend": "lemonade",
             "backend_status": "model_missing",
             "cost_scope": "blocked",
-            "model_id": os.getenv(lemonade_image.LEMONADE_MODEL_ENV, "").strip(),
+            "model_id": os.getenv(lemonade_image.LEMONADE_IMAGE_MODEL_ENV, "").strip(),
             "manifest_sha256": "",
             "blocked_reason": "Lemonade local server or requested model checkpoint is not verified.",
         }
@@ -350,9 +360,14 @@ def preview_portrait_render(
     prompt_sha256 = ""
     eligible = readiness["card_status"] == "ready" and readiness["cost_scope"] != "blocked"
     reason = readiness["blocked_reason"]
+    if provider is not None and provider != readiness["backend"]:
+        eligible = False
+        reason = (
+            f"Requested local portrait provider '{provider}' is not active/verified (active: '{readiness['backend']}')."
+        )
     if readiness["card_status"] == "ready":
         brief = PortraitBrief.from_dict(readiness.get("portrait_brief"))
-        if brief is not None:
+        if brief is not None and brief.has_explicit_subject() and not brief.is_ambiguous():
             prompt, prompt_sha256 = build_portrait_prompt_from_brief(brief, style=style)
         else:
             from deepr.experts.portraits import _build_prompt
@@ -366,7 +381,7 @@ def preview_portrait_render(
         "schema_version": PORTRAIT_READINESS_SCHEMA_VERSION,
         "mode": "preview",
         "expert_name": expert_name,
-        "eligible": bool(eligible and (provider in (None, readiness["backend"], "local_cli", "lemonade"))),
+        "eligible": bool(eligible),
         "reason": reason,
         "card_revision_hash": readiness["current_card_hash"],
         "prompt": prompt,
@@ -403,6 +418,8 @@ def render_qualified_local_portrait(
 ) -> dict[str, Any]:
     """Render and verify one $0 self-described portrait with card-revision binding."""
     from deepr.experts.portraits import _dispatch, _resolve_output_dir
+    from deepr.observability.cost_ledger import CostLedger
+    from deepr.utils.atomic_io import atomic_write_bytes
     from deepr.utils.security import reserved_windows_device_stem
 
     root = directory if directory is not None else canonical_expert_dir(expert_name)
@@ -412,9 +429,14 @@ def render_qualified_local_portrait(
     if readiness["card_status"] != "ready":
         raise RuntimeError(f"Portrait refused: card status is '{readiness['card_status']}'.")
     chosen_provider = provider or readiness["backend"]
-    if chosen_provider not in {"local_cli", "lemonade"} or readiness["cost_scope"] == "blocked":
+    if (
+        chosen_provider not in {"local_cli", "lemonade"}
+        or chosen_provider != readiness["backend"]
+        or readiness["cost_scope"] == "blocked"
+    ):
         raise RuntimeError(
-            readiness["blocked_reason"] or f"Local-only portrait provider '{chosen_provider}' is not verified."
+            readiness["blocked_reason"]
+            or f"Local-only portrait provider '{chosen_provider}' is not verified (active: '{readiness['backend']}')."
         )
 
     out_dir = _resolve_output_dir(portraits_dir)
@@ -450,9 +472,19 @@ def render_qualified_local_portrait(
             raise RuntimeError("Specialist card changed during portrait rendering; existing portrait preserved.")
         out_dir.mkdir(parents=True, exist_ok=True)
         archived_name = _archive_file_if_present(target_path)
-        tmp_path = target_path.with_name(f".{target_path.name}.tmp")
-        tmp_path.write_bytes(raw_bytes)
-        tmp_path.replace(target_path)
+        atomic_write_bytes(target_path, raw_bytes, fsync=True, fsync_parent=True)
+
+    CostLedger().record_event(
+        operation="portrait_render",
+        provider=f"local_{chosen_provider}",
+        cost_usd=0.0,
+        model=str(readiness["model_id"] or chosen_provider),
+        request_id=initial_hash[:16],
+        idempotency_key=f"portrait:{expert_name}:{initial_hash[:16]}:{png_info['sha256'][:12]}",
+        source="experts.portrait_lifecycle",
+        metadata={"backend": chosen_provider, "image_sha256": png_info["sha256"]},
+        require_fsync=True,
+    )
 
     portrait_url = f"/portraits/{target_path.name}"
     if store is not None:
