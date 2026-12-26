@@ -17,6 +17,46 @@ from deepr.experts.nemalo_handoff import (
 from deepr.experts.profile import ExpertStore
 
 
+def _load_cli_nemalo_payload_and_mode(
+    *,
+    from_json: Path | None,
+    library_dir: Path | None,
+    asset_id: str | None,
+    unit: int | None,
+    text_offset: int | None,
+    max_bytes: int,
+    representation: str | None,
+    evidence_reference: str | None,
+) -> tuple[dict[str, object], str, bool]:
+    if from_json is not None:
+        if any(
+            item is not None for item in (library_dir, asset_id, evidence_reference, representation, unit, text_offset)
+        ):
+            raise NemaloHandoffError(
+                "Use either --from-json OR live library selection flags (--library/--asset/--unit), not both"
+            )
+        return _json.loads(from_json.read_text(encoding="utf-8")), "from_json", False
+
+    if library_dir is None or not asset_id:
+        raise NemaloHandoffError("Specify either --from-json OR both --library and --asset")
+    if unit is None:
+        raise NemaloHandoffError(
+            "Explicit --unit is required for live Nemalo read or replay; refusing ambiguous default selection",
+            reason="ambiguous_selection",
+        )
+    payload = run_nemalo_content_read(
+        library_dir=library_dir,
+        asset_id=asset_id,
+        unit=unit,
+        text_offset=text_offset,
+        max_bytes=max_bytes,
+        representation=representation,
+        evidence_reference=evidence_reference,
+    )
+    mode = "live_replay" if evidence_reference else "live_read"
+    return payload, mode, True
+
+
 @expert.command(name="retain-nemalo")
 @click.argument("name")
 @click.option(
@@ -34,11 +74,25 @@ from deepr.experts.profile import ExpertStore
     help="Initialized local Nemalo library directory (with --asset).",
 )
 @click.option("--asset", "asset_id", default=None, help="Exact asset ID (sha256:<64 hex>).")
-@click.option("--unit", type=click.IntRange(0, 9999), default=0, show_default=True, help="Zero-based unit/page index.")
+@click.option(
+    "--unit",
+    type=click.IntRange(0, 9999),
+    default=None,
+    help="Explicit zero-based unit/page index (required for live --library/--asset reads and replays).",
+)
+@click.option(
+    "--text-offset",
+    "text_offset",
+    type=click.IntRange(0, 100_000_000),
+    default=None,
+    help="Explicit UTF-8 byte offset within the selected unit.",
+)
 @click.option(
     "--max-bytes", type=click.IntRange(4, 65536), default=4096, show_default=True, help="Bounded excerpt bytes."
 )
-@click.option("--representation", default=None, help="Explicit Nemalo representation ID (e.g. pdf-text/1).")
+@click.option(
+    "--representation", default=None, help="Explicit Nemalo representation ID (e.g. pdf-text/1, pdf-layout/1)."
+)
 @click.option("--evidence-reference", default=None, help="Explicit nemaloevidence2: reference to replay.")
 @click.option(
     "--trust",
@@ -53,7 +107,8 @@ def expert_retain_nemalo(
     from_json: Path | None,
     library_dir: Path | None,
     asset_id: str | None,
-    unit: int,
+    unit: int | None,
+    text_offset: int | None,
     max_bytes: int,
     representation: str | None,
     evidence_reference: str | None,
@@ -66,22 +121,23 @@ def expert_retain_nemalo(
         raise ExpertNotFound(name)
 
     try:
-        if from_json is not None:
-            if library_dir is not None or asset_id is not None:
-                raise NemaloHandoffError("Use either --from-json OR --library/--asset, not both")
-            payload = _json.loads(from_json.read_text(encoding="utf-8"))
-        else:
-            if library_dir is None or not asset_id:
-                raise NemaloHandoffError("Specify either --from-json OR both --library and --asset")
-            payload = run_nemalo_content_read(
-                library_dir=library_dir,
-                asset_id=asset_id,
-                unit=unit,
-                max_bytes=max_bytes,
-                representation=representation,
-                evidence_reference=evidence_reference,
-            )
-        receipt = retain_nemalo_evidence(profile.name, payload, trust_class=trust)
+        payload, mode, byte_revalidated = _load_cli_nemalo_payload_and_mode(
+            from_json=from_json,
+            library_dir=library_dir,
+            asset_id=asset_id,
+            unit=unit,
+            text_offset=text_offset,
+            max_bytes=max_bytes,
+            representation=representation,
+            evidence_reference=evidence_reference,
+        )
+        receipt = retain_nemalo_evidence(
+            profile.name,
+            payload,
+            trust_class=trust,
+            provenance_mode=mode,
+            byte_revalidated=byte_revalidated,
+        )
     except (OSError, ValueError, NemaloHandoffError) as exc:
         raise click.ClickException(str(exc)) from exc
 
@@ -90,5 +146,6 @@ def expert_retain_nemalo(
         return
     click.echo(
         f"Retained Nemalo excerpt for {profile.name}: sha256={receipt['corpus_sha256'][:12]} "
-        f"(unit={receipt['locator']['unit']}, work={receipt['same_work_dedup_key']}, byte_status={receipt['byte_status']})"
+        f"(unit={receipt['locator']['unit']}, mode={receipt['provenance_mode']}, "
+        f"work={receipt['same_work_dedup_key']}, byte_status={receipt['byte_status']})"
     )
