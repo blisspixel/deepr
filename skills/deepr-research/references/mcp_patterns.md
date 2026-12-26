@@ -2,15 +2,17 @@
 
 ## Dynamic discovery
 
-Deepr exposes 37 tools while allowing hosts to load only the schemas they need.
-Call `deepr_tool_search` with an action description, inspect the returned schema,
-then invoke the named tool. Do not guess parameters from an older skill copy.
+Inspect the active server dynamically via `deepr_capabilities` and
+`deepr_tool_search` rather than assuming a fixed tool count or stale parameter
+shape. In the packaged read-only Agent Plugin profile, only the policy-filtered
+read-only tool catalog (`V1_READ_ONLY_TOOLS`) is advertised.
 
 ## Async job resources
 
-One bounded research submission returns a job id and resource URIs. Subscribe
-to the returned status URI when the host supports resource notifications;
-otherwise use bounded polling with `deepr_check_status`.
+An existing accepted research submission exposes a job id and resource URIs.
+Subscribe to the returned status URI when the host supports resource
+notifications; otherwise use bounded polling with `deepr_check_status` and
+retrieve completed reports with `deepr_get_result`.
 
 Typical URI families include:
 
@@ -22,36 +24,33 @@ deepr://experts/{id}/beliefs
 deepr://experts/{id}/gaps
 ```
 
-The `campaigns` URI namespace is also used for accepted single jobs. Its name
-does not authorize metered campaign fan-out or guarantee plan/belief resources
-for every provider.
+The `campaigns` URI namespace is used for accepted jobs. Its name does not
+authorize metered campaign fan-out or guarantee plan/belief resources for
+every provider.
 
 ## Expert collaboration
 
-Use `deepr_consult_experts` for one or several persistent expert roles. Prefer
-`synthesis_backend="local"` or `"plan"`, keep the roster at 10 or fewer, and
-verify `capacity.live_metered_fallback=false`. Preserve the returned
-perspectives, agreements, disagreements, trace id, cost, and host-action
-boundary.
+Use `deepr_consult_experts` for one or several persistent expert roles with
+`synthesis_backend="local"`, keep the roster at 10 or fewer, and verify
+`capacity.live_metered_fallback=false`. Preserve the returned perspectives,
+agreements, disagreements, trace id, cost, and host-action boundary.
 
 Different host agents may inspect the same immutable consult artifact and form
 their own conclusions. Deepr does not coordinate their external workflow and a
 consult artifact does not authorize project mutations.
 
-## Human approval
+## Authority and enforcement
 
-Production metered tool execution is blocked. Host approval cannot install the
-missing provider account-control verifier or bypass that block. Any future
-eligible dispatch would also require approval binding the
-exact provider/model/tools/request ceiling and budget. A generic earlier
-approval does not authorize fallback, another attempt, hosted context, or
-multi-call expansion.
+Frontmatter, scope declarations, and host approvals are review aids only, never
+runtime enforcement. Runtime authority lives in Deepr's server mode filters,
+capacity admission checks, and CLI budget gates. MCP metered research and
+production plan-quota dispatch remain blocked regardless of client flags.
 
 ## Gated compatibility tools
 
-`deepr_agentic_research` remains discoverable but returns a typed capacity
-block before provider work. `deepr_query_expert backend="api"` is also blocked.
-Do not use host retries or elicitation to bypass these gates.
+`deepr_research`, `deepr_agentic_research`, and `deepr_query_expert` with
+non-local metered/plan backends return typed capacity blocks before provider
+work. Do not use host retries or elicitation to bypass these gates.
 
 ## Security
 

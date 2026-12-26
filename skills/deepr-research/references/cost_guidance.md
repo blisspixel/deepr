@@ -2,11 +2,6 @@
 
 ## Core rules
 
-Production paid dispatch is currently blocked. The transaction rules below
-describe required controls, not permission to execute. A wallet, positive
-budget, or user approval cannot supply the missing provider account-control
-and credential-identity verifier.
-
 1. A budget is a hard ceiling, not a target or fixed quote.
 2. Preview and dispatch must use the same finite request envelope.
 3. Reserve the maximum before provider dispatch.
@@ -17,6 +12,11 @@ and credential-identity verifier.
 7. Never retry or switch metered providers without a separate approved
    reservation.
 
+MCP `deepr_research` and unattended metered API runs stay quarantined. The only
+live paid path is attended interactive CLI `deepr research --provider openrouter`
+after a stored key, owner monthly ceiling, wallet credits, and explicit
+`deepr budget authorize openrouter`.
+
 Do not use static "typical cost" tables as authorization. Pricing, context
 limits, built-in tool charges, provider-request count, output ceilings, and
 serialized payload size determine the current hard envelope.
@@ -25,20 +25,19 @@ serialized payload size determine the current hard envelope.
 
 | Capacity | Deepr dollar ledger | Important caveat |
 |----------|---------------------|------------------|
-| Local Ollama | `$0` | Consumes local hardware and may be busy |
-| Eligible non-metered plan CLI | `$0` | Requires proven auth, confinement, quota, and disabled paid overage |
-| Metered-at-margin CLI | Blocked | Requires complete estimate/reserve/settle support |
-| Bounded provider API | Preview and offline reconciliation | Production dispatch remains blocked despite approval or a positive ceiling |
+| Local Ollama / pinned llama.cpp | `$0` | Consumes local hardware and may be busy |
+| Plan-quota CLI adapters | Blocked in production | Dormant wiring only; managed-policy hooks prevent confinement |
+| Attended OpenRouter CLI | Bounded user spend | Requires stored key, ceiling, credits, and `budget authorize openrouter` |
+| MCP / scheduled metered API | Blocked | Fails closed even when positive budget flags are passed |
 
-Some plan adapters are visible but not executable. CLI presence is never proof of free
-remaining quota.
+CLI presence is never proof of executable plan capacity.
 
 ## Inspect a metered preview
 
+- Use `deepr research QUESTION --provider PROVIDER --model MODEL --preview`.
 - State the selected provider, model, tools, and budget ceiling.
-- Explain the maximum envelope and that the preview makes no paid request.
-- Report the production dispatch block separately from local budget headroom.
-- Preserve returned preview and evidence identifiers without inventing a job.
+- Explain the maximum envelope and confirm the preview makes no paid request.
+- Keep preview, authorization (`budget authorize`), and execution distinct.
 
 If the current model/tool combination is unpriced or request-unbounded, stop.
 Do not estimate from a similar model or remove a guard to make the call pass.
@@ -64,4 +63,4 @@ are also gated until those lifecycle costs fit the same reservation.
 
 A scheduled local `busy` result costs `$0` and records the next action. Report
 the retry time and stop. Do not wait in-process for hours and do not fall
-through to plan or API capacity.
+through to plan or paid API capacity.
