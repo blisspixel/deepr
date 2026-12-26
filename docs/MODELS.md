@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.33+. Lifecycle notices and OpenRouter/Gemini currency reviewed 2026-12-21 (see [provider review](design/model-currency-2026-12-17.md) and [2026-12-21 OpenRouter check](validation/openrouter-2026-12-21.json)). Earlier reviews: 2026-12-17, 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.34+. Lifecycle notices and OpenRouter/Gemini currency reviewed 2026-12-21 (see [provider review](design/model-currency-2026-12-17.md) and [2026-12-21 OpenRouter check](validation/openrouter-2026-12-21.json)). Earlier reviews: 2026-12-17, 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),

@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.33 current main, 2026-12-25. This document defines what users and host
+Status: v2.51.34 current main, 2026-12-25. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -15,6 +15,17 @@ manifest verification and confidential hybrid-KEX transport classification
 remain planning/offline contracts (`docs/design/post-quantum-release-and-transport.md`,
 `src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`)
 tested exclusively with disposable keys (`#488`).
+
+**v2.51.34 highlights.** Hardens Waves 0-3 + follow-up PRs across 24 source
+modules (`#494`) for Windows PID path attestation, PQ pre-release downgrade/NaN/revocation
+checks, Brave crash recovery & preview HMAC, MCP `expert_allowlist` validation,
+scholarly resolver URL/path traversal safety, PNG decompression-bomb caps, and
+canonical host-path stripping; fixes brief synthesis payload-ID collisions so
+models cite Deepr's leading `<lens>-<hex>` IDs verbatim; verifies an end-to-end
+`$0.00` RTX 4090 `Qwen4-35B-A3B-UD-IQ4_XS` run
+([Qwen4 local validation report](validation/qwen4-local-specialist-validation-2026-12-25.md));
+wires read-only `GET /api/experts/<name>/portrait-readiness` into Expert
+Perspective; refreshes dark dashboard & CLI screenshots (`#495`).
 
 **v2.51.33 highlights.** Ships local specialist quality and lifecycle reliability
 across Waves 0-3 (`#466`-`#468`, `#471`, `#474`-`#484`), bounded `ROADMAP.md`

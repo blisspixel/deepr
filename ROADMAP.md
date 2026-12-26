@@ -9,11 +9,11 @@
 > superseded status notes, and archived phase plans live in
 > [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
-## Current Status (v2.51.33)
+## Current Status (v2.51.34)
 
 | Scope | Qualified state today | Exact source / evidence | Next gate before promotion |
 | --- | --- | --- | --- |
-| **Current release (`v2.51.33`)** | Immutable tagged CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,300+ unit tests`, `80% minimum threshold`). Includes `$0` local specialist lifecycle Waves 0-3 (`#467`, `#468`, `#471`, `#474`-`#484`), bounded `ROADMAP.md` entrypoint (`#490`), fail-closed Brave mock contract (`#470`, `LIVE_BRAVE_DISCOVERY_ENABLED = False`), and offline PQ release/transport plan (`#488`, `PRODUCTION_PQ_SIGNING_ENABLED = False`). | [v2.51.33 changelog](docs/CHANGELOG.md#25133---2026-12-25), [Dec 25 local waves](docs/validation/local-specialist-waves-2026-12-25.md), [Cross-project reuse](docs/validation/cross-project-specialist-reuse-2026-12-25.md), [Brave discovery design](docs/design/brave-url-discovery.md), [PQ release/transport plan](docs/design/post-quantum-release-and-transport.md), [History archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`) and production PQ key custody (`#488`) remain disabled pending owner approval. |
+| **Current release (`v2.51.34`)** | Immutable tagged CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,350+ unit tests`, `80% minimum threshold`). Includes security/reliability hardening (`#494`), brief payload-ID citation fix + real `$0.00` RTX 4090 `Qwen4-35B-A3B` validation (`#495`), `$0` local specialist lifecycle Waves 0-3 (`#467`, `#468`, `#471`, `#474`-`#484`), bounded `ROADMAP.md` entrypoint (`#490`), fail-closed Brave mock contract (`#470`, `LIVE_BRAVE_DISCOVERY_ENABLED = False`), and offline PQ release/transport plan (`#488`, `PRODUCTION_PQ_SIGNING_ENABLED = False`). | [v2.51.34 changelog](docs/CHANGELOG.md#25134---2026-12-25), [Qwen4 local validation](docs/validation/qwen4-local-specialist-validation-2026-12-25.md), [Dec 25 local waves](docs/validation/local-specialist-waves-2026-12-25.md), [Cross-project reuse](docs/validation/cross-project-specialist-reuse-2026-12-25.md), [Brave discovery design](docs/design/brave-url-discovery.md), [PQ release/transport plan](docs/design/post-quantum-release-and-transport.md), [History archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`) and production PQ key custody (`#488`) remain disabled pending owner approval. |
 | **Blocked / deferred maintenance (`#335`, `#412`)** | `0` known vulnerabilities (`pip-audit`, `npm audit`). `anthropic 2.25.0` held on `opentelemetry-api`; `typescript 7.x` held on `@typescript-eslint/parser <6.1.0`; optional stdio GHCR image gated behind unset `DEEPR_STDIO_FIRST_TAG`. | [.github/dependabot.yml](.github/dependabot.yml), [Install guide](docs/INSTALL.md#docker-installation-optional) | Upstream dependency compatibility (`#335`) and owner registry visibility/tag decision (`#412`). |
 
 ## Active Release Plan
@@ -139,7 +139,7 @@ docs consistency), and release hygiene.
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as published commit references. Current main is
-v2.51.33. Archival roadmap notes, dated diagnostics, and superseded baselines
+v2.51.34. Archival roadmap notes, dated diagnostics, and superseded baselines
 live in [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
 ---

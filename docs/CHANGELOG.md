@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.34] - 2026-12-25
+
+### Security
+
+- Hardened Wave 0-3 and follow-up runtime boundaries across 24 modules (`#494`):
+  enforced Windows PID executable path attestation, PQ pre-release version downgrade
+  and NaN/revocation/SPKI checks, Brave crash recovery & preview HMAC binding,
+  MCP scalar `expert_allowlist` validation, Crossref/Europe PMC traversal & DOI
+  guards, PNG decompression-bomb bounds, canonical host-path scrubbing via shared
+  `strip_host_paths`, Nemalo path/hash validation, and parent-dir symlink traversal
+  refusal across expert and formation workflows.
+
+### Fixed
+
+- Excluded model-authored `"id"`, `"finding_id"`, and `"item_id"` slug keys from
+  `render_payload_fields()` (`src/deepr/experts/brief_selection.py`) and clarified
+  leading `<lens>-<hex>` citation instructions in `src/deepr/experts/brief.py`
+  so local models (verified with `Qwen4-35B-A3B-UD-IQ4_XS`) cite verifiable
+  finding IDs instead of competing payload slugs (`#495`).
+- Verified real `$0.00` RTX 4090 specialist lifecycle end-to-end across 2-shard
+  `llama.cpp` admission, `loadable -> exercised` smoke probe, grounded formation
+  (`20` findings, `6` positions, `48` edges), canonical TKG vs draft graph
+  separation, cross-project discovery & scoped handoff, and bounded consultation
+  in `docs/validation/qwen4-local-specialist-validation-2026-12-25.md`.
+
+### Documentation & UI
+
+- Wired read-only `GET /api/experts/<name>/portrait-readiness` into `ExpertPerspective`,
+  expanded `src/deepr/web/frontend/qa/local-ui.mjs` assertions across Optional identity
+  stage, Memory Separation, and Local Text & Image Readiness, rebuilt `frontend-dist.zip`,
+  removed duplicate `assets/benchmarks.png`, refreshed dark UI & CLI screenshots,
+  and fixed broken anchors, SDK lock documentation, built-in skill inventory, and
+  local-first MCP client snippets (`#495`).
+
 ## [2.51.33] - 2026-12-25
 
 ### Added
