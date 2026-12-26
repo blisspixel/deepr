@@ -564,7 +564,17 @@ permissions, or call an external side-effecting tool.
   fail-closed `DEEPR_LLAMA_CPP_LAUNCH_RECEIPT` admission via
   `src/deepr/backends/local_backend_resolver.py` constrain output structure
   and local runtime identity only; calibrated model judgment still owns stances,
-  falsifiers, and dissent.
+  falsifiers, and dissent. Outcome reflection
+  (`src/deepr/experts/outcome_learning.py`) deterministically links `failed` and
+  `mixed` operator outcomes to belief recalibration alerts and draft playbook
+  candidates (`status="draft"`) without auto-modifying beliefs or auto-approving
+  playbooks. Canonical TKG promotion (`src/deepr/experts/tkg_promotion.py`)
+  admits only grounded, falsifiable brief positions whose cited findings resolve
+  to hash-verified corpus bytes, defaulting to `$0` preview and requiring explicit
+  `--apply`. Nemalo library watch (`src/deepr/experts/nemalo_watch.py`) detects
+  increments via `operations_sequence`, runs journal `evidence-check`, requires
+  explicit `--apply` before retaining bounded excerpts, and never auto-downloads
+  search discoveries.
 
 ## Sources
 

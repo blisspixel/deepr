@@ -149,3 +149,114 @@ def expert_retain_nemalo(
         f"(unit={receipt['locator']['unit']}, mode={receipt['provenance_mode']}, "
         f"work={receipt['same_work_dedup_key']}, byte_status={receipt['byte_status']})"
     )
+
+
+@expert.command(name="sync-nemalo")
+@click.argument("name")
+@click.option(
+    "--library",
+    "library_dir",
+    required=True,
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+    help="Initialized local Nemalo library directory.",
+)
+@click.option("--query", default=None, help="Optional literal metadata query filter.")
+@click.option("--representation", default=None, help="Explicit Nemalo representation ID override.")
+@click.option("--unit", type=click.IntRange(0, 9999), default=0, show_default=True, help="Zero-based unit/page index.")
+@click.option(
+    "--max-holdings", type=click.IntRange(1, 20), default=5, show_default=True, help="Maximum new holdings per run."
+)
+@click.option(
+    "--max-bytes",
+    type=click.IntRange(4, 65536),
+    default=4096,
+    show_default=True,
+    help="Bounded excerpt bytes per holding.",
+)
+@click.option(
+    "--trust",
+    type=click.Choice(["primary", "secondary", "tertiary"]),
+    default="secondary",
+    show_default=True,
+    help="Corpus trust class for retained excerpts.",
+)
+@click.option("--apply", is_flag=True, help="Retain newly selected holdings (preview-only without this).")
+@click.option("--json", "as_json", is_flag=True, help="Emit deepr-nemalo-watch-v1 JSON.")
+def expert_sync_nemalo(
+    name: str,
+    library_dir: Path,
+    query: str | None,
+    representation: str | None,
+    unit: int,
+    max_holdings: int,
+    max_bytes: int,
+    trust: str,
+    apply: bool,
+    as_json: bool,
+) -> None:
+    """Watch one local Nemalo library by operations_sequence and sync new bounded excerpts ($0)."""
+    from deepr.experts.nemalo_watch import sync_nemalo_library
+
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise ExpertNotFound(name)
+
+    try:
+        receipt = sync_nemalo_library(
+            profile.name,
+            library_dir=library_dir,
+            query=query,
+            representation=representation,
+            unit=unit,
+            max_holdings=max_holdings,
+            max_bytes=max_bytes,
+            trust_class=trust,
+            apply=apply,
+        )
+    except (OSError, ValueError, NemaloHandoffError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(_json.dumps(receipt, indent=2))
+        return
+    click.echo(
+        f"Nemalo watch for {profile.name}: status={receipt['status']}, "
+        f"op_seq={receipt['operations_sequence']}, "
+        f"pending={len(receipt.get('pending_holdings') or [])}, "
+        f"retained={len(receipt.get('retained_receipts') or [])}, "
+        f"stale={len(receipt.get('stale_references') or [])}"
+    )
+
+
+@expert.command(name="discover-nemalo")
+@click.argument("name")
+@click.argument("query")
+@click.option(
+    "--source",
+    type=click.Choice(["openalex", "europepmc", "archive", "openlibrary"]),
+    default="openalex",
+    show_default=True,
+    help="Read-only public catalog source queried via nemalo search.",
+)
+@click.option("--limit", type=click.IntRange(1, 20), default=5, show_default=True, help="Maximum search hits.")
+@click.option("--json", "as_json", is_flag=True, help="Emit deepr-nemalo-discovery-v1 JSON.")
+def expert_discover_nemalo(name: str, query: str, source: str, limit: int, as_json: bool) -> None:
+    """Discover new public sources via ``nemalo search`` without downloading files ($0)."""
+    from deepr.experts.nemalo_watch import discover_nemalo_sources
+
+    profile = ExpertStore().load(name)
+    if profile is None:
+        raise ExpertNotFound(name)
+
+    try:
+        result = discover_nemalo_sources(profile.name, query=query, source=source, limit=limit)
+    except (OSError, ValueError, NemaloHandoffError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(_json.dumps(result, indent=2))
+        return
+    click.echo(
+        f"Nemalo discovery ({result['source']}) for {profile.name}: "
+        f"{len(result['candidates'])} candidate(s), downloads_performed=False"
+    )

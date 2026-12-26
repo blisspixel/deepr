@@ -30,6 +30,7 @@ from deepr.cli.commands.semantic import expert_gap_routes as _expert_gap_routes 
 from deepr.cli.commands.semantic import expert_graph as _expert_graph  # noqa: F401
 from deepr.cli.commands.semantic import expert_knowledge as _expert_knowledge  # noqa: F401
 from deepr.cli.commands.semantic import expert_learn_web as _expert_learn_web  # noqa: F401
+from deepr.cli.commands.semantic import expert_learning_cmd as _expert_learning_cmd  # noqa: F401
 from deepr.cli.commands.semantic import expert_loop_status as _expert_loop_status  # noqa: F401
 from deepr.cli.commands.semantic import expert_maintenance as _expert_maintenance  # noqa: F401
 from deepr.cli.commands.semantic import expert_memory_card as _expert_memory_card  # noqa: F401
