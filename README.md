@@ -138,7 +138,10 @@ Audit (optional $0 checks):
 | `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
 | `deepr expert retain-nemalo NAME --from-json FILE` | Import validated `nemalo-evidence/1` excerpts at `$0` with SHA-256 and `not_revalidated` provenance |
 | `deepr expert profile NAME --preview` / `--milestone` | Preview or reflect optional specialist identity once usable research exists (`--decline` to opt out) |
-| `deepr expert portrait NAME --preview` / `--local` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
+| `deepr expert portrait NAME --preview` / `--provider local_cli` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
+| `deepr expert discover QUERY` | Search local specialists by declared domain, scope, evidence, and deliverable count at `$0` (read-only) |
+| `deepr expert brief-handoff NAME --project-id ID` | Deliver origin-scoped durable base expertise across projects with zero leakage of private markers (`$0`) |
+| `deepr expert scholarly-lookup IDENTIFIER` | Resolve exact DOI, arXiv, PubMed, or Semantic Scholar identifiers across Crossref, arXiv, and Europe PMC (`$0`) |
 | `deepr capacity readiness` / `smoke-text` / `smoke-image` | Separate local text, image, and native `llama.cpp` readiness checks and `$0` smoke probes |
 | `deepr fleet campaign-status --manifest FILE` | Fold multi-wave specialist lanes into one read-only `deepr-campaign-receipt-v1` handoff |
 | `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
@@ -191,15 +194,19 @@ See [MCP Integration Guide](mcp/README.md) and [MCP Agent Guide](docs/MCP_AGENT_
 ### 3. Local Web Dashboard
 
 <details>
-<summary>Visual tour: Expert Profile, Cost Intelligence, Cited Results, and CLI</summary>
+<summary>Visual tour: Expert Profile, Knowledge Audit, Cost Intelligence, Cited Results, Settings, and CLI</summary>
 
-| Expert Profile & Positions | Cost Intelligence & Ceilings |
+| Expert Profile (Perspective & Identity Stage) | Knowledge Audit (Memory Separation) |
 | --- | --- |
-| ![Deepr Expert Profile](assets/expert-profile.png) | ![Deepr Cost Intelligence](assets/cost-intelligence.png) |
+| ![Deepr Expert Profile](assets/expert-profile.png) | ![Deepr Knowledge Audit](assets/knowledge-audit.png) |
 
-| Traceable Result Detail | Terminal Workflow |
+| Cost Intelligence & Ceilings | Traceable Result Detail |
 | --- | --- |
-| ![Deepr Result Detail](assets/result-detail.png) | ![Deepr CLI Demo](assets/cli-demo.png) |
+| ![Deepr Cost Intelligence](assets/cost-intelligence.png) | ![Deepr Result Detail](assets/result-detail.png) |
+
+| Settings & Local Readiness | Terminal Workflow ($0 Local & $5 Cap) |
+| --- | --- |
+| ![Deepr Settings](assets/settings.png) | ![Deepr CLI Demo](assets/cli-demo.png) |
 
 </details>
 
@@ -265,6 +272,7 @@ or tied experiments alongside wins:
 - **Citation & groundedness trials:** [Consult Sentence Citations (2026-12-22)](docs/validation/consult-sentence-citations-2026-12-22.md) - Granite Guardian scored `1.0000` (`50/50`) on synthetic checks and `0.6800` on HaluBench-100 with a `52.94%` false-support rate, keeping citation checks advisory.
 - **Returning team & learning trials:** [Returning Teams & Evidence (2026-12-22)](docs/validation/returning-teams-learning-and-evidence-2026-12-22.md) and [Two-Specialist Trial (2026-12-17)](docs/validation/returning-specialists-2026-12-17.md) - focused single-context reading stayed equal on blind quality at lower token/call cost, so focused remains the default while multi-specialist evidence continues.
 - **Correction & raw-context trials:** [Correction & Context Trials (2026-12-19)](docs/validation/correction-and-context-trials-2026-12-19.md) - retained corrections reached answers before restudy, and retained passages outperformed extracted claims alone.
+- **Local `Qwen4-35B-A3B` hardware validation:** [Qwen4 Local Specialist Validation (2026-12-25)](docs/validation/qwen4-local-specialist-validation-2026-12-25.md) - attended `$0.00` RTX 4090 run across pinned 2-shard `llama_cpp` admission, `loadable -> exercised` smoke transition, specialist formation (`20` findings, `6` positions, `48` edges), TKG memory separation, discovery, scoped handoff, and bounded consultation (`0` leaked private markers).
 
 Current consultation defaults to stored expert state, with an experimental
 opt-in Python preparation slice (`--prepare-python`). Upcoming milestones in the

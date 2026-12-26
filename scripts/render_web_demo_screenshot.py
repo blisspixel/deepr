@@ -6,10 +6,9 @@ logo, and with the stat values as Python string literals. It was a *drawing of
 a dashboard*, and the README presented it as the product - which is most of
 why the UI read as generated.
 
-Screenshots are now captured from a running instance:
+Screenshots are now captured cleanly from the isolated local demo dashboard via:
 
-    deepr web --port 5099 --allow-unauthenticated-loopback
-    QA_BASE=http://127.0.0.1:5099 QA_API=http://127.0.0.1:5099 QA_THEME=dark         node src/deepr/web/frontend/screenshot-qa.mjs
+    python scripts/check_dashboard_themes.py --output .agent/dashboard-theme-qa
 
 Kept, unreferenced, only because the freeze-banner and capacity-posture layout
 it encodes is a useful reference for what that strip is supposed to say. It

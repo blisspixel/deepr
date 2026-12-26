@@ -230,9 +230,9 @@ change your mind.
 
 Rules that make this honest rather than confident-sounding:
 
-- Every position must cite the findings it rests on, so "why do you think that" is answerable.
-  Cite by the id at the start of each finding line, for example "contention-4". Ids only; a
-  citation that is not an id from the list below will be dropped.
+- Every position must cite the findings it rests on so "why do you think that" is answerable.
+  Cite the leading id before [lens], e.g. "synopsis-08bc8b97af15e0b1". Ids not listed below
+  will be dropped.
 - Every position must state an observation that would overturn it. Name something someone could
   actually go and check: an observation or result about the same mechanism the stance describes.
   "If new evidence emerges" is not a falsifier, because nobody can check it. A position with no
@@ -310,14 +310,14 @@ Return JSON only, no prose outside it, with this shape:
 
 {{
   "orientation_statements": [
-    {{"text": "one statement", "origin": "studied", "supported_by": ["finding id"]}}
+    {{"text": "one statement", "origin": "studied", "supported_by": ["leading id"]}}
   ],
   "positions": [
     {{"question": "", "stance": "", "reasoning": "",
       "likelihood": "", "confidence": "", "resolution": "single",
       "would_change_my_mind": "", "falsifier_resolution_criterion": "",
       "falsifier_resolution_date": "",
-      "supported_by": ["finding id, e.g. contention-4"],
+      "supported_by": ["leading id, e.g. synopsis-08bc8b97af15e0b1"],
       "unresolved_dissent": "", "confidence_basis": ""}}
   ],
   "state": {{"settled": [""], "live": [""], "unknown": [""]}},

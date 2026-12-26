@@ -1,6 +1,6 @@
 # Model Selection Guide
 
-Status: Deepr v2.51.31+. Lifecycle notices and OpenRouter/Gemini currency reviewed 2026-12-21 (see [provider review](design/model-currency-2026-12-17.md) and [2026-12-21 OpenRouter check](validation/openrouter-2026-12-21.json)). Earlier reviews: 2026-12-17, 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
+Status: Deepr v2.51.33+. Lifecycle notices and OpenRouter/Gemini currency reviewed 2026-12-21 (see [provider review](design/model-currency-2026-12-17.md) and [2026-12-21 OpenRouter check](validation/openrouter-2026-12-21.json)). Earlier reviews: 2026-12-17, 2026-12-14, 2026-12-07, 2026-11-16, 2026-11-15, 2026-11-03, 2026-10-27, 2026-10-14, 2026-10-06.
 
 The source of truth for model IDs, pricing estimates, context windows, and
 routing metadata is [src/deepr/providers/registry.py](../src/deepr/providers/registry.py),
@@ -112,7 +112,7 @@ compatibility still need proof.
 
 See [the dated decision and sources](design/provider-currency-2026-10.md) and
 [the 2026-12-14 currency review](design/model-currency-2026-12-14.md).
-The lock now uses OpenAI 3.72.0, Anthropic 1.13.0, Google GenAI 3.11.1,
+The lock now uses OpenAI 3.75.0, Anthropic 1.13.0, Google GenAI 3.12.0,
 Azure AI Projects 2.12.1, HTTPX 0.29.0, and HTTPX2 2.18.1. OpenAI-compatible and Anthropic
 custom clients use HTTPX2 with the existing proxy, redirect, retry, endpoint,
 and local sanitation guards. Google and raw HTTP adapters retain HTTPX, without
@@ -451,7 +451,7 @@ Registered IDs:
 - `anthropic/claude-opus-4-6`
 - `anthropic/claude-opus-4-5` (deprecated, retires 2027-01-22; successor `claude-opus-5-5`)
 - `anthropic/claude-sonnet-4-6`
-- `anthropic/claude-sonnet-4-5`
+- `anthropic/claude-sonnet-4-5` (deprecated, retired 2026-11-30; successor `claude-sonnet-5-5`)
 - `anthropic/claude-haiku-4-5`
 
 Default posture:
@@ -490,8 +490,6 @@ unquarantine or export the key, pass it to a child process, or construct an
 inference client. The repository ignores `.env`, but operators must still keep it out of
 backups, logs, screenshots, and shared archives. An OS credential store is the
 preferred future long-lived source.
-
-Registered provider-route proposals checked on 2026-09-01:
 
 On 2026-12-21, `deepr providers openrouter-check --json` verified all 13 active
 routes across OpenAI, Anthropic, Google, xAI, Qwen, DeepSeek, and MoonshotAI
@@ -660,8 +658,9 @@ Manual verification:
 1. Check official provider docs and pricing pages linked above.
 2. Run `python scripts/discover_models.py --show-registry` to confirm current
    local entries.
-3. Run `deepr providers models` for a live model-list diff only when provider
-   keys are intentionally available.
+3. Run `deepr providers list` to inspect the registered offline inventory
+   (`deepr providers models` live discovery remains blocked until endpoint,
+   proxy, retry, and account cost controls can be proven).
 4. Update `src/deepr/providers/registry.py` for direct-provider contracts or
    `src/deepr/providers/openrouter_catalog.py` for preview-only OpenRouter
    routes. Keep model names, prices, context windows, and routing metadata in

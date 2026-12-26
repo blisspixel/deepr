@@ -240,8 +240,6 @@ ANTHROPIC_API_KEY=...       # Anthropic contracts; inspect lifecycle notes befor
 DEEPR_MAX_COST_PER_MONTH=5.0
 ```
 
-**Optional enhancement:** `deepr doctor` may suggest `pip install -U recon-tool` for native passive DNS recon in experts. This is **not a hard dependency** - it only unlocks extra signals when present.
-
 **Getting API Keys:**
 - OpenAI: https://platform.openai.com/api-keys
 - Google Gemini: https://aistudio.google.com/app/apikey
@@ -263,10 +261,10 @@ deepr budget set 5
 
 ```bash
 # Free preflight
-deepr research "What is 2+2?" --provider openai --model gpt-6.1-sol --preview
+deepr research "What is 2+2?" --provider openai --model gpt-6.2-sol --preview
 
 # A positive budget still produces no live request while metered dispatch is quarantined
-deepr research "What are the latest developments in quantum computing?" --provider openai --model gpt-6.1-sol --budget 1 --preview
+deepr research "What are the latest developments in quantum computing?" --provider openai --model gpt-6.2-sol --budget 1 --preview
 
 # Bounded xAI text without unpriced server-side tools
 deepr research "Explain transformer architecture" --provider xai -m grok-4.3 --no-web --no-code --preview
@@ -290,11 +288,11 @@ for component support, then follow that host's instructions.
    visible on the host process's executable search path. Verify with
    `Get-Command deepr-mcp` in PowerShell or `command -v deepr-mcp` on macOS or
    Linux. A desktop host may need restarting after PATH changes.
-2. Download `deepr-agent-plugin-2.50.38.tar.gz` from the
-   [matching release](https://github.com/blisspixel/deepr/releases/tag/v2.50.38).
+2. Download `deepr-agent-plugin-<VERSION>.tar.gz` from the
+   [Releases page](https://github.com/blisspixel/deepr/releases).
    Match the plugin version to the installed Deepr version and verify the
    asset checksum shown by GitHub. Extract it with
-   `tar -xzf deepr-agent-plugin-2.50.38.tar.gz` or your archive utility.
+   `tar -xzf deepr-agent-plugin-<VERSION>.tar.gz` or your archive utility.
 3. In the host's local plugin flow, select the extracted `deepr-research`
    directory containing `plugin.json`, `mcp.json`, `LICENSE`, `SHA256SUMS`,
    and `skills/`. When using a source checkout, the plugin root is
@@ -310,7 +308,7 @@ The host creates a persistent `PLUGIN_DATA` directory and supplies its absolute
 path to the server. This package stores Deepr state under `PLUGIN_DATA/deepr`.
 A fresh installation therefore has an empty expert inventory, even if the
 ordinary CLI already has experts elsewhere. To populate a selected workspace,
-run the [local expert workflow](../README.md#quick-start) in a separate CLI
+run the [local expert workflow](../README.md#install--30-second-0-quick-start) in a separate CLI
 process with the explicit storage variables from `mcp.json` pointed at that
 host data directory. This is a deliberate CLI operation; the plugin itself
 only inspects the resulting state. Keep the data directory when updating the
@@ -327,7 +325,7 @@ explicitly versioned reference; see [Supported Surface](SUPPORTED_SURFACE.md).
 
 ```bash
 # Download the wheel for the selected release, then install it locally.
-python -m pip install ./deepr_research-2.50.38-py3-none-any.whl
+python -m pip install ./deepr_research-<VERSION>-py3-none-any.whl
 deepr --version
 ```
 
@@ -535,7 +533,7 @@ deepr --help
 deepr research --help
 
 # Test bounded planning without a provider call
-deepr research "What is 2+2?" --provider openai --model gpt-6.1-sol --preview
+deepr research "What is 2+2?" --provider openai --model gpt-6.2-sol --preview
 
 # Check budget status
 deepr budget status

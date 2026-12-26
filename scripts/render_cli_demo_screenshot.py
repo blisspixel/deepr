@@ -1,4 +1,4 @@
-"""Render the README CLI walkthrough for a cumulative spend wallet."""
+"""Render the README CLI walkthrough for $0 local-first capacity and $5 spend ceilings."""
 
 from __future__ import annotations
 
@@ -53,50 +53,34 @@ def main() -> None:
     font = _font("consola.ttf", 14)
     font_bold = _font("consolab.ttf", 14)
 
-    title = "deepr  -  prepaid-style local wallet and hard job ceiling"
-    draw.text((W // 2 - 180, 14), title, fill=DIM, font=font_title)
+    title = "deepr  -  $0 local-first capacity, memory separation, and $5 monthly ceiling"
+    draw.text((W // 2 - 225, 14), title, fill=DIM, font=font_title)
 
     lines: list[tuple[str, tuple[int, int, int], bool]] = [
-        (
-            'PS C:\\GitHub\\deepr> deepr budget credits add --amount 200.00 --reason "Bound this API campaign"',
-            FG,
-            False,
-        ),
+        ("PS C:\\GitHub\\deepr> deepr capacity readiness", FG, False),
         ("", FG, False),
-        ("  All-time settled  : $0.00", DIM, False),
-        ("  Active holds      : $0.00", DIM, False),
-        ("  Credit addition   : $200.00", FG, False),
-        ("  Resulting ceiling : $200.00", FG, False),
+        ("  Text generation:  exercised (backend=llama_cpp, model=Qwen4-35B-A3B-UD-IQ4_XS)", GREEN, True),
+        ("  Text-to-image:    unconfigured (backend=none)", YELLOW, False),
+        ("    Image note: No local image backend attested; text readiness never implies image generation.", DIM, False),
         ("", FG, False),
-        ("  This is local Deepr authorization. It does not buy or verify provider credits.", YELLOW, False),
-        ("  Provider prepaid credits or a hard stop with overage disabled must also be verified.", YELLOW, False),
-        ("  An open postpaid account remains blocked even with this Deepr wallet.", YELLOW, True),
-        ("  Type 200.00 to confirm: 200.00", YELLOW, False),
-        ("  Added $200.00; wallet now authorizes $200.00 total.", GREEN, True),
-        ("  Available after active holds: $200.00", GREEN, False),
-        ("  Automatic refill: disabled", GREEN, True),
+        ("PS C:\\GitHub\\deepr> deepr expert memory-status \"Distributed Systems Strategist\"", FG, False),
+        ("", FG, False),
+        ("  === Memory Lifecycle: Distributed Systems Strategist ===", CYAN, True),
+        ("  Retained Corpus:      present (18 sources, 142,810 bytes)", FG, False),
+        ("  Draft Brief:          present (binding=matched)", GREEN, False),
+        ("  Draft Evidence Graph: present (31 nodes, 44 edges, is_canonical_tkg=False)", BLUE, True),
+        ("  Canonical TKG:        populated (4 active, 2 archived, 3 edges)", GREEN, True),
+        ("  Derived Wiki:         present (authored_notes_preserved=True)", FG, False),
         ("", FG, False),
         ("PS C:\\GitHub\\deepr> deepr budget status", FG, False),
         ("", FG, False),
-        ("  Mode: Wallet funded; provider hard boundary required", CYAN, True),
-        ("  Wallet drawdown: $0.00 / $200.00 (0%)", BLUE, True),
-        ("  Wallet available: $200.00", GREEN, True),
-        ("  Configured independent monthly ceiling: $5.00", FG, True),
-        ("  Monthly exposure with holds: $0.00", FG, False),
-        ("  Monthly headroom: $5.00", GREEN, False),
-        ("  Provider hard boundary: not verified; paid API remains blocked", YELLOW, True),
-        ("", FG, False),
-        ("PS C:\\GitHub\\deepr> deepr costs show", FG, False),
-        ("", FG, False),
-        ("  Deepr metered-spend wallet", CYAN, True),
-        ("  Authorized credits: $200.00", FG, False),
-        ("  Settled from wallet: $0.00", FG, False),
-        ("  Active / unresolved holds: $0.00 / 0", GREEN, False),
-        ("  Wallet available: $200.00", GREEN, True),
-        ("  Effective monthly exposure: $0.00 / $5.00", FG, False),
-        ("  Configured per-job ceiling: $4.00", BLUE, True),
-        ("  Maximum new paid call now: $0.00 until provider verification", YELLOW, True),
-        ("  Local and verified plan-quota work records $0 and does not draw down this wallet.", DIM, False),
+        ("  === Budget Status ===", CYAN, True),
+        ("  Settled this month: $0.00", GREEN, False),
+        ("  Active durable holds: $0.00", GREEN, False),
+        ("  Mode: Paid API frozen (provider account controls required before metered dispatch)", YELLOW, True),
+        ("  Configured monthly ceiling: $5.00", FG, True),
+        ("  Effective monthly ceiling: $0.00", YELLOW, True),
+        ("  Local Ollama and pinned native llama.cpp inference execute at $0.00 margin cost.", DIM, False),
         ("", FG, False),
         ("PS C:\\GitHub\\deepr> _", FG, False),
     ]

@@ -315,7 +315,7 @@ def render_payload_fields(finding: StudyFinding, selection: BriefSelection | Non
     """
     parts: list[str] = []
     for key, value in finding.payload.items():
-        if key in {"anchors", "name", "title", "thread"}:
+        if key.lower() in {"anchors", "name", "title", "thread", "id", "finding_id", "item_id"}:
             continue
         text = "; ".join(str(v) for v in value) if isinstance(value, list) else str(value)
         text = " ".join(text.split())
