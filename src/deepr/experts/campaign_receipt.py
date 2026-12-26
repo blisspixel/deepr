@@ -8,7 +8,6 @@ mutating state, or guessing completion from unrelated experts.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,7 @@ from deepr.experts.expert_layout import part_in
 from deepr.experts.paths import canonical_expert_dir, expert_slug
 from deepr.observability.cost_authority import default_cost_data_dir
 from deepr.observability.cost_ledger import CostLedger
-from deepr.security.output_safety import sanitize_host_facing_payload
+from deepr.security.output_safety import sanitize_host_facing_payload, strip_host_paths
 from deepr.utils.security import InvalidInputError, is_contained_path
 
 CAMPAIGN_MANIFEST_SCHEMA_VERSION = "deepr-campaign-manifest-v1"
@@ -39,15 +38,27 @@ CAMPAIGN_STATUSES = (
     "publication_ineligible",
 )
 
-_WINDOWS_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.-])[A-Za-z]:(?:\\|/(?!/))[^\s\"']+")
-_POSIX_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.:-])/(?:Users|home|tmp|private|var|etc|root|opt|mnt|Volumes)/[^\s\"']+")
-
 
 def _redact_path(value: str, *, include_private_paths: bool) -> str:
-    if include_private_paths:
-        return value
-    cleaned = _WINDOWS_PATH_RE.sub("<redacted-path>", value)
-    return _POSIX_PATH_RE.sub("<redacted-path>", cleaned)
+    return value if include_private_paths else strip_host_paths(value)
+
+
+def _is_safe_lane_artifact(path: Path, directory: Path) -> bool:
+    try:
+        if directory.is_symlink():
+            return False
+        rel = path.relative_to(directory)
+    except ValueError:
+        return False
+    cur = directory
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    try:
+        return is_contained_path(path.resolve(strict=False), directory.resolve(strict=False)) and path.is_file()
+    except OSError:
+        return False
 
 
 def _validate_expert_id(expert_id: str, index: int) -> None:
@@ -170,8 +181,17 @@ def _summarize_lane(
     if err:
         state_errors.append(err)
 
-    corpus = CorpusStore(expert_id, storage_dir=directory / "corpus")
-    active_entries = corpus.active_entries()
+    corpus: CorpusStore | None = None
+    active_entries = []
+    distinct_origin_count = 0
+    if (
+        not state_errors
+        and not (directory / "corpus").is_symlink()
+        and not (directory / "corpus/index.jsonl").is_symlink()
+    ):
+        corpus = CorpusStore(expert_id, storage_dir=directory / "corpus")
+        active_entries = corpus.active_entries()
+        distinct_origin_count = len(corpus.distinct_origins())
     current_shas = sorted(entry.sha256 for entry in active_entries)
 
     study_cov = (noticed or {}).get("coverage") if isinstance((noticed or {}).get("coverage"), dict) else {}
@@ -206,10 +226,11 @@ def _summarize_lane(
 
     artifact_refs = []
     for rel in ("formation/current.json", "noticed/current.json", "hold/current.json", "knowledge/INDEX.md"):
-        if (directory / rel).is_file():
-            artifact_refs.append(f"{directory.name}/{rel}" if not include_private_paths else str(directory / rel))
+        candidate = directory / rel
+        if not state_errors and _is_safe_lane_artifact(candidate, directory):
+            artifact_refs.append(f"{directory.name}/{rel}" if not include_private_paths else str(candidate))
 
-    slug_cost = ledger_cost_by_expert.get(expert_slug(expert_id))
+    slug_cost = ledger_cost_by_expert.get(_safe_slug(expert_id))
     cost_usd = slug_cost if slug_cost is not None else (formation or {}).get("api_cost_usd", 0.0)
     return {
         "expert_id": expert_id,
@@ -227,7 +248,7 @@ def _summarize_lane(
         },
         "corpus_current": {
             "active_source_count": len(current_shas),
-            "distinct_origins": len(corpus.distinct_origins()),
+            "distinct_origins": distinct_origin_count,
             "drifted_since_study": is_stale,
         },
         "coverage": {
@@ -250,7 +271,9 @@ def _summarize_lane(
         },
         "cost_usd": round(float(cost_usd or 0.0), 6),
         "updated_at": str((formation or {}).get("updated_at") or (profile or {}).get("last_active") or ""),
-        "authored_notes_preserved": (directory / "knowledge/authored_notes.md").is_file(),
+        "authored_notes_preserved": (
+            not state_errors and _is_safe_lane_artifact(directory / "knowledge/authored_notes.md", directory)
+        ),
         "artifact_refs": artifact_refs,
         "state_errors": state_errors,
         "diagnostic_note": _redact_path(

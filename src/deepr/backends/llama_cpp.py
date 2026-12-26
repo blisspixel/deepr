@@ -75,12 +75,45 @@ def _normalize_messages(messages: list[Any]) -> list[dict[str, str]]:
     return normalized
 
 
+def _extract_usage(payload: Mapping[str, Any]) -> LlamaCppUsage | None:
+    raw_usage = payload.get("usage")
+    if not isinstance(raw_usage, Mapping):
+        return None
+    timings = payload.get("timings")
+    p_tok = int(raw_usage.get("prompt_tokens") or 0)
+    c_tok = int(raw_usage.get("completion_tokens") or 0)
+    p_ms = (
+        float(timings["prompt_ms"])
+        if isinstance(timings, Mapping) and isinstance(timings.get("prompt_ms"), (int, float))
+        else None
+    )
+    g_ms = (
+        float(timings["predicted_ms"])
+        if isinstance(timings, Mapping) and isinstance(timings.get("predicted_ms"), (int, float))
+        else None
+    )
+    tps = (
+        float(timings["predicted_per_second"])
+        if isinstance(timings, Mapping) and isinstance(timings.get("predicted_per_second"), (int, float))
+        else None
+    )
+    return LlamaCppUsage(
+        prompt_tokens=p_tok,
+        completion_tokens=c_tok,
+        total_tokens=p_tok + c_tok,
+        prompt_ms=p_ms,
+        predicted_ms=g_ms,
+        predicted_per_second=tps,
+    )
+
+
 def _parse_completion_payload(
     payload: Mapping[str, Any],
     *,
     expected_model: str,
     require_json: bool,
 ) -> tuple[str, str, LlamaCppUsage | None]:
+    usage = _extract_usage(payload)
     choices = payload.get("choices")
     if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], Mapping):
         raise LlamaCppAdmissionError(
@@ -115,35 +148,6 @@ def _parse_completion_payload(
             reason="model_mismatch",
         )
 
-    raw_usage = payload.get("usage")
-    timings = payload.get("timings")
-    usage: LlamaCppUsage | None = None
-    if isinstance(raw_usage, Mapping):
-        p_tok = int(raw_usage.get("prompt_tokens") or 0)
-        c_tok = int(raw_usage.get("completion_tokens") or 0)
-        p_ms = (
-            float(timings["prompt_ms"])
-            if isinstance(timings, Mapping) and isinstance(timings.get("prompt_ms"), (int, float))
-            else None
-        )
-        g_ms = (
-            float(timings["predicted_ms"])
-            if isinstance(timings, Mapping) and isinstance(timings.get("predicted_ms"), (int, float))
-            else None
-        )
-        tps = (
-            float(timings["predicted_per_second"])
-            if isinstance(timings, Mapping) and isinstance(timings.get("predicted_per_second"), (int, float))
-            else None
-        )
-        usage = LlamaCppUsage(
-            prompt_tokens=p_tok,
-            completion_tokens=c_tok,
-            total_tokens=p_tok + c_tok,
-            prompt_ms=p_ms,
-            predicted_ms=g_ms,
-            predicted_per_second=tps,
-        )
     return text, finish_reason or "stop", usage
 
 
@@ -261,22 +265,33 @@ class LlamaCppBackend:
     def _build_completion_body(self, request: ExpertChatRequest) -> tuple[dict[str, Any], bool, str]:
         extra = dict(request.extra)
         response_format = extra.get("response_format")
+        if response_format is not None and not isinstance(response_format, Mapping):
+            raise LlamaCppAdmissionError("response_format must be a JSON object mapping", reason="invalid_request")
         require_json = isinstance(response_format, Mapping) and response_format.get("type") in {
             "json_object",
             "json_schema",
         }
+        raw_temp = extra.get("temperature")
+        try:
+            temperature = 0.1 if raw_temp is None else float(raw_temp)
+        except (TypeError, ValueError) as exc:
+            raise LlamaCppAdmissionError("temperature must be numeric", reason="invalid_request") from exc
         body: dict[str, Any] = {
             "model": self.receipt.model_id,
             "messages": _normalize_messages(request.messages),
             "stream": False,
-            "temperature": float(extra.get("temperature", 0.1)),
+            "temperature": temperature,
             "max_tokens": int(extra.get("max_tokens") or self.max_tokens),
         }
-        if isinstance(extra.get("seed"), int):
+        if isinstance(extra.get("seed"), int) and not isinstance(extra.get("seed"), bool):
             body["seed"] = int(extra["seed"])
-        if response_format is not None:
+        if isinstance(response_format, Mapping):
             body["response_format"] = dict(response_format)
-        schema_sha = _sha256_text(json.dumps(response_format, sort_keys=True)) if response_format else ""
+        schema_sha = (
+            _sha256_text(json.dumps(dict(response_format), sort_keys=True))
+            if isinstance(response_format, Mapping)
+            else ""
+        )
         return body, require_json, schema_sha
 
     async def _post_completion(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -340,6 +355,7 @@ class LlamaCppBackend:
         response_text = ""
         try:
             payload = await self._post_completion(body)
+            usage = _extract_usage(payload)
             response_text, finish_reason, usage = _parse_completion_payload(
                 payload,
                 expected_model=self.receipt.model_id,

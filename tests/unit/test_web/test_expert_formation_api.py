@@ -102,6 +102,27 @@ def test_creation_rejects_malformed_options_before_saving(tmp_path, data):
     assert not list(tmp_path.glob("*/profile.json"))
 
 
+def test_formation_api_redacts_host_paths_in_progress_and_status(tmp_path, monkeypatch):
+    flask = pytest.importorskip("flask")
+    from deepr.web.expert_formation_api import _write_capacity_failure, register_expert_formation_api
+
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+    store = ExpertStore()
+    profile = ExpertProfile(name="Leak Guard", vector_store_id="", domain="Testing", provider="local")
+    store.save(profile)
+
+    _write_capacity_failure(
+        profile, ValueError("Cannot open C:\\Users\\secret\\file.gguf or /tmp/private/receipt.json")
+    )
+    app = flask.Flask(__name__)
+    register_expert_formation_api(app, lambda raw: (raw, None), __import__("logging").getLogger(__name__))
+    body = app.test_client().get("/api/experts/Leak%20Guard/formation").get_json()["formation"]
+    assert "C:\\Users\\secret" not in body["progress"]
+    assert "/tmp/private" not in body["progress"]
+    assert "<redacted-path>" in body["progress"]
+
+
 @pytest.mark.parametrize("exception", [ValueError, RuntimeError])
 def test_creation_does_not_expose_internal_failure_details(tmp_path, monkeypatch, exception):
     monkeypatch.setattr(
@@ -115,3 +136,24 @@ def test_creation_does_not_expose_internal_failure_details(tmp_path, monkeypatch
     assert status == 500
     assert response.json == {"error": "Internal server error"}
     assert not list(tmp_path.glob("*/profile.json"))
+
+
+def test_formation_api_redacts_host_paths_in_progress_and_status(tmp_path, monkeypatch):
+    flask = pytest.importorskip("flask")
+    from deepr.web.expert_formation_api import _write_capacity_failure, register_expert_formation_api
+
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path / "experts"))
+    store = ExpertStore()
+    profile = ExpertProfile(name="Leak Guard", vector_store_id="", domain="Testing", provider="local")
+    store.save(profile)
+
+    _write_capacity_failure(
+        profile, ValueError("Cannot open C:\\Users\\secret\\file.gguf or /tmp/private/receipt.json")
+    )
+    app = flask.Flask(__name__)
+    register_expert_formation_api(app, lambda raw: (raw, None), __import__("logging").getLogger(__name__))
+    body = app.test_client().get("/api/experts/Leak%20Guard/formation").get_json()["formation"]
+    assert "C:\\Users\\secret" not in body["progress"]
+    assert "/tmp/private" not in body["progress"]
+    assert "<redacted-path>" in body["progress"]

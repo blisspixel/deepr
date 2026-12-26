@@ -90,6 +90,20 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _parse_expiry(value: str) -> datetime:
+    try:
+        expiry = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise LlamaCppAdmissionError(
+            "Launch receipt has invalid expires_at timestamp", reason="malformed_receipt"
+        ) from exc
+    if expiry.tzinfo is None:
+        raise LlamaCppAdmissionError(
+            "Launch receipt expires_at must include a timezone offset", reason="malformed_receipt"
+        )
+    return expiry
+
+
 def discover_gguf_shards(model_path: Path) -> tuple[Path, ...]:
     """Return every GGUF shard required for ``model_path`` in canonical order."""
     if model_path.is_symlink() or not model_path.is_file():
@@ -100,14 +114,16 @@ def discover_gguf_shards(model_path: Path) -> tuple[Path, ...]:
     if match is None:
         return (model_path,)
     stem = match.group("stem")
+    idx = int(match.group("idx"))
     total_str = match.group("total")
     total = int(total_str)
-    if total < 2 or total > 512:
-        raise LlamaCppAdmissionError("Split GGUF shard total count is out of bounds", reason="invalid_model_shards")
+    if total < 2 or total > 512 or idx < 1 or idx > total:
+        raise LlamaCppAdmissionError("Split GGUF shard indices are out of bounds", reason="invalid_model_shards")
+    suffix = model_path.suffix or ".gguf"
     shards: list[Path] = []
     missing: list[str] = []
     for index in range(1, total + 1):
-        shard = model_path.with_name(f"{stem}-{index:05d}-of-{total_str}.gguf")
+        shard = model_path.with_name(f"{stem}-{index:05d}-of-{total_str}{suffix}")
         if shard.is_symlink() or not shard.is_file():
             missing.append(shard.name)
         else:
@@ -135,21 +151,40 @@ def build_pinned_launch_receipt(
 ) -> LlamaCppLaunchReceipt:
     """Create a pinned launch receipt from verified regular binary and GGUF shards."""
     owned_url = validate_llama_cpp_url(base_url)
-    if pid <= 0:
+    if isinstance(pid, bool) or pid <= 0:
         raise LlamaCppAdmissionError("Launch receipt requires a positive local PID", reason="invalid_pid")
-    if context_tokens < 256:
+    if isinstance(context_tokens, bool) or context_tokens < 256:
         raise LlamaCppAdmissionError("Context tokens must be at least 256", reason="invalid_context")
     if not model_id.strip():
         raise LlamaCppAdmissionError("Pinned model_id must be non-empty", reason="invalid_model_id")
+    if expires_at:
+        _parse_expiry(expires_at)
 
-    exec_resolved = executable_path.resolve(strict=True)
+    if executable_path.is_symlink() or not executable_path.is_file():
+        raise LlamaCppAdmissionError(
+            "llama-server executable must be a regular non-symlink file", reason="invalid_binary"
+        )
+    try:
+        exec_resolved = executable_path.resolve(strict=True)
+    except OSError as exc:
+        raise LlamaCppAdmissionError("llama-server executable could not be resolved", reason="invalid_binary") from exc
     if exec_resolved.is_symlink() or not exec_resolved.is_file():
         raise LlamaCppAdmissionError(
             "llama-server executable must be a regular non-symlink file", reason="invalid_binary"
         )
     exec_sha = sha256_file(exec_resolved) if hash_files else ("0" * 64)
 
-    shard_paths = discover_gguf_shards(model_path.resolve(strict=True))
+    if model_path.is_symlink() or not model_path.is_file():
+        raise LlamaCppAdmissionError(
+            f"GGUF file does not exist as a regular file: {model_path.name}", reason="missing_model"
+        )
+    try:
+        model_resolved = model_path.resolve(strict=True)
+    except OSError as exc:
+        raise LlamaCppAdmissionError(
+            f"GGUF file path could not be resolved: {model_path.name}", reason="missing_model"
+        ) from exc
+    shard_paths = discover_gguf_shards(model_resolved)
     shard_pins = tuple(
         ModelShardPin(
             path=str(shard),
@@ -183,7 +218,13 @@ def _parse_shard_pin(raw: Mapping[str, Any]) -> ModelShardPin:
     shard_path = str(raw.get("path") or "").strip()
     shard_sha = str(raw.get("sha256") or "").strip().lower()
     size_bytes = raw.get("size_bytes")
-    if not shard_path or not _SHA256_RE.match(shard_sha) or not isinstance(size_bytes, int) or size_bytes <= 0:
+    if (
+        not shard_path
+        or not _SHA256_RE.match(shard_sha)
+        or isinstance(size_bytes, bool)
+        or not isinstance(size_bytes, int)
+        or size_bytes <= 0
+    ):
         raise LlamaCppAdmissionError("Malformed shard pin inside launch receipt", reason="malformed_receipt")
     return ModelShardPin(path=shard_path, sha256=shard_sha, size_bytes=size_bytes)
 
@@ -207,25 +248,41 @@ def load_launch_receipt(path: Path) -> LlamaCppLaunchReceipt:
         raise LlamaCppAdmissionError("Launch receipt contains non-object shard entries", reason="malformed_receipt")
 
     exec_sha = str(payload.get("executable_sha256") or "").strip().lower()
+    exec_path_str = str(payload.get("executable_path") or "").strip()
+    model_id_str = str(payload.get("model_id") or "").strip()
+    expires_at_str = str(payload.get("expires_at") or "").strip()
     pid = payload.get("pid")
     ctx = payload.get("context_tokens")
-    if not _SHA256_RE.match(exec_sha) or not isinstance(pid, int) or pid <= 0 or not isinstance(ctx, int) or ctx < 256:
+    if (
+        not exec_path_str
+        or not model_id_str
+        or not _SHA256_RE.match(exec_sha)
+        or isinstance(pid, bool)
+        or not isinstance(pid, int)
+        or pid <= 0
+        or isinstance(ctx, bool)
+        or not isinstance(ctx, int)
+        or ctx < 256
+    ):
         raise LlamaCppAdmissionError(
-            "Launch receipt missing valid executable hash, PID, or context", reason="malformed_receipt"
+            "Launch receipt missing valid executable path/hash, model_id, PID, or context",
+            reason="malformed_receipt",
         )
+    if expires_at_str:
+        _parse_expiry(expires_at_str)
 
     return LlamaCppLaunchReceipt(
         schema_version=LLAMA_CPP_LAUNCH_RECEIPT_SCHEMA_VERSION,
         base_url=validate_llama_cpp_url(str(payload.get("base_url") or "")),
         pid=pid,
-        executable_path=str(payload.get("executable_path") or "").strip(),
+        executable_path=exec_path_str,
         executable_sha256=exec_sha,
-        model_id=str(payload.get("model_id") or "").strip(),
+        model_id=model_id_str,
         quantization=str(payload.get("quantization") or "unknown").strip(),
         context_tokens=ctx,
         shards=shards,
         created_at=str(payload.get("created_at") or ""),
-        expires_at=str(payload.get("expires_at") or ""),
+        expires_at=expires_at_str,
         template=str(payload.get("template") or ""),
         host_process_verified=bool(payload.get("host_process_verified", True)),
     )
@@ -262,24 +319,45 @@ def default_process_verifier(pid: int, executable_path: Path) -> bool:
 
 def _verify_windows_pid(pid: int, executable_path: Path, expected_name: str) -> bool:
     import ctypes
+    from ctypes import wintypes
 
     kernel32 = getattr(ctypes, "windll", None)
     if kernel32 is None:
         return False
+    k32 = kernel32.kernel32
+    try:
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
+        k32.CloseHandle.restype = wintypes.BOOL
+    except AttributeError:
+        pass
     process_query_limited_information = 0x1000
-    handle = kernel32.kernel32.OpenProcess(process_query_limited_information, False, int(pid))
+    handle = k32.OpenProcess(process_query_limited_information, False, int(pid))
     if not handle:
         return False
     try:
-        buf_len = ctypes.c_ulong(4096)
+        buf_len = wintypes.DWORD(4096)
         buf = ctypes.create_unicode_buffer(buf_len.value)
-        ok = kernel32.kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(buf_len))
+        ok = k32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(buf_len))
         if not ok:
             return False
         observed = buf.value.strip()
-        return bool(observed) and Path(observed).name.casefold() == expected_name
+        if not observed:
+            return False
+        try:
+            return Path(observed).resolve(strict=True) == executable_path.resolve(strict=True)
+        except OSError:
+            return False
     finally:
-        kernel32.kernel32.CloseHandle(handle)
+        k32.CloseHandle(handle)
 
 
 def _verify_single_shard(pin: ModelShardPin, *, verify_hashes: bool) -> None:
@@ -300,26 +378,29 @@ def verify_pinned_artifacts(
     process_verifier: ProcessVerifier | None = None,
 ) -> None:
     """Revalidate receipt expiry, executable digest, all GGUF shard digests, and live PID."""
+    if not receipt.shards:
+        raise LlamaCppAdmissionError("Launch receipt must declare at least one model shard", reason="malformed_receipt")
     current = now or datetime.now(UTC)
     if receipt.expires_at:
-        try:
-            expiry = datetime.fromisoformat(receipt.expires_at.replace("Z", "+00:00"))
-        except ValueError as exc:
-            raise LlamaCppAdmissionError(
-                "Launch receipt has invalid expires_at timestamp", reason="malformed_receipt"
-            ) from exc
+        expiry = _parse_expiry(receipt.expires_at)
         if current >= expiry:
             raise LlamaCppAdmissionError("Launch receipt has expired", reason="expired_receipt")
 
     exec_path = Path(receipt.executable_path)
+    if not receipt.executable_path.strip() or exec_path.is_symlink() or not exec_path.is_file():
+        raise LlamaCppAdmissionError("llama-server executable missing or symlinked", reason="invalid_binary")
     if verify_hashes and sha256_file(exec_path) != receipt.executable_sha256:
         raise LlamaCppAdmissionError(
             "llama-server binary SHA-256 mismatch against launch receipt", reason="binary_hash_mismatch"
         )
 
     expected_shard_paths = discover_gguf_shards(Path(receipt.shards[0].path))
-    if len(expected_shard_paths) != len(receipt.shards):
-        raise LlamaCppAdmissionError("Split GGUF shard count changed from launch receipt", reason="shard_mismatch")
+    pinned_resolved = [Path(pin.path).resolve(strict=False) for pin in receipt.shards]
+    if len(set(pinned_resolved)) != len(receipt.shards):
+        raise LlamaCppAdmissionError("Duplicate shard paths in launch receipt", reason="shard_mismatch")
+    expected_set = {path.resolve(strict=False) for path in expected_shard_paths}
+    if len(expected_shard_paths) != len(receipt.shards) or set(pinned_resolved) != expected_set:
+        raise LlamaCppAdmissionError("Split GGUF shard set changed from launch receipt", reason="shard_mismatch")
     for pin in receipt.shards:
         _verify_single_shard(pin, verify_hashes=verify_hashes)
 
@@ -417,16 +498,21 @@ def verify_llama_cpp_admission_sync(
     client_kwargs: dict[str, Any] = {"timeout": timeout, "trust_env": False, "follow_redirects": False}
     if transport is not None:
         client_kwargs["transport"] = transport
-    with httpx.Client(
-        timeout=timeout, trust_env=False, follow_redirects=False, **({"transport": transport} if transport else {})
-    ) as client:
-        health = _get_json_no_redirect(client, f"{receipt.base_url}/health")
-        if str(health.get("status") or "").lower() not in {"ok", "healthy"}:
-            raise LlamaCppAdmissionError(
-                f"llama-server /health status is not ok: {health.get('status')!r}", reason="server_unhealthy"
-            )
-        props = _get_json_no_redirect(client, f"{receipt.base_url}/props")
-        models = _get_json_no_redirect(client, f"{receipt.base_url}/v1/models")
+    try:
+        with httpx.Client(
+            timeout=timeout, trust_env=False, follow_redirects=False, **({"transport": transport} if transport else {})
+        ) as client:
+            health = _get_json_no_redirect(client, f"{receipt.base_url}/health")
+            if str(health.get("status") or "").lower() not in {"ok", "healthy"}:
+                raise LlamaCppAdmissionError(
+                    f"llama-server /health status is not ok: {health.get('status')!r}", reason="server_unhealthy"
+                )
+            props = _get_json_no_redirect(client, f"{receipt.base_url}/props")
+            models = _get_json_no_redirect(client, f"{receipt.base_url}/v1/models")
+    except httpx.HTTPError as exc:
+        raise LlamaCppAdmissionError(
+            f"llama-server probe failure: {type(exc).__name__}", reason="transport_failed"
+        ) from exc
     _check_server_props_and_models(receipt, props, models)
     return {"health": health, "props": props, "models": models}
 
@@ -444,14 +530,21 @@ async def verify_llama_cpp_admission_async(
     import httpx
 
     with_transport: dict[str, Any] = {"transport": transport} if transport is not None else {}
-    async with httpx.AsyncClient(timeout=timeout, trust_env=False, follow_redirects=False, **with_transport) as client:
-        health = await _aget_json_no_redirect(client, f"{receipt.base_url}/health")
-        if str(health.get("status") or "").lower() not in {"ok", "healthy"}:
-            raise LlamaCppAdmissionError(
-                f"llama-server /health status is not ok: {health.get('status')!r}", reason="server_unhealthy"
-            )
-        props = await _aget_json_no_redirect(client, f"{receipt.base_url}/props")
-        models = await _aget_json_no_redirect(client, f"{receipt.base_url}/v1/models")
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout, trust_env=False, follow_redirects=False, **with_transport
+        ) as client:
+            health = await _aget_json_no_redirect(client, f"{receipt.base_url}/health")
+            if str(health.get("status") or "").lower() not in {"ok", "healthy"}:
+                raise LlamaCppAdmissionError(
+                    f"llama-server /health status is not ok: {health.get('status')!r}", reason="server_unhealthy"
+                )
+            props = await _aget_json_no_redirect(client, f"{receipt.base_url}/props")
+            models = await _aget_json_no_redirect(client, f"{receipt.base_url}/v1/models")
+    except httpx.HTTPError as exc:
+        raise LlamaCppAdmissionError(
+            f"llama-server probe failure: {type(exc).__name__}", reason="transport_failed"
+        ) from exc
     _check_server_props_and_models(receipt, props, models)
     return {"health": health, "props": props, "models": models}
 

@@ -14,6 +14,7 @@ from deepr.experts.formation import form_expert, read_formation_state
 from deepr.experts.loop_lock import expert_verb_lock
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.profile_store import ExpertStore
+from deepr.security.output_safety import sanitize_host_facing_payload, strip_host_paths
 from deepr.utils.atomic_io import atomic_write_json
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ def _write_capacity_failure(profile: Any, error: Exception) -> None:
             "expert": profile.name,
             "status": "incomplete",
             "stage": "capacity",
-            "progress": str(error)[:500],
+            "progress": strip_host_paths(str(error))[:500],
             "qualification": "not_reviewed",
             "updated_at": datetime.now(UTC).isoformat(),
             "api_cost_usd": 0,
@@ -83,8 +84,9 @@ def _enrich_formation_payload(expert_name: str, formation: Any) -> Any:
     from deepr.experts.formation_diagnostics import build_formation_status_receipt
 
     diag = build_formation_status_receipt(expert_name, directory=canonical_expert_dir(expert_name))
+    sanitized = sanitize_host_facing_payload(dict(formation), strip_paths=True)
     return {
-        **formation,
+        **sanitized,
         "failure_category": diag.get("failure_category", "none"),
         "prior_brief_intact": diag.get("prior_brief_intact", False),
         "coverage": diag.get("coverage"),

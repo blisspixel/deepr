@@ -282,6 +282,16 @@ def parse_nemalo_evidence_payload(
     raw_sel = evidence.get("selection")
     selection = dict(raw_sel) if isinstance(raw_sel, Mapping) else {}
 
+    actual_delivered_sha = hashlib.sha256(q_bytes).hexdigest()
+    raw_delivered_sha = evidence.get("delivered_sha256")
+    if raw_delivered_sha is not None and str(raw_delivered_sha).strip():
+        supplied_sha = str(raw_delivered_sha).strip().lower()
+        if not _SHA256_RE.match(supplied_sha) or supplied_sha != actual_delivered_sha:
+            raise NemaloHandoffError(
+                "Nemalo evidence delivered_sha256 did not match quotation bytes",
+                reason="delivered_sha256_mismatch",
+            )
+
     return ParsedNemaloEvidence(
         asset_id=asset_id,
         library_id=str(metadata.get("library_id") or "").strip(),
@@ -293,7 +303,7 @@ def parse_nemalo_evidence_payload(
         representation_id=str(evidence.get("representation_id") or ""),
         reference=ref,
         retrieval_sha256=retrieval_sha,
-        delivered_sha256=str(evidence.get("delivered_sha256") or hashlib.sha256(q_bytes).hexdigest()),
+        delivered_sha256=actual_delivered_sha,
         metadata_sha256=str(evidence.get("metadata_sha256") or ""),
         locator=locator,
         selection=selection,
@@ -309,6 +319,16 @@ def parse_nemalo_evidence_payload(
     )
 
 
+def _validate_cli_flag_value(value: str, *, field: str) -> str:
+    cleaned = str(value or "").strip()
+    if not cleaned or cleaned.startswith("-") or any(ord(ch) < 32 for ch in cleaned):
+        raise NemaloHandoffError(
+            f"Unsafe or option-like value for {field}",
+            reason="invalid_cli_argument",
+        )
+    return cleaned
+
+
 def _build_nemalo_read_argv(
     resolved_bin: str,
     library_dir: Path,
@@ -320,13 +340,14 @@ def _build_nemalo_read_argv(
     representation: str | None,
     evidence_reference: str | None,
 ) -> list[str]:
+    lib_arg = _validate_cli_flag_value(str(library_dir), field="library_dir")
     argv = [
         str(resolved_bin),
         "content",
         "read",
-        str(library_dir),
+        lib_arg,
         "--root",
-        str(library_dir),
+        lib_arg,
         "--asset",
         asset_id,
         "--max-bytes",
@@ -335,13 +356,16 @@ def _build_nemalo_read_argv(
         "--json",
     ]
     if evidence_reference:
-        argv.extend(["--evidence-reference", evidence_reference])
+        validated_ref = _validate_cli_flag_value(
+            _validate_reference_token(evidence_reference), field="evidence_reference"
+        )
+        argv.extend(["--evidence-reference", validated_ref])
     else:
         argv.extend(["--unit", str(unit)])
         if text_offset is not None:
             argv.extend(["--text-offset", str(text_offset)])
     if representation:
-        argv.extend(["--representation", representation])
+        argv.extend(["--representation", _validate_cli_flag_value(representation, field="representation")])
     return argv
 
 

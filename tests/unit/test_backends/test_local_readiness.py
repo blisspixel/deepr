@@ -319,3 +319,96 @@ def test_capacity_local_readiness_http_route_skips_connectivity_in_demo_mode(mon
     assert body["read_only"] is True
     assert body["cost_usd"] == 0.0
     assert body["hardware"]["occupancy"]["detail"] == "Skipped under --skip-connectivity"
+
+
+def test_local_readiness_regression_llama_cpp_smoke_ctx_image_isolation_and_redaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import struct
+    import zlib
+
+    from deepr.backends.local_readiness import _check_png_bytes, collect_local_readiness, run_image_smoke, run_text_smoke
+    from deepr.observability.cost_ledger import CostLedger
+
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("DEEPR_LOCAL_IMAGE_URL", raising=False)
+
+    # 1. PNG decompression bomb rejected cleanly by _check_png_bytes
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    huge_zeros = zlib.compress(b"\x00" * (2 * 1024 * 1024))
+    bomb_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", huge_zeros)
+        + _chunk(b"IEND", b"")
+    )
+    ok_bomb, _ = _check_png_bytes(bomb_png)
+    assert ok_bomb is False
+
+    # 2. Image smoke records $0.00 ledger event and does not cross-contaminate lemonade vs local_cli
+    tiny_png = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"\x00" + b"\x10\x20\x30" * 2 + b"\x00" + b"\x10\x20\x30" * 2))
+        + _chunk(b"IEND", b"")
+    )
+    monkeypatch.setenv("DEEPR_LOCAL_IMAGE_CLI", "artomate")
+    monkeypatch.setattr("shutil.which", lambda name: "C:/bin/artomate.exe" if name == "artomate" else None)
+    monkeypatch.setattr("deepr.backends.local_readiness.local_image_cli.render", lambda _p: tiny_png)
+    monkeypatch.setattr("deepr.backends.local_readiness.probe_local_gpu_occupancy", lambda: type("O", (), {"state": "free", "detail": "ok", "to_dict": lambda s: {"state": "free"}})())
+    smoke_cli = run_image_smoke(backend="local_cli")
+    assert smoke_cli["outcome"] == "passed"
+    assert any(ev.operation == "local_smoke_image" and ev.cost_usd == 0.0 for ev in CostLedger().get_events())
+
+    # Switching to Lemonade must not inspect local_cli smoke receipt
+    monkeypatch.delenv("DEEPR_LOCAL_IMAGE_CLI")
+    monkeypatch.setenv("DEEPR_LEMONADE_URL", "http://127.0.0.1:13305")
+    monkeypatch.setattr("deepr.backends.local_readiness.lemonade_image.attested_model", lambda: ("SDXL-Base-1.0", "sdxl.safetensors"))
+    rep_lem = collect_local_readiness(skip_connectivity=False, include_private_paths=False)
+    assert rep_lem["image"]["backend"] == "lemonade"
+    assert rep_lem["image"]["state"] == "loadable"
+    assert rep_lem["image"]["smoke"]["tested"] is False
+
+    # 3. Unreadable manifest path is stripped when include_private_paths=False + llama_cpp primary in --skip-connectivity
+    monkeypatch.delenv("DEEPR_LEMONADE_URL", raising=False)
+    secret_manifest = tmp_path / "private_dir" / "missing-manifest.json"
+    monkeypatch.setenv("DEEPR_LOCAL_IMAGE_CLI", "artomate")
+    monkeypatch.setenv("DEEPR_LOCAL_IMAGE_CLI_MANIFEST", str(secret_manifest))
+
+    binary = tmp_path / "llama-server.exe"
+    binary.write_bytes(b"bin")
+    gguf = tmp_path / "qwen4.gguf"
+    gguf.write_bytes(b"gguf")
+    launch = build_pinned_launch_receipt(
+        base_url="http://127.0.0.1:8091",
+        pid=9001,
+        executable_path=binary,
+        model_path=gguf,
+        model_id="qwen4-test",
+        context_tokens=8192,
+    )
+    launch_path = tmp_path / "launch.json"
+    save_launch_receipt(launch, launch_path)
+    monkeypatch.setenv("DEEPR_LLAMA_CPP_LAUNCH_RECEIPT", str(launch_path))
+
+    class _FakeLlamaBackend:
+        def __init__(self, *_a, **_k):
+            pass
+
+        async def complete(self, _req):
+            return type("R", (), {"text": '{"supported_fact": "42 samples"}'})()
+
+    monkeypatch.setattr("deepr.backends.llama_cpp.LlamaCppBackend", _FakeLlamaBackend)
+    txt_smoke = run_text_smoke(backend="llama_cpp", context_tokens=32768)
+    assert txt_smoke["outcome"] == "passed"
+    assert txt_smoke["context_tokens"] == 8192
+
+    monkeypatch.setattr(
+        "deepr.backends.local_readiness.verify_llama_cpp_admission_sync",
+        lambda *_a, **_k: {"health": {"status": "ok"}, "props": {}, "models": {"data": [{"id": "qwen4-test"}]}},
+    )
+    rep_cpp = collect_local_readiness(skip_connectivity=True, include_private_paths=False)
+    assert str(tmp_path) not in json.dumps(rep_cpp)
+    assert rep_cpp["text"]["primary_backend"] == "llama_cpp"

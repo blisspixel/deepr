@@ -119,9 +119,14 @@ def _save_card(
     profile: ExpertProfile, prior: ExpertProfile | None, original: bytes | None, provenance: dict[str, Any]
 ) -> tuple[Path, dict[str, Any]]:
     """Serialize name allocation and recheck the prior only after generation."""
-    if not profile.has_standpoint:
+    if not profile.has_standpoint and profile.identity_status != "declined":
         raise ValueError("The model returned no usable standpoint.")
-    if prior and prior.has_standpoint and len(profile.shifts) == len(prior.shifts):
+    if (
+        prior
+        and prior.has_standpoint
+        and profile.identity_status != "declined"
+        and len(profile.shifts) == len(prior.shifts)
+    ):
         if shown_prior_standpoint(prior) != profile.standpoint:
             raise ValueError("The proposed standpoint changed without a reason.")
         profile.standpoint = prior.standpoint

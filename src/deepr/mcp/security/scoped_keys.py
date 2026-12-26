@@ -528,16 +528,35 @@ class ScopedMCPKeyStore:
         atomic_write_json(self.path, payload, fsync=True)
 
 
-def _extract_requested_experts(arguments: dict[str, Any], *, tool_name: str | None = None) -> tuple[str, ...]:
+def _inspect_requested_experts(
+    arguments: dict[str, Any], *, tool_name: str | None = None
+) -> tuple[tuple[str, ...], bool]:
     keys = _TOOL_EXPERT_ARG_KEYS.get(tool_name, _EXPERT_ARG_NAMES) if tool_name else _EXPERT_ARG_NAMES
     experts: list[str] = []
+    has_invalid = False
     for key in keys:
+        if key not in arguments or arguments.get(key) is None:
+            continue
         value = arguments.get(key)
-        if isinstance(value, str) and value.strip():
-            experts.append(value.strip())
+        if isinstance(value, str):
+            if value.strip():
+                experts.append(value.strip())
+            else:
+                has_invalid = True
         elif isinstance(value, list | tuple | set):
-            experts.extend(str(item).strip() for item in value if str(item).strip())
-    return tuple(dict.fromkeys(experts))
+            for item in value:
+                if not isinstance(item, str) or not item.strip():
+                    has_invalid = True
+                else:
+                    experts.append(item.strip())
+        else:
+            has_invalid = True
+    return tuple(dict.fromkeys(experts)), has_invalid
+
+
+def _extract_requested_experts(arguments: dict[str, Any], *, tool_name: str | None = None) -> tuple[str, ...]:
+    experts, _ = _inspect_requested_experts(arguments, tool_name=tool_name)
+    return experts
 
 
 def constrain_scoped_mcp_expert_arguments(
@@ -555,6 +574,60 @@ def constrain_scoped_mcp_expert_arguments(
     return {**arguments, "experts": list(context.expert_allowlist)}
 
 
+def _authorize_allowlist_scope(
+    context: ScopedMCPKeyContext,
+    tool_name: str,
+    requested_experts: tuple[str, ...],
+    has_invalid_expert_arg: bool,
+) -> ScopedMCPAuthzDecision | None:
+    if not context.expert_allowlist:
+        return None
+    if has_invalid_expert_arg:
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Expert-scoped calls require valid string expert identifier(s)",
+            error_code="EXPERT_SCOPE_REQUIRED",
+            requested_experts=requested_experts,
+        )
+    if tool_name in {"deepr_list_experts", "deepr_expert_discover"}:
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Expert-scoped keys cannot list or discover across every expert",
+            error_code="EXPERT_SCOPE_REQUIRED",
+            requested_experts=requested_experts,
+        )
+    if tool_name in _UNSCOPED_SPEND_TOOLS:
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Expert-scoped keys cannot run unscoped research",
+            error_code="EXPERT_SCOPE_REQUIRED",
+            requested_experts=requested_experts,
+        )
+    if tool_name == "deepr_list_skills" and not requested_experts:
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Expert-scoped skill listing must name an allowlisted expert",
+            error_code="EXPERT_SCOPE_REQUIRED",
+            requested_experts=requested_experts,
+        )
+    if (tool_name in _ALLOWLIST_INJECTED_EXPERT_TOOLS or tool_name in _TOOL_EXPERT_ARG_KEYS) and not requested_experts:
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Expert-scoped calls must target the key's expert allowlist",
+            error_code="EXPERT_SCOPE_REQUIRED",
+            requested_experts=requested_experts,
+        )
+    allowed_experts = set(context.expert_allowlist)
+    if requested_experts and any(expert not in allowed_experts for expert in requested_experts):
+        return ScopedMCPAuthzDecision(
+            allowed=False,
+            reason="Tool call targets an expert outside this key's allowlist",
+            error_code="EXPERT_SCOPE_DENIED",
+            requested_experts=requested_experts,
+        )
+    return None
+
+
 def authorize_scoped_mcp_tool_call(
     context: ScopedMCPKeyContext,
     tool_name: str,
@@ -566,7 +639,7 @@ def authorize_scoped_mcp_tool_call(
     """Validate a tool call against a scoped remote MCP key."""
     policy = allowlist or ToolAllowlist()
     validation = policy.validate_tool_call(tool_name, mode=context.mode)
-    requested_experts = _extract_requested_experts(arguments, tool_name=tool_name)
+    requested_experts, has_invalid_expert_arg = _inspect_requested_experts(arguments, tool_name=tool_name)
     if not validation["allowed"]:
         return ScopedMCPAuthzDecision(
             allowed=False,
@@ -591,43 +664,8 @@ def authorize_scoped_mcp_tool_call(
                 requires_confirmation=True,
                 requested_experts=requested_experts,
             )
-    if context.expert_allowlist:
-        allowed_experts = set(context.expert_allowlist)
-        if tool_name in {"deepr_list_experts", "deepr_expert_discover"}:
-            return ScopedMCPAuthzDecision(
-                allowed=False,
-                reason="Expert-scoped keys cannot list or discover across every expert",
-                error_code="EXPERT_SCOPE_REQUIRED",
-                requested_experts=requested_experts,
-            )
-        if tool_name in _UNSCOPED_SPEND_TOOLS:
-            return ScopedMCPAuthzDecision(
-                allowed=False,
-                reason="Expert-scoped keys cannot run unscoped research",
-                error_code="EXPERT_SCOPE_REQUIRED",
-                requested_experts=requested_experts,
-            )
-        if tool_name == "deepr_list_skills" and not requested_experts:
-            return ScopedMCPAuthzDecision(
-                allowed=False,
-                reason="Expert-scoped skill listing must name an allowlisted expert",
-                error_code="EXPERT_SCOPE_REQUIRED",
-                requested_experts=requested_experts,
-            )
-        if tool_name in _ALLOWLIST_INJECTED_EXPERT_TOOLS and not requested_experts:
-            return ScopedMCPAuthzDecision(
-                allowed=False,
-                reason="Expert-scoped calls must target the key's expert allowlist",
-                error_code="EXPERT_SCOPE_REQUIRED",
-                requested_experts=requested_experts,
-            )
-        if requested_experts and any(expert not in allowed_experts for expert in requested_experts):
-            return ScopedMCPAuthzDecision(
-                allowed=False,
-                reason="Tool call targets an expert outside this key's allowlist",
-                error_code="EXPERT_SCOPE_DENIED",
-                requested_experts=requested_experts,
-            )
+    if denied := _authorize_allowlist_scope(context, tool_name, requested_experts, has_invalid_expert_arg):
+        return denied
     return ScopedMCPAuthzDecision(
         allowed=True,
         reason="Tool call is allowed by scoped key",

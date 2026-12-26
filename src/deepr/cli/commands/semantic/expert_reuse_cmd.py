@@ -30,12 +30,15 @@ def expert_discover(
     as_json: bool,
 ) -> None:
     """Discover existing specialists by declared field, scope, evidence, and deliverables ($0, read-only)."""
-    report = discover_reusable_specialists(
-        query,
-        experts_root=experts_root,
-        scope_filter=scope_filter,
-        max_results=max_results,
-    )
+    try:
+        report = discover_reusable_specialists(
+            query,
+            experts_root=experts_root,
+            scope_filter=scope_filter,
+            max_results=max_results,
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
     if as_json:
         click.echo(json.dumps(report, indent=2))
         return
@@ -88,18 +91,21 @@ def expert_brief_handoff(
     as_json: bool,
 ) -> None:
     """Export a read-only, scope-validated evidence brief for another project ($0, no memory mutation)."""
-    boundary = ProjectScopeBoundary(
-        project_id=project_id,
-        host_id=host_id,
-        question=question,
-        scope_authorized=authorize_scope,
-        allowed_origins=allowed_origins,
-        private_markers=private_markers,
-        inapplicable_contexts=inapplicable_contexts,
-        temporary_context=temporary_context,
-        as_of=as_of,
-    )
-    brief_payload = build_scoped_project_brief(name, boundary, experts_root=experts_root)
+    try:
+        boundary = ProjectScopeBoundary(
+            project_id=project_id,
+            host_id=host_id,
+            question=question,
+            scope_authorized=authorize_scope,
+            allowed_origins=allowed_origins,
+            private_markers=private_markers,
+            inapplicable_contexts=inapplicable_contexts,
+            temporary_context=temporary_context,
+            as_of=as_of,
+        )
+        brief_payload = build_scoped_project_brief(name, boundary, experts_root=experts_root)
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
     if as_json:
         click.echo(json.dumps(brief_payload, indent=2))
         return

@@ -579,3 +579,96 @@ async def test_concurrent_execution_limit_blocks_parallel_attempt(tmp_path: Path
     release.set()
     res1 = await task1
     assert res1.urls == ("https://spec.example/slow",)
+
+
+@pytest.mark.asyncio
+async def test_brave_crash_recovery_cumulative_ceiling_preview_integrity_and_bearer_redaction(tmp_path: Path) -> None:
+    from deepr.tools.brave_discovery import redact_credential
+
+    # 1. Authorization: Bearer <token> scrubs both scheme and secret
+    scrubbed = redact_credential(f"Header Authorization: Bearer {_TEST_CREDENTIAL} failed")
+    assert _TEST_CREDENTIAL not in scrubbed
+
+    att = _valid_attestation(hard_spend_ceiling_usd=0.01, unit_price_usd_per_request=0.005)
+    executor = BraveDiscoveryExecutor(tmp_path)
+
+    # 2. Tampered preview_id / unreviewed_query / naive expires_at are refused in execute()
+    valid_preview = create_brave_discovery_preview(
+        query="q1", api_key=_TEST_CREDENTIAL, attestation=att, max_requests=1, operator_reviewed_public_query=True
+    )
+
+    async def _ok(_req: BraveTransportRequest, _idx: int) -> BraveTransportResponse:
+        return BraveTransportResponse(200, BRAVE_FIXED_ENDPOINT, _ok_body(["https://spec.example/1"]))
+
+    for field_override, expected_code in (
+        ({"preview_id": "0" * 24}, "preview_tampered"),
+        ({"operator_reviewed_public_query": False}, "unreviewed_query"),
+        ({"expires_at": "2099-01-01T00:00:00"}, "preview_expired"),
+    ):
+        with pytest.raises(BraveDiscoveryError) as bad_prev:
+            await executor.execute(
+                preview=replace(valid_preview, **field_override),
+                query="q1",
+                api_key=_TEST_CREDENTIAL,
+                attestation=att,
+                operator_confirmed=True,
+                transport=_MockTransport(_ok),
+                allow_mock_transport=True,
+            )
+        assert bad_prev.value.code == expected_code
+
+    # 3. Cumulative spend ceiling stops after $0.01 across sequential previews
+    p1 = create_brave_discovery_preview(
+        query="q1", api_key=_TEST_CREDENTIAL, attestation=att, max_requests=2, operator_reviewed_public_query=True
+    )
+    await executor.execute(
+        preview=p1,
+        query="q1",
+        api_key=_TEST_CREDENTIAL,
+        attestation=att,
+        operator_confirmed=True,
+        transport=_MockTransport(_ok),
+        allow_mock_transport=True,
+        pages=2,
+    )
+    p2 = create_brave_discovery_preview(
+        query="q2", api_key=_TEST_CREDENTIAL, attestation=att, max_requests=1, operator_reviewed_public_query=True
+    )
+    with pytest.raises(BraveDiscoveryError) as ceil_err:
+        await executor.execute(
+            preview=p2,
+            query="q2",
+            api_key=_TEST_CREDENTIAL,
+            attestation=att,
+            operator_confirmed=True,
+            transport=_MockTransport(_ok),
+            allow_mock_transport=True,
+        )
+    assert ceil_err.value.code == "exceeds_hard_spend_ceiling"
+
+    # 4. Simulated crash leaving "active" reservation freezes on next start and allows explicit reconciliation
+    state_file = tmp_path / "brave_discovery_state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    state["reservations"]["abandoned_crash_1"] = {
+        "preview_id": "deadbeef",
+        "reserved_usd": 0.005,
+        "settled_usd": None,
+        "status": "active",
+        "attempts_dispatched": 1,
+        "max_requests": 1,
+    }
+    state_file.write_text(json.dumps(state), encoding="utf-8")
+
+    with pytest.raises(BraveDiscoveryError) as crash_err:
+        await executor.execute(
+            preview=p2,
+            query="q2",
+            api_key=_TEST_CREDENTIAL,
+            attestation=att,
+            operator_confirmed=True,
+            transport=_MockTransport(_ok),
+            allow_mock_transport=True,
+        )
+    assert crash_err.value.code == "frozen_unsettled_reservation"
+    reconciled = executor.reconcile_frozen_reservation("abandoned_crash_1", settled_usd=0.005)
+    assert reconciled["status"] == "reconciled"

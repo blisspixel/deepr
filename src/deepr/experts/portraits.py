@@ -171,10 +171,14 @@ def _build_prompt(
     subject = f"a {age} {ethnicity} {gender}"
 
     if portrait_brief is not None:
-        from deepr.experts.portrait_lifecycle import build_portrait_prompt_from_brief
+        from deepr.experts.portrait_lifecycle import PortraitBrief, build_portrait_prompt_from_brief
 
-        prompt, _ = build_portrait_prompt_from_brief(portrait_brief, style=style)  # type: ignore[arg-type]
-        return prompt
+        brief_obj = (
+            portrait_brief if isinstance(portrait_brief, PortraitBrief) else PortraitBrief.from_dict(portrait_brief)
+        )  # type: ignore[arg-type]
+        if brief_obj is not None and (brief_obj.has_explicit_subject() or not (appearance or "").strip()):
+            prompt, _ = build_portrait_prompt_from_brief(brief_obj, style=style)
+            return prompt
 
     if chosen := " ".join((appearance or "").split()):
         # Trailing punctuation is stripped because the expert writes a sentence

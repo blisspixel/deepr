@@ -61,6 +61,10 @@ _URL_CREDENTIAL_RE = re.compile(
     r"[^/\s:@]+:[^/\s@]+@"
 )
 _JWT_SECRET_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*\b")
+_WINDOWS_HOST_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.-])[A-Za-z]:(?:\\|/(?!/))[^\s\"'<>]+")
+_POSIX_HOST_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_.:-])/(?:Users|home|tmp|private|var|etc|root|opt|mnt|Volumes)/[^\s\"'<>]+"
+)
 _MAX_HOST_PAYLOAD_DEPTH = 96
 _NESTING_LIMIT_MARKER = "[CONTENT OMITTED: nesting limit exceeded]"
 _HIGH_CONFIDENCE_SECRET_LABELS = frozenset(
@@ -123,7 +127,27 @@ def _is_sensitive_env_field(field_name: str) -> bool:
     return field_name in _KNOWN_ENV_SECRET_FIELDS or _SENSITIVE_ENV_FIELD_RE.fullmatch(field_name) is not None
 
 
-def sanitize_host_facing_payload(value: Any, *, source_label: str = "host-facing payload") -> Any:
+def strip_host_paths(text: str, *, replacement: str = "<redacted-path>") -> str:
+    """Redact Windows and POSIX filesystem paths while keeping URLs and diagnostic meaning intact."""
+    from pathlib import Path
+
+    cleaned = _WINDOWS_HOST_PATH_RE.sub(replacement, str(text or ""))
+    cleaned = _POSIX_HOST_PATH_RE.sub(replacement, cleaned)
+    try:
+        home = str(Path.home())
+    except (OSError, RuntimeError):
+        home = ""
+    if home and home in cleaned:
+        cleaned = cleaned.replace(home, "<redacted-home>")
+    return cleaned
+
+
+def sanitize_host_facing_payload(
+    value: Any,
+    *,
+    source_label: str = "host-facing payload",
+    strip_paths: bool = False,
+) -> Any:
     """Redact credentials and neutralize directives in derived payload text.
 
     This guards JSON payloads that downstream hosts may place into prompts.
@@ -131,7 +155,12 @@ def sanitize_host_facing_payload(value: Any, *, source_label: str = "host-facing
     expert state.
     """
     sanitizer = PromptSanitizer()
-    return _sanitize_host_facing_payload(value, source_label=source_label, sanitizer=sanitizer)
+    return _sanitize_host_facing_payload(
+        value,
+        source_label=source_label,
+        sanitizer=sanitizer,
+        strip_paths=strip_paths,
+    )
 
 
 def _sanitize_host_facing_payload(
@@ -142,6 +171,7 @@ def _sanitize_host_facing_payload(
     sensitive_field: bool = False,
     depth: int = 0,
     header_context: bool = False,
+    strip_paths: bool = False,
 ) -> Any:
     if sensitive_field:
         return None if value is None else "[REDACTED]"
@@ -149,10 +179,12 @@ def _sanitize_host_facing_payload(
         return _NESTING_LIMIT_MARKER
     if isinstance(value, str):
         redacted = _redact_host_secrets(value)
+        if strip_paths:
+            redacted = strip_host_paths(redacted)
         return sanitizer.sanitize_untrusted_content(redacted, source_label=source_label).sanitized
     if isinstance(value, Mapping):
         return {
-            _sanitize_host_facing_payload(key, source_label=source_label, sanitizer=sanitizer)
+            _sanitize_host_facing_payload(key, source_label=source_label, sanitizer=sanitizer, strip_paths=strip_paths)
             if isinstance(key, str)
             else key: (
                 _sanitize_host_facing_payload(
@@ -163,6 +195,7 @@ def _sanitize_host_facing_payload(
                     and _is_sensitive_field_name(key, header_context=header_context),
                     depth=depth + 1,
                     header_context=isinstance(key, str) and _HEADER_CONTAINER_RE.fullmatch(key) is not None,
+                    strip_paths=strip_paths,
                 )
             )
             for key, child in value.items()
@@ -175,6 +208,7 @@ def _sanitize_host_facing_payload(
                 sanitizer=sanitizer,
                 depth=depth + 1,
                 header_context=header_context,
+                strip_paths=strip_paths,
             )
             for item in value
         ]

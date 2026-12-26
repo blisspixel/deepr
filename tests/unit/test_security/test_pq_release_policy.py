@@ -254,3 +254,95 @@ def test_transport_pq_qualification_distinguishes_local_prefer_and_required() ->
     )
     assert strict_unavailable.allowed is False
     assert strict_unavailable.status == "pq_transport_unavailable"
+
+
+def test_pq_release_policy_anti_downgrade_nan_revocation_artifacts_and_fail_closed_transport() -> None:
+    import hashlib
+
+    from cryptography.hazmat.primitives import serialization
+
+    from deepr.security.pq_release_policy import SignedReleaseManifest
+
+    bundle = generate_disposable_signing_bundle("root-2026-k1")
+    anchor = bundle.public_anchor()
+    artifacts = {"deepr_research-2.51.33-py3-none-any.whl": _WHEEL_BYTES, "SHA256SUMS": _CHECKSUM_BYTES}
+
+    # 1. Pre-release version must NOT bypass version_downgrade against installed stable 2.51.33
+    p_alpha = _payload(anchor.key_id, mode="mldsa65", seq=6, version="2.51.33-alpha.1")
+    pol = TrustAnchorPolicy(trusted_keys={anchor.key_id: anchor}, min_version="2.51.32", min_release_seq=1)
+    r_alpha = verify_release_manifest(
+        sign_release_manifest_disposable(p_alpha, bundle),
+        artifact_bytes_by_name=artifacts,
+        policy=pol,
+        installed_version="2.51.33",
+    )
+    assert (r_alpha.verified, r_alpha.code) == (False, "version_downgrade")
+
+    # 2. float('nan') release_seq and non-RFC JSON refused
+    p_nan = replace(_payload(anchor.key_id, mode="mldsa65", seq=6), release_seq=float("nan"))  # type: ignore[arg-type]
+    r_nan = verify_release_manifest(
+        SignedReleaseManifest(payload=p_nan, signed_bytes_b64="e30=", mldsa65_signature_b64="QQ=="),
+        artifact_bytes_by_name=artifacts,
+        policy=pol,
+        installed_version="2.51.32",
+    )
+    assert (r_nan.verified, r_nan.code) == (False, "malformed_manifest")
+
+    # 3. Expected package mismatch, key_id alias mismatch, SPKI revocation, and unexpected extra artifacts rejected
+    p_ok = _payload(anchor.key_id, mode="mldsa65", seq=6)
+    signed_ok = sign_release_manifest_disposable(p_ok, bundle)
+
+    r_pkg = verify_release_manifest(
+        signed_ok,
+        artifact_bytes_by_name=artifacts,
+        policy=replace(pol, expected_package="other-package"),
+        installed_version="2.51.32",
+    )
+    assert (r_pkg.verified, r_pkg.code) == (False, "package_mismatch")
+
+    r_alias = verify_release_manifest(
+        signed_ok,
+        artifact_bytes_by_name=artifacts,
+        policy=replace(pol, trusted_keys={anchor.key_id: replace(anchor, key_id="aliased-key")}),
+        installed_version="2.51.32",
+    )
+    assert (r_alias.verified, r_alias.code) == (False, "untrusted_key")
+
+    pq_pub = serialization.load_pem_public_key(anchor.mldsa65_public_pem.encode("ascii"))
+    spki_sha = hashlib.sha256(
+        pq_pub.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    ).hexdigest()
+    r_spki = verify_release_manifest(
+        signed_ok,
+        artifact_bytes_by_name=artifacts,
+        policy=replace(pol, revoked_spki_sha256s=frozenset({spki_sha})),
+        installed_version="2.51.32",
+    )
+    assert (r_spki.verified, r_spki.code) == (False, "revoked_key")
+
+    r_extra = verify_release_manifest(
+        signed_ok,
+        artifact_bytes_by_name={**artifacts, "unsigned-extra.bin": b"extra"},
+        policy=pol,
+        installed_version="2.51.32",
+    )
+    assert (r_extra.verified, r_extra.code) == (False, "unexpected_artifact")
+
+    # 4. Unrecognized transport profile or unsupported PQ group fails closed
+    bad_profile = qualify_transport_pq_route("hosted_api_provider", "invalid_profile")  # type: ignore[arg-type]
+    assert bad_profile.allowed is False
+    assert bad_profile.status == "invalid_transport_policy"
+
+    capable_one = RuntimeTLSCapability(
+        openssl_version="OpenSSL 3.5.9",
+        set_groups_supported=True,
+        supported_pq_groups=("X25519MLKEM768",),
+        classical_groups_present=True,
+    )
+    unverified_group = qualify_transport_pq_route(
+        "long_horizon_private",
+        "required",
+        runtime_capability=capable_one,
+        negotiated_group="SecP256r1MLKEM768",
+    )
+    assert unverified_group.allowed is False

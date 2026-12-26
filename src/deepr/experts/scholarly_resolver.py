@@ -23,11 +23,11 @@ import json
 import re
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from deepr.experts.corpus_content_quality import assess_acquired_content
 from deepr.experts.scholarly_identifiers import ScholarlyIdentifier, extract_scholarly_identifiers
@@ -88,9 +88,31 @@ class ResolvedScholarlyRecord:
         return payload
 
 
+_PMCID_RE = re.compile(r"^PMC[1-9]\d{0,11}$")
+
+
 def _validate_endpoint(url: str) -> None:
     if not any(url.startswith(prefix) for prefix in _ALLOWED_ENDPOINTS):
         raise ResolverLimitError("URL is outside the fixed public scholarly endpoints.")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.username or parsed.password or "\\" in url or parsed.fragment:
+        raise ResolverLimitError("URL is outside the fixed public scholarly endpoints.")
+    path = parsed.path
+    if ".." in path.split("/"):
+        raise ResolverLimitError("URL path traversal outside fixed scholarly endpoints.")
+    if parsed.netloc == "api.crossref.org":
+        if not path.startswith("/works/") or path == "/works/":
+            raise ResolverLimitError("Invalid Crossref works path.")
+    elif parsed.netloc == "www.ebi.ac.uk":
+        if path != "/europepmc/webservices/rest/search" and not re.fullmatch(
+            r"/europepmc/webservices/rest/PMC[1-9]\d{0,11}/fullTextXML", path
+        ):
+            raise ResolverLimitError("Invalid Europe PMC endpoint path.")
+    elif parsed.netloc == "export.arxiv.org":
+        if path != "/api/query":
+            raise ResolverLimitError("Invalid arXiv query path.")
+    else:
+        raise ResolverLimitError("URL host is outside the fixed public scholarly endpoints.")
 
 
 def _default_fetch(url: str) -> tuple[int, bytes]:
@@ -198,14 +220,19 @@ def _resolve_crossref_doi(
     original_url: str,
     expected_title: str = "",
 ) -> ResolvedScholarlyRecord:
-    url = f"https://api.crossref.org/works/{quote(doi, safe='/')}"
+    url = f"https://api.crossref.org/works/{quote(doi, safe='')}"
     body, err = _bounded_call(url, fetch=fetch, attempts=attempts, route="crossref_doi")
     if err:
         return _crossref_failure(
             doi, original_url, url, err, f"Crossref lookup stopped ({err}); no retry or paid fallback.", attempts
         )
     try:
-        msg = (json.loads(body) or {}).get("message") or {}
+        parsed_body = json.loads(body)
+        msg = parsed_body.get("message") if isinstance(parsed_body, Mapping) else None
+        if not isinstance(msg, Mapping):
+            return _crossref_failure(
+                doi, original_url, url, "not_found", "Crossref returned malformed message.", attempts
+            )
     except (UnicodeError, ValueError):
         return _crossref_failure(doi, original_url, url, "not_found", "Crossref returned malformed JSON.", attempts)
 
@@ -231,11 +258,17 @@ def _resolve_crossref_doi(
             attempts,
         )
     licenses = msg.get("license") or []
-    license_url = str(licenses[0].get("URL") or "") if isinstance(licenses, list) and licenses else ""
+    first_license = (
+        licenses[0] if isinstance(licenses, list) and licenses and isinstance(licenses[0], Mapping) else None
+    )
+    license_url = str(first_license.get("URL") or "") if first_license is not None else ""
     update_to = msg.get("update-to") or []
     notice = _check_retraction(json.dumps(update_to) + " " + title)
-    pub_parts = ((msg.get("issued") or {}).get("date-parts") or [[]])[0]
-    pub_date = "-".join(str(p).zfill(2) for p in pub_parts[:3]) if pub_parts else ""
+    issued = msg.get("issued")
+    date_parts = issued.get("date-parts") if isinstance(issued, Mapping) else None
+    raw_parts = date_parts[0] if isinstance(date_parts, list) and date_parts and isinstance(date_parts[0], list) else []
+    pub_parts = [part for part in raw_parts[:3] if part is not None]
+    pub_date = "-".join(str(p).zfill(2) for p in pub_parts) if pub_parts else ""
     return ResolvedScholarlyRecord(
         requested_id=f"doi:{doi}",
         original_doi=doi,
@@ -322,6 +355,8 @@ def _epmc_oa_full_text(
             prior_failed_attempts=tuple(attempts),
             detail="PMCID found, but OA status or permissive license is absent/unverified; refusing full-text pull.",
         )
+    if not _PMCID_RE.fullmatch(pmcid):
+        return None
     xml_url = f"https://www.ebi.ac.uk/europepmc/webservices/rest/{pmcid}/fullTextXML"
     xml_body, xml_err = _bounded_call(xml_url, fetch=fetch, attempts=attempts, route="europe_pmc_oa_xml")
     if xml_err or not xml_body:
@@ -357,13 +392,15 @@ def _epmc_failure(
     status: str,
     detail: str,
     attempts: list[dict[str, Any]],
+    *,
+    route: str = "europe_pmc_core",
 ) -> ResolvedScholarlyRecord:
     return ResolvedScholarlyRecord(
         requested_id=identifier.canonical,
         original_doi=identifier.value if identifier.kind == "doi" else "",
         original_url=original_url,
         resolved_url=search_url,
-        route="europe_pmc_core",
+        route=route,
         acquisition_status=status,
         prior_failed_attempts=tuple(attempts),
         detail=detail,
@@ -410,6 +447,19 @@ def _resolve_europe_pmc(
     doi = str(row.get("doi") or "").strip().lower()
     pmid = str(row.get("pmid") or "").strip()
     pmcid = str(row.get("pmcid") or "").strip().upper()
+    if (
+        (identifier.kind == "doi" and doi != identifier.value.lower())
+        or (identifier.kind == "pmid" and pmid != identifier.value)
+        or (identifier.kind == "pmcid" and pmcid != identifier.value.upper())
+    ):
+        return _epmc_failure(
+            identifier,
+            original_url,
+            search_url,
+            "refused_ambiguous_mismatch",
+            f"Returned Europe PMC record did not match requested {identifier.canonical}.",
+            attempts,
+        )
     title = str(row.get("title") or "").strip()
     pub_date = str(row.get("firstPublicationDate") or "").strip()
     abstract = str(row.get("abstractText") or "").strip()
@@ -509,15 +559,37 @@ def _resolve_arxiv(
     body, err = _bounded_call(url, fetch=fetch, attempts=attempts, route="arxiv_metadata")
     if err:
         return _epmc_failure(
-            identifier, original_url, url, err, f"arXiv lookup stopped ({err}); no retry performed.", attempts
+            identifier,
+            original_url,
+            url,
+            err,
+            f"arXiv lookup stopped ({err}); no retry performed.",
+            attempts,
+            route="arxiv_metadata",
         )
     root = _parse_xml_bytes(body)
     if root is None:
-        return _epmc_failure(identifier, original_url, url, "not_found", "arXiv response was malformed XML.", attempts)
+        return _epmc_failure(
+            identifier,
+            original_url,
+            url,
+            "not_found",
+            "arXiv response was malformed XML.",
+            attempts,
+            route="arxiv_metadata",
+        )
     ns = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
     entry = root.find("atom:entry", ns)
     if entry is None:
-        return _epmc_failure(identifier, original_url, url, "not_found", "No arXiv entry returned.", attempts)
+        return _epmc_failure(
+            identifier,
+            original_url,
+            url,
+            "not_found",
+            "No arXiv entry returned.",
+            attempts,
+            route="arxiv_metadata",
+        )
     title = re.sub(r"\s+", " ", entry.findtext("atom:title", default="", namespaces=ns)).strip()
     summary = re.sub(r"\s+", " ", entry.findtext("atom:summary", default="", namespaces=ns)).strip()
     published = entry.findtext("atom:published", default="", namespaces=ns)[:10]

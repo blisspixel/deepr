@@ -10,20 +10,45 @@ from deepr.experts.consult_support import bind_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import canonical_expert_dir, evidence_graph_in, part_in
 from deepr.security.output_safety import sanitize_host_facing_payload
+from deepr.utils.security import is_contained_path
 
 MEMORY_LIFECYCLE_SCHEMA_VERSION = "deepr-memory-lifecycle-v1"
 
 
+def _is_safe_contained_file(path: Path, root: Path) -> bool:
+    """Verify ``path`` is a regular non-symlink file with no symlink segments below ``root``."""
+    try:
+        if root.is_symlink():
+            return False
+        rel = path.relative_to(root)
+    except ValueError:
+        return False
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    try:
+        return is_contained_path(path.resolve(), root.resolve()) and path.is_file()
+    except OSError:
+        return False
+
+
 def _read_json(path: Path, root: Path) -> tuple[Any, str]:
+    try:
+        rel = path.relative_to(root)
+    except ValueError:
+        return None, "corrupt"
+    cur = root
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return None, "corrupt"
     if not path.exists():
         return None, "missing"
-    if path.is_symlink():
+    if not _is_safe_contained_file(path, root):
         return None, "corrupt"
     try:
-        resolved = path.resolve()
-        root_resolved = root.resolve()
-        if resolved != root_resolved and root_resolved not in resolved.parents:
-            return None, "corrupt"
         return json.loads(path.read_text(encoding="utf-8")), "present"
     except (OSError, ValueError, TypeError):
         return None, "corrupt"
@@ -32,6 +57,16 @@ def _read_json(path: Path, root: Path) -> tuple[Any, str]:
 def _inspect_corpus(root: Path, expert_name: str) -> dict[str, Any]:
     corpus_root = root / "corpus"
     index_path = corpus_root / "index.jsonl"
+    if (corpus_root.is_symlink() or index_path.is_symlink()) or (
+        index_path.exists() and not _is_safe_contained_file(index_path, root)
+    ):
+        return {
+            "status": "corrupt",
+            "source_count": 0,
+            "verified_bytes": 0,
+            "missing_hashes": [],
+            "duplicate_origins": 0,
+        }
     if not index_path.exists():
         return {
             "status": "missing",
@@ -72,6 +107,55 @@ def _inspect_corpus(root: Path, expert_name: str) -> dict[str, Any]:
     }
 
 
+def _count_tkg_edges(data: dict[str, Any] | None, edges_path: Path, root: Path) -> int:
+    if isinstance(data, dict) and isinstance(data.get("edges"), list):
+        return len(data["edges"])
+    edges_raw, edges_state = _read_json(edges_path, root)
+    if edges_state != "present":
+        return 0
+    if isinstance(edges_raw, dict) and isinstance(edges_raw.get("edges"), list):
+        return len(edges_raw["edges"])
+    return len(edges_raw) if isinstance(edges_raw, list) else 0
+
+
+def _replay_tkg_events(events_path: Path, active_ids: set[str], root: Path) -> tuple[int, int]:
+    if not _is_safe_contained_file(events_path, root):
+        return 0, 0
+    event_count = 0
+    archived_ids: set[str] = set()
+    for line in events_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        event_count += 1
+        try:
+            evt = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(evt, dict):
+            continue
+        bid = str(evt.get("belief_id") or "")
+        ctype = str(evt.get("change_type") or "")
+        if bid and ctype == "archived":
+            archived_ids.add(bid)
+        elif bid and ctype == "restored":
+            archived_ids.discard(bid)
+    return event_count, len(archived_ids - active_ids)
+
+
+def _tkg_error_payload(status: str, disclosure: str) -> dict[str, Any]:
+    return {
+        "is_canonical_tkg": True,
+        "status": status,
+        "populated": False,
+        "active_beliefs": 0,
+        "archived_beliefs": 0,
+        "typed_edges": 0,
+        "event_count": 0,
+        "mutation_audit_count": 0,
+        "disclosure": disclosure,
+    }
+
+
 def _inspect_canonical_tkg(root: Path) -> dict[str, Any]:
     beliefs_dir = root / "beliefs"
     beliefs_path = beliefs_dir / "beliefs.json"
@@ -80,55 +164,39 @@ def _inspect_canonical_tkg(root: Path) -> dict[str, Any]:
     audit_path = beliefs_dir / "mutation_audit.jsonl"
 
     if not beliefs_path.exists() and not events_path.exists():
-        return {
-            "is_canonical_tkg": True,
-            "status": "empty",
-            "populated": False,
-            "active_beliefs": 0,
-            "archived_beliefs": 0,
-            "typed_edges": 0,
-            "event_count": 0,
-            "mutation_audit_count": 0,
-            "disclosure": "Canonical temporal belief store is unpopulated; formation graphs do not populate beliefs.",
-        }
+        return _tkg_error_payload(
+            "empty", "Canonical temporal belief store is unpopulated; formation graphs do not populate beliefs."
+        )
 
     data, state = _read_json(beliefs_path, root)
     if beliefs_path.exists() and (state != "present" or not isinstance(data, dict)):
-        return {
-            "is_canonical_tkg": True,
-            "status": "corrupt",
-            "populated": False,
-            "active_beliefs": 0,
-            "archived_beliefs": 0,
-            "typed_edges": 0,
-            "event_count": 0,
-            "mutation_audit_count": 0,
-            "disclosure": "Canonical belief snapshot is unreadable or corrupt.",
-        }
+        return _tkg_error_payload("corrupt", "Canonical belief snapshot is unreadable or corrupt.")
+
+    if (
+        beliefs_dir.is_symlink()
+        or (events_path.exists() and not _is_safe_contained_file(events_path, root))
+        or (audit_path.exists() and not _is_safe_contained_file(audit_path, root))
+    ):
+        return _tkg_error_payload("corrupt", "Canonical belief store path contains an unsafe symlink.")
 
     beliefs = data.get("beliefs", {}) if isinstance(data, dict) else {}
     records = (
         list(beliefs.values()) if isinstance(beliefs, dict) else (list(beliefs) if isinstance(beliefs, list) else [])
     )
-    archived = sum(1 for item in records if isinstance(item, dict) and item.get("archived"))
-    active = len(records) - archived
+    active_ids = set(beliefs.keys()) if isinstance(beliefs, dict) else set()
+    legacy_archived = sum(1 for item in records if isinstance(item, dict) and item.get("archived"))
+    active = len(records) - legacy_archived
 
-    edges_raw, edges_state = _read_json(edges_path, root)
-    edge_count = 0
-    if edges_state == "present":
-        if isinstance(edges_raw, dict) and isinstance(edges_raw.get("edges"), list):
-            edge_count = len(edges_raw["edges"])
-        elif isinstance(edges_raw, list):
-            edge_count = len(edges_raw)
+    edge_count = _count_tkg_edges(data if isinstance(data, dict) else None, edges_path, root)
+    event_count, archived_from_events = _replay_tkg_events(events_path, active_ids, root)
+    archived = legacy_archived + archived_from_events
+    audit_count = (
+        sum(1 for line in audit_path.read_text(encoding="utf-8").splitlines() if line.strip())
+        if _is_safe_contained_file(audit_path, root)
+        else 0
+    )
 
-    event_count = 0
-    if events_path.is_file() and not events_path.is_symlink():
-        event_count = sum(1 for line in events_path.read_text(encoding="utf-8").splitlines() if line.strip())
-    audit_count = 0
-    if audit_path.is_file() and not audit_path.is_symlink():
-        audit_count = sum(1 for line in audit_path.read_text(encoding="utf-8").splitlines() if line.strip())
-
-    populated = bool(len(records) > 0 or event_count > 0)
+    populated = bool(len(records) > 0 or event_count > 0 or archived > 0)
     return {
         "is_canonical_tkg": True,
         "status": "populated" if populated else "empty",
@@ -149,13 +217,13 @@ def _inspect_canonical_tkg(root: Path) -> dict[str, Any]:
 def _inspect_wiki(root: Path, *, brief_present: bool) -> dict[str, Any]:
     index_path = root / "knowledge" / "INDEX.md"
     authored_path = root / "knowledge" / "authored_notes.md"
-    authored_preserved = authored_path.is_file() and not authored_path.is_symlink()
+    authored_preserved = _is_safe_contained_file(authored_path, root)
     authored_sha = ""
     if authored_preserved:
         import hashlib
 
         authored_sha = hashlib.sha256(authored_path.read_bytes()).hexdigest()[:12]
-    if not index_path.exists():
+    if not index_path.exists() and not (root / "knowledge").is_symlink() and not index_path.is_symlink():
         return {
             "is_canonical_authority": False,
             "status": "missing",
@@ -163,7 +231,7 @@ def _inspect_wiki(root: Path, *, brief_present: bool) -> dict[str, Any]:
             "authored_notes_preserved": authored_preserved,
             "authored_notes_sha256": authored_sha,
         }
-    if index_path.is_symlink():
+    if not _is_safe_contained_file(index_path, root):
         return {
             "is_canonical_authority": False,
             "status": "corrupt",
@@ -211,7 +279,7 @@ def inspect_memory_lifecycle(
             loaded_study = load_study(part_in(root, "noticed"))
             loaded_brief = load_brief(part_in(root, "hold_current"))
             if loaded_study is not None and loaded_brief is not None:
-                study_binding = bind_study(loaded_study, loaded_brief)
+                study_binding = bind_study(loaded_brief, loaded_study)
         except Exception:
             study_binding = "unknown"
 

@@ -257,3 +257,75 @@ def test_qualified_render_binding_corrupt_png_concurrent_edit_replacement_and_ca
     check_crc = validate_png_bytes(bad_crc_png)
     assert check_crc["valid"] is False
     assert "CRC" in check_crc["error"]
+
+
+def test_portrait_lemonade_env_bomb_fallback_and_provider_enforcement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from deepr.experts.portrait_lifecycle import preview_portrait_render, validate_png_bytes
+    from deepr.observability.cost_ledger import CostLedger
+
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("DEEPR_LOCAL_IMAGE_CLI", raising=False)
+    monkeypatch.delenv("DEEPR_LOCAL_IMAGE_CLI_MANIFEST", raising=False)
+    monkeypatch.setenv("DEEPR_LEMONADE_URL", "http://127.0.0.1:13305")
+    monkeypatch.setenv("DEEPR_LEMONADE_IMAGE_MODEL", "Flux-2-Klein-4B")
+    monkeypatch.setattr("deepr.experts.lemonade_image.is_available", lambda: True)
+    monkeypatch.setattr("deepr.experts.lemonade_image.attested_model", lambda: ("Flux-2-Klein-4B", "flux.safetensors"))
+
+    directory = _seed_expert_with_card(
+        tmp_path,
+        monkeypatch,
+        "Lemon Sage",
+        {
+            "appearance": "Botanical illustrator at a sunlit drafting desk.",
+            "portrait_brief": {"subject_kind": "human_like", "surroundings": "Quiet conservatory"},
+        },
+    )
+    readiness = inspect_portrait_readiness("Lemon Sage", directory=directory, portraits_dir=tmp_path / "portraits")
+    assert readiness["backend"] == "lemonade"
+    assert readiness["model_id"] == "Flux-2-Klein-4B"
+
+    # Subjectless portrait_brief with non-empty appearance falls back cleanly instead of crashing preview/_build_prompt
+    preview = preview_portrait_render("Lemon Sage", directory=directory, portraits_dir=tmp_path / "portraits")
+    assert preview["eligible"] is True
+    assert "Botanical illustrator" in preview["prompt"]
+
+    # Explicit mismatched provider is refused cleanly
+    wrong_provider = preview_portrait_render(
+        "Lemon Sage", provider="local_cli", directory=directory, portraits_dir=tmp_path / "portraits"
+    )
+    assert wrong_provider["eligible"] is False
+    with pytest.raises(RuntimeError, match="not verified"):
+        render_qualified_local_portrait(
+            "Lemon Sage",
+            provider="local_cli",
+            renderer=lambda _p: _valid_png_bytes(4),
+            directory=directory,
+            portraits_dir=tmp_path / "portraits",
+        )
+
+    # Qualified render writes $0.00 ledger event cleanly
+    receipt = render_qualified_local_portrait(
+        "Lemon Sage",
+        provider="lemonade",
+        renderer=lambda _p: _valid_png_bytes(5),
+        directory=directory,
+        portraits_dir=tmp_path / "portraits",
+    )
+    assert receipt["backend"] == "lemonade"
+    assert any(ev.operation == "portrait_render" and ev.cost_usd == 0.0 for ev in CostLedger().get_events())
+
+    # Decompression bomb IDAT exceeds 2x2 scanline limit and is rejected
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xFFFFFFFF)
+
+    bomb = (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 2, 0, 0, 0))
+        + _chunk(b"IDAT", zlib.compress(b"\x00" * (1024 * 1024)))
+        + _chunk(b"IEND", b"")
+    )
+    bomb_res = validate_png_bytes(bomb)
+    assert bomb_res["valid"] is False
+    assert "bounds" in bomb_res["error"].lower()

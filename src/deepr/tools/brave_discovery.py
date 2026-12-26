@@ -13,22 +13,31 @@ import asyncio
 import hashlib
 import json
 import os
-import re
 import secrets
 import uuid
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from hmac import compare_digest
 from math import isfinite
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from filelock import FileLock
 
 from deepr.observability.cost_ledger import CostLedger
 from deepr.providers.dispatch_authority import PaidDispatchAuthorityError, require_unproxied_paid_transport
+from deepr.tools.brave_discovery_contracts import (
+    BraveDiscoveryError,
+    BraveDiscoveryPreview,
+    BraveDiscoveryReceipt,
+    BravePlanAttestation,
+    BraveTransientDiscoveryResult,
+    BraveTransport,
+    BraveTransportRequest,
+    BraveTransportResponse,
+    redact_credential,
+)
 from deepr.utils.atomic_io import atomic_write_text
 
 LIVE_BRAVE_DISCOVERY_ENABLED = False
@@ -42,83 +51,8 @@ DEFAULT_PREVIEW_TTL_SECONDS = 900
 
 _EXTRA_PROXY_ENV_NAMES = frozenset({"ddgs_proxy", "brave_proxy"})
 _REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
-_BSA_TOKEN_RE = re.compile(r"\bBSA[A-Za-z0-9_-]{8,}\b")
-_HEADER_SECRET_RE = re.compile(r"(?i)(x-subscription-token|authorization)\s*[:=]\s*[^\s,;]+")
 _CREDENTIAL_KDF_SALT = secrets.token_bytes(16)
 _CREDENTIAL_KDF_ITERATIONS = 210_000
-
-
-def redact_credential(text: str, api_key: str | None = None) -> str:
-    """Scrub explicit and pattern-matched Brave credentials from diagnostics."""
-    scrubbed = str(text or "")
-    for candidate in (api_key, os.environ.get("BRAVE_API_KEY")):
-        if candidate and candidate.strip():
-            scrubbed = scrubbed.replace(candidate.strip(), "[REDACTED]")
-    scrubbed = _HEADER_SECRET_RE.sub(r"\1=[REDACTED]", scrubbed)
-    return _BSA_TOKEN_RE.sub("[REDACTED]", scrubbed)
-
-
-class BraveDiscoveryError(RuntimeError):
-    """Fail-closed error carrying a structured code and credential-scrubbed message."""
-
-    def __init__(
-        self,
-        code: str,
-        message: str,
-        *,
-        api_key: str | None = None,
-        receipt: BraveDiscoveryReceipt | None = None,
-    ) -> None:
-        self.code = code
-        self.receipt = receipt
-        super().__init__(redact_credential(message, api_key=api_key))
-
-
-@dataclass(frozen=True)
-class BravePlanAttestation:
-    """Verified prepaid account posture required before preview or dispatch."""
-
-    plan_name: str
-    unit_price_usd_per_request: float
-    verified_prepaid_remaining_usd: float
-    hard_spend_ceiling_usd: float
-    auto_reload_enabled: bool
-    terms_attested: bool
-    attested_at: str
-
-    def summary_dict(self) -> dict[str, Any]:
-        return {
-            "plan_name": self.plan_name,
-            "unit_price_usd_per_request": self.unit_price_usd_per_request,
-            "verified_prepaid_remaining_usd": self.verified_prepaid_remaining_usd,
-            "hard_spend_ceiling_usd": self.hard_spend_ceiling_usd,
-            "auto_reload_enabled": self.auto_reload_enabled,
-            "terms_attested": self.terms_attested,
-            "attested_at": self.attested_at,
-        }
-
-
-@dataclass(frozen=True)
-class BraveDiscoveryPreview:
-    """Deterministic, credential-free preview bound to one endpoint, query digest, and cap."""
-
-    preview_id: str
-    backend: Literal["brave"]
-    endpoint: str
-    query_sha256: str
-    max_requests: int
-    unit_price_usd_per_request: float
-    estimated_upper_bound_usd: float
-    prepaid_remaining_usd: float
-    hard_spend_ceiling_usd: float
-    credential_fingerprint: str
-    plan_name: str
-    created_at: str
-    expires_at: str
-    operator_reviewed_public_query: bool = True
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
 
 
 def format_preview_text(preview: BraveDiscoveryPreview) -> str:
@@ -137,69 +71,6 @@ def format_preview_text(preview: BraveDiscoveryPreview) -> str:
             f"  Expires At: {preview.expires_at}",
         ]
     )
-
-
-@dataclass(frozen=True)
-class BraveTransportRequest:
-    """Immutable mock HTTP request contract with redirects and env proxies disabled."""
-
-    method: Literal["GET"]
-    url: str
-    query: str
-    headers: Mapping[str, str] = field(repr=False)
-    timeout_seconds: float
-    max_bytes: int
-    max_results: int
-    follow_redirects: bool = False
-    trust_env: bool = False
-
-
-@dataclass(frozen=True)
-class BraveTransportResponse:
-    """Immutable mock HTTP response shape."""
-
-    status_code: int
-    final_url: str
-    body: bytes
-    headers: Mapping[str, str] = field(default_factory=dict)
-
-
-class BraveTransport(Protocol):
-    """Injectable transport protocol for offline mock verification only."""
-
-    async def send(self, request: BraveTransportRequest) -> BraveTransportResponse: ...
-
-
-@dataclass(frozen=True)
-class BraveDiscoveryReceipt:
-    """Non-sensitive ledger/execution receipt (never retains raw query or search results)."""
-
-    receipt_id: str
-    preview_id: str
-    reservation_id: str
-    status: Literal["completed", "refused", "failed_settled", "frozen_unsettled", "canceled"]
-    attempts_dispatched: int
-    max_requests: int
-    result_count: int
-    reserved_usd: float
-    settled_usd: float | None
-    charge_source: str
-    query_sha256: str
-    created_at: str
-    completed_at: str
-    reason: str = ""
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
-
-
-@dataclass(frozen=True)
-class BraveTransientDiscoveryResult:
-    """Ephemeral discovery result returning validated destination URLs only."""
-
-    urls: tuple[str, ...]
-    receipt: BraveDiscoveryReceipt
-    persisted: bool = False
 
 
 def _utc_now(now: datetime | None = None) -> datetime:
@@ -335,6 +206,22 @@ def _validate_attestation_and_bound(
     return upper_bound, attestation
 
 
+def _preview_digest(
+    *,
+    endpoint: str,
+    query_sha256: str,
+    max_requests: int,
+    upper_bound: float,
+    credential_fingerprint: str,
+    plan_name: str,
+    created_at: str,
+) -> str:
+    material = (
+        f"{endpoint}|{query_sha256}|{max_requests}|{upper_bound:.6f}|{credential_fingerprint}|{plan_name}|{created_at}"
+    )
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
+
+
 def create_brave_discovery_preview(
     *,
     query: str,
@@ -371,10 +258,15 @@ def create_brave_discovery_preview(
     expires = created + timedelta(seconds=ttl_seconds)
     q_hash = _query_digest(query)
     key_fp = _credential_fingerprint(api_key)
-    preview_material = (
-        f"{endpoint}|{q_hash}|{cap}|{upper_bound:.6f}|{key_fp}|{validated_attestation.plan_name}|{created.isoformat()}"
+    preview_id = _preview_digest(
+        endpoint=endpoint,
+        query_sha256=q_hash,
+        max_requests=cap,
+        upper_bound=upper_bound,
+        credential_fingerprint=key_fp,
+        plan_name=validated_attestation.plan_name,
+        created_at=created.isoformat(),
     )
-    preview_id = hashlib.sha256(preview_material.encode("utf-8")).hexdigest()[:24]
     return BraveDiscoveryPreview(
         preview_id=preview_id,
         backend="brave",
@@ -479,11 +371,33 @@ class BraveDiscoveryExecutor:
     ) -> None:
         with self._state_lock:
             state = self._read_state_unlocked()
+            dirty = False
+            for row in state["reservations"].values():
+                if isinstance(row, dict) and row.get("status") == "active":
+                    row["status"] = "frozen_unsettled"
+                    row["reason"] = "abandoned_active_reservation"
+                    dirty = True
+            if dirty:
+                self._write_state_unlocked(state)
             frozen = [rid for rid, row in state["reservations"].items() if row.get("status") == "frozen_unsettled"]
             if frozen:
                 raise BraveDiscoveryError(
                     "frozen_unsettled_reservation",
                     f"Reconciliation required before dispatch; frozen reservations: {', '.join(frozen)}",
+                    api_key=api_key,
+                )
+            committed = sum(
+                float(row["settled_usd"])
+                if row.get("settled_usd") is not None
+                else float(row.get("reserved_usd") or 0.0)
+                for row in state["reservations"].values()
+                if isinstance(row, dict)
+            )
+            effective_ceiling = min(float(preview.hard_spend_ceiling_usd), MAX_HARD_SPEND_CEILING_USD)
+            if round(committed + preview.estimated_upper_bound_usd, 6) > effective_ceiling:
+                raise BraveDiscoveryError(
+                    "exceeds_hard_spend_ceiling",
+                    f"Cumulative Brave spend would exceed ceiling ${effective_ceiling:.2f}",
                     api_key=api_key,
                 )
             if preview.preview_id in state["consumed_previews"]:
@@ -533,16 +447,6 @@ class BraveDiscoveryExecutor:
         api_key: str,
     ) -> BraveDiscoveryReceipt:
         clean_reason = redact_credential(reason, api_key=api_key)
-        with self._state_lock:
-            state = self._read_state_unlocked()
-            row = state["reservations"][reservation_id]
-            row["status"] = status
-            row["attempts_dispatched"] = attempts_dispatched
-            row["settled_usd"] = settled_usd
-            row["completed_at"] = completed_at.isoformat()
-            row["reason"] = clean_reason
-            self._write_state_unlocked(state)
-
         receipt = BraveDiscoveryReceipt(
             receipt_id=receipt_id,
             preview_id=preview.preview_id,
@@ -571,6 +475,15 @@ class BraveDiscoveryExecutor:
                 idempotency_key=f"brave-discovery:{reservation_id}",
                 require_fsync=True,
             )
+        with self._state_lock:
+            state = self._read_state_unlocked()
+            row = state["reservations"][reservation_id]
+            row["status"] = status
+            row["attempts_dispatched"] = attempts_dispatched
+            row["settled_usd"] = settled_usd
+            row["completed_at"] = completed_at.isoformat()
+            row["reason"] = clean_reason
+            self._write_state_unlocked(state)
         return receipt
 
     def reconcile_frozen_reservation(
@@ -623,15 +536,38 @@ class BraveDiscoveryExecutor:
         endpoint: str,
         now: datetime,
     ) -> None:
+        if preview.operator_reviewed_public_query is not True:
+            raise BraveDiscoveryError("unreviewed_query", "Operator query review flag is required", api_key=api_key)
+        _validate_request_cap(preview.max_requests, api_key=api_key)
         if _normalize_endpoint(endpoint) != BRAVE_FIXED_ENDPOINT or preview.endpoint != BRAVE_FIXED_ENDPOINT:
             raise BraveDiscoveryError("endpoint_mismatch", "Endpoint mismatch against fixed Brave URL", api_key=api_key)
-        if not compare_digest(_credential_fingerprint(api_key), preview.credential_fingerprint):
+        key_fp = _credential_fingerprint(api_key)
+        if not compare_digest(key_fp, preview.credential_fingerprint):
             raise BraveDiscoveryError(
                 "credential_mismatch", "Credential does not match preview binding", api_key=api_key
             )
         if _query_digest(query) != preview.query_sha256:
             raise BraveDiscoveryError("query_mismatch", "Query does not match preview digest", api_key=api_key)
-        if now > datetime.fromisoformat(preview.expires_at):
+        expected_id = _preview_digest(
+            endpoint=preview.endpoint,
+            query_sha256=preview.query_sha256,
+            max_requests=preview.max_requests,
+            upper_bound=preview.estimated_upper_bound_usd,
+            credential_fingerprint=key_fp,
+            plan_name=preview.plan_name,
+            created_at=preview.created_at,
+        )
+        if not compare_digest(expected_id, preview.preview_id):
+            raise BraveDiscoveryError(
+                "preview_tampered", "Preview digest does not match preview fields", api_key=api_key
+            )
+        try:
+            expires_at = datetime.fromisoformat(preview.expires_at)
+        except ValueError as exc:
+            raise BraveDiscoveryError(
+                "preview_expired", "Preview expiration timestamp is invalid", api_key=api_key
+            ) from exc
+        if expires_at.tzinfo is None or now > expires_at:
             raise BraveDiscoveryError("preview_expired", "Preview has expired before dispatch", api_key=api_key)
 
     def _validate_execute_inputs(
@@ -777,6 +713,32 @@ class BraveDiscoveryExecutor:
         finally:
             file_in_flight.release()
 
+    def _freeze_attempt(
+        self,
+        *,
+        preview: BraveDiscoveryPreview,
+        reservation_id: str,
+        receipt_id: str,
+        attempts: int,
+        started: datetime,
+        reason: str,
+        api_key: str,
+    ) -> BraveDiscoveryReceipt:
+        return self._finalize_reservation(
+            preview=preview,
+            reservation_id=reservation_id,
+            receipt_id=receipt_id,
+            status="frozen_unsettled",
+            attempts_dispatched=attempts,
+            result_count=0,
+            settled_usd=None,
+            charge_source="unknown",
+            created_at=started,
+            completed_at=_utc_now(),
+            reason=reason,
+            api_key=api_key,
+        )
+
     async def _run_reserved_attempts(
         self,
         *,
@@ -842,17 +804,12 @@ class BraveDiscoveryExecutor:
         except BraveDiscoveryError:
             raise
         except TimeoutError as exc:
-            receipt = self._finalize_reservation(
+            receipt = self._freeze_attempt(
                 preview=preview,
                 reservation_id=reservation_id,
                 receipt_id=receipt_id,
-                status="frozen_unsettled",
-                attempts_dispatched=attempts,
-                result_count=0,
-                settled_usd=None,
-                charge_source="unknown",
-                created_at=started,
-                completed_at=_utc_now(),
+                attempts=attempts,
+                started=started,
                 reason="timeout_after_dispatch",
                 api_key=api_key,
             )
@@ -860,33 +817,23 @@ class BraveDiscoveryExecutor:
                 "timeout_after_dispatch", "Timed out after dispatch", api_key=api_key, receipt=receipt
             ) from exc
         except (asyncio.CancelledError, KeyboardInterrupt):
-            self._finalize_reservation(
+            self._freeze_attempt(
                 preview=preview,
                 reservation_id=reservation_id,
                 receipt_id=receipt_id,
-                status="frozen_unsettled",
-                attempts_dispatched=attempts,
-                result_count=0,
-                settled_usd=None,
-                charge_source="unknown",
-                created_at=started,
-                completed_at=_utc_now(),
+                attempts=attempts,
+                started=started,
                 reason="canceled_after_dispatch",
                 api_key=api_key,
             )
             raise
         except Exception as exc:
-            receipt = self._finalize_reservation(
+            receipt = self._freeze_attempt(
                 preview=preview,
                 reservation_id=reservation_id,
                 receipt_id=receipt_id,
-                status="frozen_unsettled",
-                attempts_dispatched=attempts,
-                result_count=0,
-                settled_usd=None,
-                charge_source="unknown",
-                created_at=started,
-                completed_at=_utc_now(),
+                attempts=attempts,
+                started=started,
                 reason=f"transport_exception: {exc}",
                 api_key=api_key,
             )

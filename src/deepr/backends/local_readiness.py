@@ -45,7 +45,7 @@ from deepr.config import runtime_data_path
 from deepr.experts import lemonade_image, local_image_cli
 from deepr.experts.portraits import LOCAL_IMAGE_URL_ENV
 from deepr.observability.cost_ledger import CostLedger
-from deepr.security.output_safety import sanitize_host_facing_payload
+from deepr.security.output_safety import sanitize_host_facing_payload, strip_host_paths
 from deepr.utils.atomic_io import atomic_write_json
 
 LOCAL_READINESS_SCHEMA_VERSION = "deepr-local-readiness-v1"
@@ -215,7 +215,9 @@ def _inspect_ollama_text_backend(
     try:
         proof = ollama_generation if ollama_generation is not None else observe_local_ollama_generation()
     except Exception as exc:
-        proof = OllamaGenerationReadiness("unverified", f"Ollama probe unavailable: {exc}", "unreachable")
+        proof = OllamaGenerationReadiness(
+            "unverified", f"Ollama probe unavailable: {strip_host_paths(str(exc))}", "unreachable"
+        )
     base_url = os.getenv("OLLAMA_HOST") or "http://localhost:11434"
     tags: list[dict[str, Any]] = []
     meta: dict[str, Any] = {}
@@ -295,7 +297,7 @@ def _inspect_native_llama_cpp(
                     raise
                 except Exception as exc:
                     raise OwnedLocalCapacityRefused(
-                        f"llama.cpp server probe failed: {exc}", reason="server_unhealthy"
+                        f"llama.cpp server probe failed: {strip_host_paths(str(exc))}", reason="server_unhealthy"
                     ) from exc
                 smoke = _check_smoke_staleness(
                     smoke_receipt,
@@ -374,14 +376,15 @@ def _inspect_native_llama_cpp(
     }
 
 
-def _validate_manifest_file(path: Path) -> tuple[bool, str, str, str]:
+def _validate_manifest_file(path: Path, *, include_private_paths: bool = False) -> tuple[bool, str, str, str]:
     """Validate Artomate or FLUX.2 SHA-256 local image JSON manifest without network."""
     try:
         raw = path.read_bytes()
         manifest_sha = hashlib.sha256(raw).hexdigest()
         data = json.loads(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        return False, "", "", f"Image manifest unreadable: {exc}"
+        detail = str(exc) if include_private_paths else strip_host_paths(str(exc))
+        return False, "", "", f"Image manifest unreadable: {detail}"
     if not isinstance(data, Mapping):
         return False, "", "", "Image manifest must be a JSON object."
 
@@ -399,8 +402,7 @@ def _validate_manifest_file(path: Path) -> tuple[bool, str, str, str]:
     return True, manifest_sha, model_name, ""
 
 
-def _inspect_image_readiness(*, skip_connectivity: bool) -> dict[str, Any]:
-    smoke_receipt = load_smoke_receipt("image", "local_cli") or load_smoke_receipt("image", "lemonade")
+def _inspect_image_readiness(*, skip_connectivity: bool, include_private_paths: bool = False) -> dict[str, Any]:
     generic_url = os.getenv(LOCAL_IMAGE_URL_ENV, "").strip()
     if generic_url:
         return {
@@ -411,7 +413,7 @@ def _inspect_image_readiness(*, skip_connectivity: bool) -> dict[str, Any]:
             "attestation": "refused",
             "model": "",
             "manifest_sha256": "",
-            "smoke": _check_smoke_staleness(smoke_receipt, backend="generic_http", model_id=""),
+            "smoke": _check_smoke_staleness(None, backend="generic_http", model_id=""),
             "actionable_refusal": (
                 f"{LOCAL_IMAGE_URL_ENV} remains blocked because a generic loopback URL cannot prove local-only image generation."
             ),
@@ -420,9 +422,12 @@ def _inspect_image_readiness(*, skip_connectivity: bool) -> dict[str, Any]:
     cli_name = local_image_cli.configured_cli()
     raw_manifest = os.getenv(local_image_cli.LOCAL_IMAGE_MANIFEST_ENV, "").strip()
     if cli_name or raw_manifest:
+        smoke_receipt = load_smoke_receipt("image", "local_cli")
         exe_ok = bool(cli_name) and shutil.which(cli_name) is not None
         manifest_ok, manifest_sha, manifest_model, manifest_err = (
-            _validate_manifest_file(Path(raw_manifest)) if raw_manifest else (True, "", "", "")
+            _validate_manifest_file(Path(raw_manifest), include_private_paths=include_private_paths)
+            if raw_manifest
+            else (True, "", "", "")
         )
         if not exe_ok:
             return {
@@ -469,6 +474,7 @@ def _inspect_image_readiness(*, skip_connectivity: bool) -> dict[str, Any]:
         }
 
     if os.getenv(lemonade_image.LEMONADE_URL_ENV, "").strip():
+        smoke_receipt = load_smoke_receipt("image", "lemonade")
         if skip_connectivity:
             return {
                 "modality": "image",
@@ -520,7 +526,7 @@ def _inspect_image_readiness(*, skip_connectivity: bool) -> dict[str, Any]:
         "attestation": "none",
         "model": "",
         "manifest_sha256": "",
-        "smoke": _check_smoke_staleness(smoke_receipt, backend="none", model_id=""),
+        "smoke": _check_smoke_staleness(None, backend="none", model_id=""),
         "actionable_refusal": "No attested local text-to-image backend configured (optional; text workflows remain usable).",
     }
 
@@ -554,11 +560,14 @@ def collect_local_readiness(
         context_tokens=ctx_tokens,
         include_private_paths=include_private_paths,
     )
-    image_row = _inspect_image_readiness(skip_connectivity=skip_connectivity)
+    image_row = _inspect_image_readiness(
+        skip_connectivity=skip_connectivity, include_private_paths=include_private_paths
+    )
 
     primary_text = (
         llama_cpp_row
-        if ollama_row["state"] == "unconfigured" and llama_cpp_row["state"] != "unconfigured"
+        if ollama_row["state"] in {"unconfigured", "unknown"}
+        and llama_cpp_row["state"] not in {"unconfigured", "unknown"}
         else ollama_row
     )
     payload = {
@@ -581,7 +590,11 @@ def collect_local_readiness(
         },
         "image": image_row,
     }
-    return cast(dict[str, Any], sanitize_host_facing_payload(payload)) if not include_private_paths else payload
+    return (
+        cast(dict[str, Any], sanitize_host_facing_payload(payload, strip_paths=True))
+        if not include_private_paths
+        else payload
+    )
 
 
 def preview_local_smoke(
@@ -606,6 +619,13 @@ def preview_local_smoke(
     }
 
 
+def _decompress_png_idat(idat_parts: list[bytes], width: int, height: int) -> bool:
+    max_raw = min(64 * 1024 * 1024, height * (width * 8 + 1))
+    decomp = zlib.decompressobj()
+    raw = decomp.decompress(b"".join(idat_parts), max_raw + 1)
+    return bool(raw) and len(raw) <= max_raw and not decomp.unconsumed_tail and decomp.eof
+
+
 def _check_png_bytes(image_bytes: bytes) -> tuple[bool, tuple[int, int] | None]:
     """Validate PNG signature, chunk CRCs, IHDR dimensions, IDAT zlib decode, and IEND."""
     if len(image_bytes) < 24 or not image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -626,7 +646,7 @@ def _check_png_bytes(image_bytes: bytes) -> tuple[bool, tuple[int, int] | None]:
                 return False, None
             if ctype == b"IHDR" and len(data) >= 8:
                 width, height = struct.unpack(">II", data[:8])
-                saw_ihdr = width > 0 and height > 0
+                saw_ihdr = 0 < width <= 8192 and 0 < height <= 8192
             elif ctype == b"IDAT":
                 saw_idat = True
                 idat_parts.append(data)
@@ -637,8 +657,7 @@ def _check_png_bytes(image_bytes: bytes) -> tuple[bool, tuple[int, int] | None]:
             pos = data_end + 4
         if not (saw_ihdr and saw_idat and saw_iend and pos == len(image_bytes)):
             return False, None
-        zlib.decompress(b"".join(idat_parts))
-        return True, (width, height)
+        return (_decompress_png_idat(idat_parts, width, height), (width, height))
     except (struct.error, zlib.error):
         return False, None
 
@@ -675,6 +694,7 @@ async def _run_text_smoke_async(
     started = time.monotonic()
     raw_text = ""
     chosen_model = model or ""
+    effective_ctx = context_tokens
     vram = collect_vram_report()
     try:
         if backend == "llama_cpp":
@@ -688,6 +708,7 @@ async def _run_text_smoke_async(
                 )
             launch = load_launch_receipt(Path(receipt_path))
             chosen_model = launch.model_id
+            effective_ctx = launch.context_tokens
             client_backend = LlamaCppBackend(launch)
             res = await client_backend.complete(
                 ExpertChatRequest(
@@ -734,7 +755,7 @@ async def _run_text_smoke_async(
             "modality": "text",
             "backend": backend,
             "model": chosen_model,
-            "context_tokens": context_tokens,
+            "context_tokens": effective_ctx,
             "timestamp": datetime.now(UTC).isoformat(),
             "elapsed_seconds": round(time.monotonic() - started, 3),
             "outcome": "failed",
@@ -743,7 +764,7 @@ async def _run_text_smoke_async(
             "hardware": {"gpu": vram.gpu_name or "unknown", "vram_free_bytes": vram.free_bytes},
             "cost_usd": 0.0,
         }
-        sanitized = cast(dict[str, Any], sanitize_host_facing_payload(receipt))
+        sanitized = cast(dict[str, Any], sanitize_host_facing_payload(receipt, strip_paths=True))
         _save_smoke_receipt(sanitized)
         return sanitized
 
@@ -756,7 +777,7 @@ async def _run_text_smoke_async(
                 "modality": "text",
                 "backend": backend,
                 "model": chosen_model,
-                "context_tokens": context_tokens,
+                "context_tokens": effective_ctx,
                 "timestamp": datetime.now(UTC).isoformat(),
                 "elapsed_seconds": round(time.monotonic() - started, 3),
                 "outcome": outcome,
@@ -766,7 +787,8 @@ async def _run_text_smoke_async(
                 "hardware": {"gpu": vram.gpu_name or "unknown", "vram_free_bytes": vram.free_bytes},
                 "cost_usd": 0.0,
                 "cost_authority": "owned_local_zero_dollar",
-            }
+            },
+            strip_paths=True,
         ),
     )
     _save_smoke_receipt(receipt)
@@ -819,13 +841,18 @@ def run_image_smoke(*, backend: str = "local_cli", allow_busy_gpu: bool = False)
     manifest_model = ""
     if manifest_raw and Path(manifest_raw).is_file():
         _, manifest_sha, manifest_model, _ = _validate_manifest_file(Path(manifest_raw))
+    receipt_id = uuid.uuid4().hex[:16]
+    model_id = ""
+    dispatched = False
     try:
         if backend == "lemonade":
             sel = lemonade_image.attested_model()
             model_id = sel[0] if sel else ""
+            dispatched = True
             img_bytes = lemonade_image.render(prompt)
         elif backend == "local_cli":
             model_id = manifest_model or os.getenv(local_image_cli.LOCAL_IMAGE_MODEL_ENV, "").strip() or "flux2-klein"
+            dispatched = True
             img_bytes = local_image_cli.render(prompt)
         else:
             raise ValueError(f"Unsupported image smoke backend {backend!r}; generic local HTTP remains blocked")
@@ -833,7 +860,7 @@ def run_image_smoke(*, backend: str = "local_cli", allow_busy_gpu: bool = False)
         receipt = sanitize_host_facing_payload(
             {
                 "schema_version": SMOKE_RECEIPT_SCHEMA_VERSION,
-                "receipt_id": uuid.uuid4().hex[:16],
+                "receipt_id": receipt_id,
                 "modality": "image",
                 "backend": backend,
                 "model": model_id,
@@ -850,16 +877,17 @@ def run_image_smoke(*, backend: str = "local_cli", allow_busy_gpu: bool = False)
                 "cancellation_settled": True,
                 "hardware": {"gpu": vram.gpu_name or "unknown", "vram_free_bytes": vram.free_bytes},
                 "cost_usd": 0.0,
-            }
+            },
+            strip_paths=True,
         )
     except Exception as exc:
         receipt = sanitize_host_facing_payload(
             {
                 "schema_version": SMOKE_RECEIPT_SCHEMA_VERSION,
-                "receipt_id": uuid.uuid4().hex[:16],
+                "receipt_id": receipt_id,
                 "modality": "image",
                 "backend": backend,
-                "model": "",
+                "model": model_id,
                 "manifest_sha256": manifest_sha,
                 "timestamp": datetime.now(UTC).isoformat(),
                 "elapsed_seconds": round(time.monotonic() - started, 3),
@@ -867,7 +895,20 @@ def run_image_smoke(*, backend: str = "local_cli", allow_busy_gpu: bool = False)
                 "reason": str(exc)[:240],
                 "cancellation_settled": True,
                 "cost_usd": 0.0,
-            }
+            },
+            strip_paths=True,
+        )
+    if dispatched:
+        CostLedger().record_event(
+            operation="local_smoke_image",
+            provider=f"local_{backend}",
+            cost_usd=0.0,
+            model=model_id or backend,
+            request_id=receipt_id,
+            idempotency_key=f"smoke-image:{receipt_id}",
+            source="cli.capacity.smoke_image",
+            metadata={"backend": backend, "outcome": receipt["outcome"]},
+            require_fsync=True,
         )
     _save_smoke_receipt(receipt)
     return cast(dict[str, Any], receipt)
