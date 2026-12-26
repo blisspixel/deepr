@@ -23,7 +23,7 @@ decision-entrypoint navigation with full archive in `docs/roadmap/HISTORY.md`
 `LIVE_BRAVE_DISCOVERY_ENABLED = False`), and offline disposable-key post-quantum
 release verification and confidential transport classification (`#488`,
 `PRODUCTION_PQ_SIGNING_ENABLED = False`). Adds exact-ID scholarly
-alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,
+alternate-route lookup (`deepr expert scholarly-lookup`, `scholarly_lookup`,
 `scholarly_resolver`, `corpus_content_quality`, per-arm search quotas),
 formation failure diagnostics + `--retry-resumable` (`formation_diagnostics`),
 substantive `[F*]` citation groundedness auditing (`--check-citations`,
@@ -36,16 +36,18 @@ Nemalo library evidence handoff (`deepr expert retain-nemalo`,
 `nemalo_handoff`), milestone personal identity reflection (`deepr expert
 profile --preview|--milestone|--decline`, `GET /api/experts/<name>/identity-stage`),
 qualified self-described `$0` portraits (`deepr expert portrait --preview`,
-`portrait_lifecycle`, no hidden auto-render on profile updates), explicit
-memory lifecycle separation (`deepr expert memory-status`, Web
+`GET /api/experts/<name>/portrait-readiness`, `portrait_lifecycle`, no hidden
+auto-render on profile updates), explicit memory lifecycle separation (`deepr expert memory-status`, Web
 `GET /api/experts/<name>/memory-status`, and `deepr_expert_memory_status`),
 and read-only cross-project specialist discovery, scoped handoff, and
 returning-vs-fresh comparison (`deepr expert discover`, `deepr expert brief-handoff`,
 `deepr.experts.cross_project_reuse`, and 56th MCP tool `deepr_expert_discover`).
 See the
-[December 25 local validation report](validation/local-specialist-waves-2026-12-25.md)
+[December 25 local validation report](validation/local-specialist-waves-2026-12-25.md),
+the
+[cross-project reuse validation report](validation/cross-project-specialist-reuse-2026-12-25.md),
 and the
-[cross-project reuse validation report](validation/cross-project-specialist-reuse-2026-12-25.md).
+[Qwen4-35B-A3B local specialist validation report](validation/qwen4-local-specialist-validation-2026-12-25.md).
 
 **v2.51.32 highlights.** Pins `uv 0.14.0`, `Agent Plugins 1.1.0`, and full
 `MCP 2026-07-28` (`Tasks`, `notifications/progress`, `idempotency_key`

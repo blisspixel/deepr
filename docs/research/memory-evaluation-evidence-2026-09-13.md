@@ -7,7 +7,7 @@ model, embedding, or paid API evaluation was run.
 
 The next valuable result is evidence that a maintained expert improves a
 recurring decision, including the work needed to maintain it. The
-[README](../../README.md#direction),
+[README](../../README.md#evidence-over-hype--direction),
 [active release plan](../../ROADMAP.md#active-release-plan), and
 [pilot protocol](../design/expert-purpose-and-value-loop.md#v251-pilot-protocol)
 already identify the right dependency. Current research strengthens that

@@ -71,9 +71,8 @@ disables silent metered fallback, so a missing-context answer is an honest "no
 context" rather than a surprise charge. Local consults allow a zero budget.
 API contract inputs retain a positive budget field, but that field does not
 authorize production dispatch. `deepr_query_expert` defaults to `backend="local"`
-for `$0` read-only capacity. Its API backend and every other standalone metered
-backend and every other standalone metered `ExpertChatSession` path are gated
-in v2.40 pending durable per-call reserve, dispatch-mark, and settlement,
+for `$0` read-only capacity. Its API backend and every other standalone
+metered `ExpertChatSession` path are gated in v2.40 pending durable per-call reserve, dispatch-mark, and settlement,
 hard output ceilings, parent-budget accounting for auxiliary calls, and
 per-session turn serialization. API council synthesis exposes preview and
 contract inputs, but production metered dispatch also fails closed until Deepr
@@ -167,16 +166,13 @@ Use the template from `mcp/mcp-config-claude-desktop.json`:
   "mcpServers": {
     "deepr-research": {
       "command": "python",
-      "args": ["-m", "deepr.mcp.server"],
-      "env": {
-        "OPENAI_API_KEY": "your-openai-key-here"
-      }
+      "args": ["-m", "deepr.mcp.server"]
     }
   }
 }
 ```
 
-Restart Claude Desktop after saving.
+Restart Claude Desktop after saving (add optional provider `"env"` keys only when intentionally inspecting preview contracts).
 
 ### Cursor
 
@@ -192,10 +188,7 @@ Add to your VS Code MCP settings (`.vscode/mcp.json` or user settings). Use the 
     "deepr-research": {
       "type": "stdio",
       "command": "python",
-      "args": ["-m", "deepr.mcp.server"],
-      "env": {
-        "OPENAI_API_KEY": "your-openai-key-here"
-      }
+      "args": ["-m", "deepr.mcp.server"]
     }
   }
 }
@@ -211,10 +204,7 @@ Add to `~/.config/zed/settings.json` under `"language_models"` -> `"mcp"`:
     "mcp": {
       "deepr-research": {
         "command": "python",
-        "args": ["-m", "deepr.mcp.server"],
-        "env": {
-          "OPENAI_API_KEY": "your-openai-key-here"
-        }
+        "args": ["-m", "deepr.mcp.server"]
       }
     }
   }
@@ -384,7 +374,7 @@ Common error codes: `BUDGET_EXCEEDED`, `JOB_NOT_FOUND`, `EXPERT_NOT_FOUND`, `PRO
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `OPENAI_API_KEY` | Yes | OpenAI API key for research |
+| `OPENAI_API_KEY` | No | Optional OpenAI API key for preview-only contracts; not required for `$0` local workflows |
 | `XAI_API_KEY` | No | xAI/Grok API key |
 | `GEMINI_API_KEY` | No | Google Gemini API key |
 | `AZURE_OPENAI_API_KEY` | No | Azure OpenAI API key |

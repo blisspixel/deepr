@@ -15,6 +15,7 @@ import type {
   ExpertManifest,
   ExpertMemoryLifecycleStatus,
   ExpertPlaybooksResponse,
+  ExpertPortraitReadiness,
   PlaybookStatus,
   ScoredGap,
   Skill,
@@ -106,6 +107,17 @@ export const expertsApi = {
     try {
       const response = await apiClient.get<{ identity_stage: ExpertIdentityStage }>(`/experts/${name}/identity-stage`)
       return response.data.identity_stage
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null
+      throw error
+    }
+  },
+  getPortraitReadiness: async (name: string): Promise<ExpertPortraitReadiness | null> => {
+    try {
+      const response = await apiClient.get<{ portrait_readiness: ExpertPortraitReadiness }>(
+        `/experts/${name}/portrait-readiness`,
+      )
+      return response.data.portrait_readiness
     } catch (error) {
       if (error instanceof ApiRequestError && error.status === 404) return null
       throw error

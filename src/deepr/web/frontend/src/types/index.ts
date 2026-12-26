@@ -917,6 +917,35 @@ export interface ExpertIdentityStage {
   next_commands: string[]
 }
 
+export interface ExpertPortraitReadiness {
+  schema_version: string
+  expert_name: string
+  read_only: boolean
+  cost_usd: number
+  generation_executed: boolean
+  card_status: string
+  current_card_hash: string
+  appearance: string
+  portrait_brief: Record<string, unknown> | null
+  backend: string
+  backend_status: string
+  cost_scope: string
+  model_id: string
+  manifest_sha256: string
+  blocked_reason: string
+  image_status: string
+  image: {
+    sha256: string
+    bytes: number
+    width: number
+    height: number
+  }
+  bound_card_hash: string
+  card_updated_since_render: boolean
+  receipt: Record<string, unknown> | null
+  next_commands: string[]
+}
+
 export interface ExpertMemoryLifecycleStatus {
   schema_version: string
   kind: string

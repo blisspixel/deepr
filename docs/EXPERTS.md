@@ -927,6 +927,7 @@ deepr expert portrait "Azure Architect" --preview --json
 deepr expert portrait "Azure Architect" --provider local_cli --force --json
 deepr fleet campaign-status --manifest campaign.json --json
 deepr expert build "Azure Architect" --retry-resumable
+deepr expert scholarly-lookup "10.1145/example.doi" --json
 deepr expert consult "What changed and why?" --expert "Azure Architect" --local --cite-sentences --check-citations
 ```
 
@@ -1095,7 +1096,7 @@ deepr expert run-skill "Dev Lead" code-analysis complexity_report --args '{"code
 ### Creating Custom Skills
 
 ```bash
-# Scaffold a new skill in ~/.src/deepr/skills/
+# Scaffold a new skill in ~/.deepr/skills/
 deepr skill create my-custom-skill
 ```
 
@@ -1117,6 +1118,9 @@ a `## Gotchas` section seeded from real failures.
 | `code-analysis` | `analyze_dependencies`, `complexity_report` | Dependency audit + cyclomatic complexity |
 | `financial-data` | `calculate_ratios` | P/E, P/B, debt-to-equity, ROE, margins |
 | `data-visualization` | `markdown_table`, `ascii_chart` | Format data as tables and charts |
+| `distillr` | `find_insights`, `read_insight`, `research_gaps`, `discover`, `papers`, `learn_topic`, `site_batch`, `catch_up` | Source library search and digest inspection via `distill-mcp` (execution gated) |
+| `primr` | `estimate_run`, `research_company`, `generate_strategy`, `estimate_strategy`, `check_jobs` | Approval-gated company intelligence via `primr-mcp` |
+| `recon` | `lookup_tenant`, `analyze_posture`, `assess_exposure` | Passive domain intelligence via `recon` (`recon-tool`) |
 
 ### How Skills Work
 
@@ -1126,7 +1130,7 @@ a `## Gotchas` section seeded from real failures.
   import, process creation, or network dispatch. The legacy `run-skill` command
   validates its request and exits nonzero with `SKILL_TOOL_EXECUTION_DISABLED`.
 - **Three-tier storage**: Built-in skills ship with Deepr, user skills live in
-  `~/.src/deepr/skills/`, and expert-local skills live in
+  `~/.deepr/skills/`, and expert-local skills live in
   `data/experts/{name}/skills/`. Later tiers override earlier ones for inventory
   and authoring. They do not grant execution authority.
 

@@ -75,6 +75,7 @@ export function ExpertPerspective({ name }: { name: string }) {
   const study = useQuery({ queryKey: ['experts', name, 'study'], queryFn: () => expertsApi.getStudy(encodedName), retry: false })
   const sources = useQuery({ queryKey: ['experts', name, 'sources'], queryFn: () => expertsApi.getSources(encodedName), retry: false })
   const identityStage = useQuery({ queryKey: ['experts', name, 'identity-stage'], queryFn: () => expertsApi.getIdentityStage(encodedName), retry: false })
+  const portraitReadiness = useQuery({ queryKey: ['experts', name, 'portrait-readiness'], queryFn: () => expertsApi.getPortraitReadiness(encodedName), retry: false })
   const brief = perspective.data
   const studyDate = expertStudyDate(study.data?.started_at || '')
 
@@ -93,6 +94,13 @@ export function ExpertPerspective({ name }: { name: string }) {
             </span>
           </div>
           <p className="text-muted-foreground">{identityStage.data.note}</p>
+          {portraitReadiness.data && (
+            <p className="text-muted-foreground">
+              Portrait readiness ($0 read-only): backend={portraitReadiness.data.backend} ({portraitReadiness.data.cost_scope})
+              {' | '}image={portraitReadiness.data.image_status}
+              {portraitReadiness.data.blocked_reason ? ` - ${portraitReadiness.data.blocked_reason}` : ''}
+            </p>
+          )}
           {identityStage.data.next_commands.length > 0 && (
             <code className="block rounded border bg-background px-2.5 py-1.5 text-[11px] text-foreground break-all">
               {identityStage.data.next_commands[0]}
