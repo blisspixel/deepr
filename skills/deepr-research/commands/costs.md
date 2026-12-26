@@ -14,8 +14,9 @@ historical example. Use the current exact preview for the selected provider,
 model, tools, and request ceilings.
 
 The ledger distinguishes actual provider-reported settlement from conservative
-full-bound settlement. A `$0` local or non-metered plan event can still consume
-hardware time, subscription quota, or credits outside Deepr's dollar ledger.
+full-bound settlement. A `$0` local hardware event can still consume local GPU
+and host time outside Deepr's dollar ledger; production plan-quota adapters are
+currently execution-blocked.
 
 If `costs doctor` reports malformed history, conflicting idempotency, or a
 durability problem, stop paid dispatch. Never delete or rewrite ledger entries

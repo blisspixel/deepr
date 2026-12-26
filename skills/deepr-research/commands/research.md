@@ -1,30 +1,36 @@
 # /research command
 
-Submit one bounded research job. Metered batch, campaign, continuation, and
-agentic execution are gated.
+Preview a bounded research envelope at `$0`, or run a single attended interactive
+CLI completion on OpenRouter after explicit budget authorization. Metered MCP
+execution, autonomous multi-round research, batch, campaign, and continuation
+paths stay blocked.
 
 ## Syntax
 
-```text
-/research <query> [--budget <amount>] [--provider <provider>] [--model <model>]
+```bash
+# Write-free envelope preview ($0)
+deepr research "QUESTION" --provider PROVIDER --model MODEL --preview
+
+# Explicit budget authorization + single attended OpenRouter CLI completion
+deepr budget authorize openrouter
+deepr research "QUESTION" --provider openrouter --model MODEL
 ```
 
-Use an explicit provider, model, and positive budget ceiling. The budget is a
-maximum, not a target or fixed quote. Obtain approval before dispatch.
+## Authority separation
 
-## Workflow
+1. **Preview (`--preview`):** Inspects finite pricing, model, tools, and
+   token bounds without spending or submitting a job.
+2. **Budget authorization (`budget authorize openrouter`):** Separate explicit
+   approval step required alongside stored key, owner monthly ceiling, and
+   wallet credits.
+3. **Attended CLI only:** Interactive terminal execution only; `--non-interactive`,
+   `--yes`, `--json`, `--quiet`, schedules, and MCP `deepr_research` stay blocked.
+4. **Existing jobs:** Inspect already accepted jobs read-only via
+   `deepr_check_status` and `deepr_get_result`.
 
-1. Narrow the question to one research job.
-2. Preview the exact CLI envelope when a CLI preview is available.
-3. Confirm the ceiling with the user.
-4. Call `deepr_research` once.
-5. Monitor the returned job id or resource URI.
-6. Retrieve the report and preserve citations.
-7. Report actual settled cost when available.
-
-Do not pass hosted files. Use local source packs or compact prompt
-context. Do not call `deepr_agentic_research`; its visible adapter fails closed
-until parent-run accounting is complete.
+Do not pass hosted files and do not enable automatic cross-provider fallback. Do
+not invoke `deepr_agentic_research` or MCP `deepr_research`; both fail closed in
+the active capability registry.
 
 ## Errors
 
@@ -32,7 +38,7 @@ until parent-run accounting is complete.
 |-------|------------|
 | `BUDGET_EXCEEDED` | Return the denial and ask before changing the ceiling |
 | `BUDGET_INSUFFICIENT` | Show the required bound; do not weaken it |
-| `PROVIDER_NOT_CONFIGURED` | Identify the missing explicit provider capacity |
-| Capacity/accounting unavailable | Stop or choose an explicit local/plan consult path |
+| `PROVIDER_NOT_CONFIGURED` | Identify the missing explicit capacity without switching providers |
+| Capacity/accounting unavailable | Stop or choose an explicit `$0` local expert consultation |
 
 Related read-only commands: `/check`, `/costs`, and `/expert`.
