@@ -266,7 +266,7 @@ class TestNemaloNegativeControls:
             run_nemalo_content_read(library_dir=lib, asset_id=_ASSET)
         assert empty_out.value.reason == "nemalo_exec_failed"
 
-        payload = _sample_evidence_payload()
+        payload = _sample_evidence_payload(unit=0)
         monkeypatch.setattr(
             "subprocess.run",
             lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr=""),
@@ -292,3 +292,268 @@ class TestNemaloNegativeControls:
         with pytest.raises(NemaloHandoffError) as flag_err:
             run_nemalo_content_read(library_dir=lib, asset_id=_ASSET, representation="--exec=evil")
         assert flag_err.value.reason == "invalid_cli_argument"
+
+
+class TestNemaloExactReplayAndBinding:
+    def test_build_nemalo_read_argv_preserves_reference_and_explicit_selection(self, tmp_path: Path):
+        from deepr.experts.nemalo_handoff import _build_nemalo_read_argv
+
+        lib = tmp_path / "lib"
+        lib.mkdir()
+        ref = "nemaloevidence2:lib001:token_abc"
+        argv = _build_nemalo_read_argv(
+            "nemalo",
+            lib,
+            _ASSET,
+            unit=1,
+            text_offset=24,
+            max_bytes=512,
+            representation="pdf-layout/1",
+            evidence_reference=ref,
+        )
+        assert "--unit" in argv and argv[argv.index("--unit") + 1] == "1"
+        assert "--text-offset" in argv and argv[argv.index("--text-offset") + 1] == "24"
+        assert "--representation" in argv and argv[argv.index("--representation") + 1] == "pdf-layout/1"
+        assert "--max-bytes" in argv and argv[argv.index("--max-bytes") + 1] == "512"
+        assert "--evidence-reference" in argv and argv[argv.index("--evidence-reference") + 1] == ref
+
+        with pytest.raises(NemaloHandoffError) as v1_err:
+            _build_nemalo_read_argv(
+                "nemalo",
+                lib,
+                _ASSET,
+                unit=1,
+                text_offset=None,
+                max_bytes=512,
+                representation="pdf-layout/1",
+                evidence_reference="nemaloevidence1:/tmp/lib:tok",
+            )
+        assert v1_err.value.reason == "legacy_reference_refused"
+
+        with pytest.raises(NemaloHandoffError) as bad_ref:
+            _build_nemalo_read_argv(
+                "nemalo",
+                lib,
+                _ASSET,
+                unit=1,
+                text_offset=None,
+                max_bytes=512,
+                representation="pdf-layout/1",
+                evidence_reference="badprefix:tok",
+            )
+        assert bad_ref.value.reason == "invalid_reference"
+
+    def test_run_nemalo_content_read_verifies_request_response_binding_and_stale(self, tmp_path: Path, monkeypatch):
+        from types import SimpleNamespace
+
+        lib = tmp_path / "lib"
+        lib.mkdir()
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/nemalo")
+
+        # Ambiguous replay without explicit unit or representation fails before subprocess execution
+        with pytest.raises(NemaloHandoffError) as missing_unit:
+            run_nemalo_content_read(
+                library_dir=lib,
+                asset_id=_ASSET,
+                representation="pdf-layout/1",
+                evidence_reference="nemaloevidence2:lib123:tok456",
+            )
+        assert missing_unit.value.reason == "ambiguous_selection"
+
+        with pytest.raises(NemaloHandoffError) as missing_rep:
+            run_nemalo_content_read(
+                library_dir=lib,
+                asset_id=_ASSET,
+                unit=1,
+                evidence_reference="nemaloevidence2:lib123:tok456",
+            )
+        assert missing_rep.value.reason == "ambiguous_selection"
+
+        def _pdf_payload(**overrides):
+            base = _sample_evidence_payload(
+                unit=overrides.get("unit", 1),
+                start=overrides.get("start", 12),
+                end=overrides.get("end", 120),
+                reference=overrides.get("reference", "nemaloevidence2:lib123:tok456"),
+                status=overrides.get("status", "complete_range"),
+                stale_binding=overrides.get("stale_binding", ""),
+            )
+            ev = base["evidence"]
+            ev["metadata"]["format"] = "pdf"
+            ev["metadata"]["asset_id"] = overrides.get("asset_id", _ASSET)
+            ev["locator"]["asset_id"] = overrides.get("asset_id", _ASSET)
+            ev["extractor"] = "nemalo.pdf.layout/1"
+            ev["representation"] = overrides.get("representation", "pdf-layout/1")
+            ev["selection"] = {
+                "representation": overrides.get("sel_representation", "pdf-layout/1"),
+                "unit": overrides.get("sel_unit", 1),
+                "max_bytes": overrides.get("max_bytes", 512),
+            }
+            return base
+
+        # Exact replay with explicit unit, offset, representation, bounds succeeds
+        seen_argvs: list[list[str]] = []
+
+        def _ok_run(argv, **kwargs):
+            seen_argvs.append(list(argv))
+            return SimpleNamespace(returncode=0, stdout=json.dumps(_pdf_payload()), stderr="")
+
+        monkeypatch.setattr("subprocess.run", _ok_run)
+        result = run_nemalo_content_read(
+            library_dir=lib,
+            asset_id=_ASSET,
+            unit=1,
+            text_offset=12,
+            max_bytes=512,
+            representation="pdf-layout/1",
+            evidence_reference="nemaloevidence2:lib123:tok456",
+        )
+        assert result["evidence"]["locator"]["unit"] == 1
+        assert "--evidence-reference" in seen_argvs[0]
+
+        # Negative mismatch cases + stale reference + nonzero exit raise before retention
+        mismatch_cases = [
+            (_pdf_payload(unit=0, sel_unit=0), 0, "response_unit_mismatch"),
+            (_pdf_payload(start=99), 0, "response_offset_mismatch"),
+            (
+                _pdf_payload(representation="pdf-text/1", sel_representation="pdf-text/1"),
+                0,
+                "response_representation_mismatch",
+            ),
+            (_pdf_payload(max_bytes=256), 0, "response_bounds_mismatch"),
+            (_pdf_payload(reference="nemaloevidence2:lib123:other"), 0, "response_reference_mismatch"),
+            (_pdf_payload(status="stale_reference", stale_binding="selection"), 1, "stale_reference"),
+            (
+                {"schema_version": 1, "status": "error", "error_code": "invalid_cursor", "error_message": "bad cursor"},
+                1,
+                "invalid_cursor",
+            ),
+        ]
+        for payload, rc, expected_reason in mismatch_cases:
+            monkeypatch.setattr(
+                "subprocess.run",
+                lambda *_a, _p=payload, _rc=rc, **_kw: SimpleNamespace(
+                    returncode=_rc, stdout=json.dumps(_p), stderr=""
+                ),
+            )
+            with pytest.raises(NemaloHandoffError) as exc:
+                run_nemalo_content_read(
+                    library_dir=lib,
+                    asset_id=_ASSET,
+                    unit=1,
+                    text_offset=12,
+                    max_bytes=512,
+                    representation="pdf-layout/1",
+                    evidence_reference="nemaloevidence2:lib123:tok456",
+                )
+            assert exc.value.reason == expected_reason
+
+    def test_cli_provenance_modes_refuses_missing_unit_and_dedups_pdf_representations(
+        self, tmp_path: Path, monkeypatch
+    ):
+        from types import SimpleNamespace
+
+        exp_dir = _make_expert(tmp_path, monkeypatch, name="PDF Scholar")
+        lib = tmp_path / "lib"
+        lib.mkdir()
+        runner = CliRunner()
+
+        # 1. Missing --unit on live read refused cleanly with zero corpus writes
+        missing_res = runner.invoke(
+            cli, ["expert", "retain-nemalo", "PDF Scholar", "--library", str(lib), "--asset", _ASSET]
+        )
+        assert missing_res.exit_code != 0
+        assert "Explicit --unit is required" in missing_res.output
+        assert len(CorpusStore("PDF Scholar", storage_dir=exp_dir / "corpus").active_entries()) == 0
+
+        # 2. --from-json stays strictly distinct from live verification even if input says verified
+        json_ev = _sample_evidence_payload(unit=1)
+        json_ev["evidence"]["metadata"]["byte_status"] = "verified"
+        ev_file = tmp_path / "ev_verified_claim.json"
+        ev_file.write_text(json.dumps(json_ev), encoding="utf-8")
+        res_json = runner.invoke(cli, ["expert", "retain-nemalo", "PDF Scholar", "--from-json", str(ev_file), "--json"])
+        assert res_json.exit_code == 0, res_json.output
+        receipt_json = json.loads(res_json.output)
+        assert receipt_json["provenance_mode"] == "from_json"
+        assert receipt_json["live_bytes_verified"] is False
+        assert receipt_json["byte_status"] == "not_revalidated"
+
+        # 3. Live read (pdf-text/1) and live replay (pdf-layout/1) from same work
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/nemalo")
+
+        def _make_pdf_ev(rep: str, text: str) -> dict:
+            ev = _sample_evidence_payload(
+                unit=1, start=0, end=len(text), quotation=text, reference="nemaloevidence2:lib123:pdf1"
+            )
+            ev["evidence"]["metadata"]["format"] = "pdf"
+            ev["evidence"]["extractor"] = f"nemalo.{rep.replace('/', '.')}"
+            ev["evidence"]["representation"] = rep
+            ev["evidence"]["selection"] = {"representation": rep, "unit": 1, "max_bytes": 512}
+            return ev
+
+        live_text = _make_pdf_ev(
+            "pdf-text/1", "PageTwoMarker pdf-text stream excerpt from the synthetic two-page PDF fixture."
+        )
+        live_layout = _make_pdf_ev(
+            "pdf-layout/1", "PageTwoMarker pdf-layout structured block excerpt from the synthetic two-page PDF fixture."
+        )
+
+        monkeypatch.setattr(
+            "subprocess.run", lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=json.dumps(live_text), stderr="")
+        )
+        res_live = runner.invoke(
+            cli,
+            [
+                "expert",
+                "retain-nemalo",
+                "PDF Scholar",
+                "--library",
+                str(lib),
+                "--asset",
+                _ASSET,
+                "--unit",
+                "1",
+                "--max-bytes",
+                "512",
+                "--representation",
+                "pdf-text/1",
+                "--json",
+            ],
+        )
+        assert res_live.exit_code == 0, res_live.output
+        receipt_live = json.loads(res_live.output)
+        assert receipt_live["provenance_mode"] == "live_read"
+        assert receipt_live["live_bytes_verified"] is True
+        assert receipt_live["independent_corroboration_count_increment"] == 0  # same work as json_ev above
+
+        monkeypatch.setattr(
+            "subprocess.run",
+            lambda *_a, **_kw: SimpleNamespace(returncode=0, stdout=json.dumps(live_layout), stderr=""),
+        )
+        res_replay = runner.invoke(
+            cli,
+            [
+                "expert",
+                "retain-nemalo",
+                "PDF Scholar",
+                "--library",
+                str(lib),
+                "--asset",
+                _ASSET,
+                "--unit",
+                "1",
+                "--max-bytes",
+                "512",
+                "--representation",
+                "pdf-layout/1",
+                "--evidence-reference",
+                "nemaloevidence2:lib123:pdf1",
+                "--json",
+            ],
+        )
+        assert res_replay.exit_code == 0, res_replay.output
+        receipt_replay = json.loads(res_replay.output)
+        assert receipt_replay["provenance_mode"] == "live_replay"
+        assert receipt_replay["live_bytes_verified"] is True
+        assert receipt_replay["independent_corroboration_count_increment"] == 0
+        assert len(CorpusStore("PDF Scholar", storage_dir=exp_dir / "corpus").distinct_origins()) == 1

@@ -34,7 +34,9 @@ MAX_NEMALO_QUOTATION_BYTES = 65_536
 _ASSET_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SUPPORTED_READ_STATUSES = frozenset({"complete_range", "partial_range", "ok", ""})
+_PROVENANCE_MODES = frozenset({"from_json", "live_read", "live_replay"})
 _DEFAULT_NEMALO_TIMEOUT_S = 30.0
+_UNSET_UNIT: Any = object()
 
 
 class NemaloHandoffError(ValueError):
@@ -194,18 +196,19 @@ def _check_outer_result_status(payload: Mapping[str, Any]) -> Mapping[str, Any]:
     )
 
 
-def _validate_reference_token(ref: str, *, allow_v1_reference: bool) -> None:
-    if not ref:
+def _validate_reference_token(ref: str, *, allow_v1_reference: bool = False) -> str:
+    cleaned = str(ref or "").strip()
+    if not cleaned:
         raise NemaloHandoffError("Nemalo evidence missing portable evidence reference", reason="missing_reference")
-    if ref.startswith("nemaloevidence2:"):
-        return
-    if ref.startswith("nemaloevidence1:"):
+    if cleaned.startswith("nemaloevidence2:"):
+        return cleaned
+    if cleaned.startswith("nemaloevidence1:"):
         if not allow_v1_reference:
             raise NemaloHandoffError(
                 "Legacy nemaloevidence1: reference is path-bound and rejected by default; replay with nemaloevidence2:",
                 reason="legacy_reference_refused",
             )
-        return
+        return cleaned
     raise NemaloHandoffError(
         "Unsupported Nemalo reference prefix; expected nemaloevidence2:", reason="invalid_reference"
     )
@@ -329,6 +332,51 @@ def _validate_cli_flag_value(value: str, *, field: str) -> str:
     return cleaned
 
 
+def _require_non_negative_int(value: Any, *, field: str, reason: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise NemaloHandoffError(f"{field} must be a non-negative integer", reason=reason)
+    return value
+
+
+def _validate_selection_args(
+    *,
+    unit: Any,
+    text_offset: int | None,
+    max_bytes: int,
+    representation: str | None,
+    evidence_reference: str | None,
+) -> int:
+    if evidence_reference is not None and str(evidence_reference).strip():
+        if unit is _UNSET_UNIT or unit is None:
+            raise NemaloHandoffError(
+                "Evidence-reference replay requires an explicit --unit matching the original selection",
+                reason="ambiguous_selection",
+            )
+        if not (representation or "").strip():
+            raise NemaloHandoffError(
+                "Evidence-reference replay requires an explicit --representation matching the original selection",
+                reason="ambiguous_selection",
+            )
+    if unit is None:
+        raise NemaloHandoffError(
+            "Explicit non-negative integer unit is required; refusing broad or ambiguous read",
+            reason="ambiguous_selection",
+        )
+    resolved_unit = (
+        0 if unit is _UNSET_UNIT else _require_non_negative_int(unit, field="unit", reason="invalid_selection")
+    )
+    if text_offset is not None:
+        _require_non_negative_int(text_offset, field="text_offset", reason="invalid_selection")
+    if (
+        isinstance(max_bytes, bool)
+        or not isinstance(max_bytes, int)
+        or max_bytes < 4
+        or max_bytes > MAX_NEMALO_QUOTATION_BYTES
+    ):
+        raise NemaloHandoffError("max_bytes must be within 4..65536", reason="invalid_bounds")
+    return resolved_unit
+
+
 def _build_nemalo_read_argv(
     resolved_bin: str,
     library_dir: Path,
@@ -339,6 +387,7 @@ def _build_nemalo_read_argv(
     max_bytes: int,
     representation: str | None,
     evidence_reference: str | None,
+    allow_v1_reference: bool = False,
 ) -> list[str]:
     lib_arg = _validate_cli_flag_value(str(library_dir), field="library_dir")
     argv = [
@@ -350,42 +399,126 @@ def _build_nemalo_read_argv(
         lib_arg,
         "--asset",
         asset_id,
+        "--unit",
+        str(unit),
         "--max-bytes",
         str(max_bytes),
         "--evidence",
         "--json",
     ]
-    if evidence_reference:
-        validated_ref = _validate_cli_flag_value(
-            _validate_reference_token(evidence_reference), field="evidence_reference"
-        )
-        argv.extend(["--evidence-reference", validated_ref])
-    else:
-        argv.extend(["--unit", str(unit)])
-        if text_offset is not None:
-            argv.extend(["--text-offset", str(text_offset)])
+    if text_offset is not None:
+        argv.extend(["--text-offset", str(text_offset)])
     if representation:
         argv.extend(["--representation", _validate_cli_flag_value(representation, field="representation")])
+    if evidence_reference:
+        validated_token = _validate_reference_token(evidence_reference, allow_v1_reference=allow_v1_reference)
+        argv.extend(["--evidence-reference", _validate_cli_flag_value(validated_token, field="evidence_reference")])
     return argv
+
+
+def _check_subprocess_result(completed: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    raw_out = (completed.stdout or "").strip()
+    if not raw_out:
+        detail = (completed.stderr or "").strip()[:200]
+        raise NemaloHandoffError(
+            f"nemalo exited {completed.returncode} with empty stdout: {detail}",
+            reason="nemalo_exec_failed",
+        )
+    try:
+        data = json.loads(raw_out)
+    except json.JSONDecodeError as exc:
+        raise NemaloHandoffError("nemalo returned malformed JSON", reason="malformed_output") from exc
+    if not isinstance(data, dict):
+        raise NemaloHandoffError("nemalo output must be a JSON object", reason="malformed_output")
+
+    unwrapped = _unwrap_cli_envelope(data)
+    if str(unwrapped.get("status") or "").strip().lower() == "stale_reference":
+        binding = str(unwrapped.get("stale_binding") or "unknown")
+        raise NemaloHandoffError(
+            f"Nemalo returned stale_reference (stale_binding={binding}); zero quotation retained",
+            reason="stale_reference",
+            stale_binding=binding,
+        )
+    if str(data.get("status") or "").strip().lower() == "error":
+        code = str(data.get("error_code") or "nemalo_exec_failed").strip()
+        msg = str(data.get("error_message") or data.get("error") or f"nemalo exited {completed.returncode}")
+        raise NemaloHandoffError(f"nemalo returned error ({code}): {msg}", reason=code)
+    if completed.returncode != 0:
+        detail = (completed.stderr or "").strip()[:200]
+        raise NemaloHandoffError(
+            f"nemalo exited {completed.returncode}: {detail}",
+            reason="nemalo_exec_failed",
+        )
+    return data
+
+
+def _verify_response_matches_request(
+    parsed: ParsedNemaloEvidence,
+    *,
+    asset_id: str,
+    unit: int,
+    text_offset: int | None,
+    max_bytes: int,
+    representation: str | None,
+    evidence_reference: str | None,
+) -> None:
+    if parsed.asset_id != asset_id:
+        raise NemaloHandoffError(
+            "Nemalo returned asset_id did not match requested asset_id", reason="response_asset_mismatch"
+        )
+    if parsed.locator.get("unit") != unit:
+        raise NemaloHandoffError(
+            "Nemalo returned locator unit did not match requested unit", reason="response_unit_mismatch"
+        )
+    if "unit" in parsed.selection and int(parsed.selection["unit"]) != unit:
+        raise NemaloHandoffError(
+            "Nemalo returned selection unit did not match requested unit", reason="response_unit_mismatch"
+        )
+    if text_offset is not None and parsed.locator.get("start") != text_offset:
+        raise NemaloHandoffError(
+            "Nemalo returned start offset did not match requested text_offset", reason="response_offset_mismatch"
+        )
+    if representation:
+        rep_sel = parsed.selection.get("representation")
+        if parsed.representation != representation or (rep_sel and str(rep_sel) != representation):
+            raise NemaloHandoffError(
+                "Nemalo returned representation did not match requested representation",
+                reason="response_representation_mismatch",
+            )
+    if parsed.selection.get("max_bytes") is not None and int(parsed.selection["max_bytes"]) != max_bytes:
+        raise NemaloHandoffError(
+            "Nemalo returned max_bytes did not match requested bound", reason="response_bounds_mismatch"
+        )
+    if evidence_reference and parsed.reference != evidence_reference.strip():
+        raise NemaloHandoffError(
+            "Nemalo returned evidence reference did not match requested replay reference",
+            reason="response_reference_mismatch",
+        )
 
 
 def run_nemalo_content_read(
     *,
     library_dir: Path,
     asset_id: str,
-    unit: int = 0,
+    unit: int | None = _UNSET_UNIT,
     text_offset: int | None = None,
     max_bytes: int = 4096,
     representation: str | None = None,
     evidence_reference: str | None = None,
+    allow_v1_reference: bool = False,
     executable: str | None = None,
     timeout_seconds: float = _DEFAULT_NEMALO_TIMEOUT_S,
 ) -> dict[str, Any]:
     """Invoke local installed ``nemalo content read --evidence --json`` cleanly with zero shell."""
     if not _ASSET_ID_RE.match(asset_id):
         raise NemaloHandoffError("--asset must be sha256:<64 lowercase hex>", reason="invalid_asset_id")
-    if max_bytes < 4 or max_bytes > MAX_NEMALO_QUOTATION_BYTES:
-        raise NemaloHandoffError("max_bytes must be within 4..65536", reason="invalid_bounds")
+    resolved_unit = _validate_selection_args(
+        unit=unit,
+        text_offset=text_offset,
+        max_bytes=max_bytes,
+        representation=representation,
+        evidence_reference=evidence_reference,
+    )
     if library_dir.is_symlink() or not library_dir.is_dir():
         raise NemaloHandoffError(
             "Nemalo library directory must be an existing non-symlink directory", reason="invalid_library"
@@ -399,11 +532,12 @@ def run_nemalo_content_read(
         resolved_bin,
         library_dir,
         asset_id,
-        unit=unit,
+        unit=resolved_unit,
         text_offset=text_offset,
         max_bytes=max_bytes,
         representation=representation,
         evidence_reference=evidence_reference,
+        allow_v1_reference=allow_v1_reference,
     )
 
     try:
@@ -418,19 +552,17 @@ def run_nemalo_content_read(
     except (OSError, subprocess.SubprocessError) as exc:
         raise NemaloHandoffError(f"Failed executing nemalo content read: {exc}", reason="nemalo_exec_failed") from exc
 
-    raw_out = (completed.stdout or "").strip()
-    if not raw_out:
-        detail = (completed.stderr or "").strip()[:200]
-        raise NemaloHandoffError(
-            f"nemalo exited {completed.returncode} with empty stdout: {detail}",
-            reason="nemalo_exec_failed",
-        )
-    try:
-        data = json.loads(raw_out)
-    except json.JSONDecodeError as exc:
-        raise NemaloHandoffError("nemalo returned malformed JSON", reason="malformed_output") from exc
-    if not isinstance(data, dict):
-        raise NemaloHandoffError("nemalo output must be a JSON object", reason="malformed_output")
+    data = _check_subprocess_result(completed)
+    parsed = parse_nemalo_evidence_payload(data, allow_v1_reference=allow_v1_reference)
+    _verify_response_matches_request(
+        parsed,
+        asset_id=asset_id,
+        unit=resolved_unit,
+        text_offset=text_offset,
+        max_bytes=max_bytes,
+        representation=representation,
+        evidence_reference=evidence_reference,
+    )
     return data
 
 
@@ -465,12 +597,20 @@ def retain_nemalo_evidence(
     trust_class: str = "secondary",
     allow_v1_reference: bool = False,
     byte_revalidated: bool = True,
+    provenance_mode: str = "from_json",
 ) -> dict[str, Any]:
     """Retain one validated bounded Nemalo excerpt into an expert's CorpusStore ($0)."""
+    if provenance_mode not in _PROVENANCE_MODES:
+        raise NemaloHandoffError(
+            f"Invalid provenance_mode {provenance_mode!r}; expected one of {sorted(_PROVENANCE_MODES)}",
+            reason="invalid_provenance_mode",
+        )
+    effective_byte_revalidated = False if provenance_mode == "from_json" else bool(byte_revalidated)
+    live_bytes_verified = provenance_mode in {"live_read", "live_replay"} and effective_byte_revalidated
     parsed = parse_nemalo_evidence_payload(
         payload,
         allow_v1_reference=allow_v1_reference,
-        byte_revalidated=byte_revalidated,
+        byte_revalidated=effective_byte_revalidated,
     )
     expert_dir = canonical_expert_dir(expert_name)
     store = corpus or CorpusStore(expert_name, storage_dir=expert_dir / "corpus")
@@ -489,10 +629,19 @@ def retain_nemalo_evidence(
         fetched_at=datetime.now(UTC).isoformat(),
     )
 
+    note_by_mode = {
+        "from_json": "Imported from caller-supplied JSON envelope only; live source bytes were not re-verified during retention.",
+        "live_read": "Verified via live nemalo content read --evidence against the selected asset range; metadata byte_status reflects journal status separately.",
+        "live_replay": "Verified via exact nemalo --evidence-reference replay bound to the requested unit, offset, representation, and byte cap.",
+    }
+
     receipt: dict[str, Any] = {
         "schema_version": NEMALO_HANDOFF_RECEIPT_SCHEMA_VERSION,
         "expert": expert_name,
         "cost_usd": 0.0,
+        "provenance_mode": provenance_mode,
+        "live_bytes_verified": live_bytes_verified,
+        "verification_note": note_by_mode[provenance_mode],
         "was_new_entry": was_new,
         "corpus_sha256": entry.sha256,
         "same_work_dedup_key": parsed.same_work_dedup_key,
@@ -542,7 +691,9 @@ def retain_nemalo_from_sequences(
             max_bytes=max_bytes,
             executable=executable,
         )
-        receipts.append(retain_nemalo_evidence(expert_name, payload, trust_class=trust_class))
+        receipts.append(
+            retain_nemalo_evidence(expert_name, payload, trust_class=trust_class, provenance_mode="live_read")
+        )
     return receipts
 
 
