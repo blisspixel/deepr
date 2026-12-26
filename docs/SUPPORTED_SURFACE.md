@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.32 current main, 2026-12-22. This document defines what users and host
+Status: v2.51.33 current main, 2026-12-25. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -16,7 +16,13 @@ remain planning/offline contracts (`docs/design/post-quantum-release-and-transpo
 `src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`)
 tested exclusively with disposable keys (`#488`).
 
-**Unreleased local specialist waves (#468, #474-#482, #484).** Adds exact-ID scholarly
+**v2.51.33 highlights.** Ships local specialist quality and lifecycle reliability
+across Waves 0-3 (`#466`-`#468`, `#471`, `#474`-`#484`), bounded `ROADMAP.md`
+decision-entrypoint navigation with full archive in `docs/roadmap/HISTORY.md`
+(`#490`), fail-closed Brave offline mock verification (`#470`,
+`LIVE_BRAVE_DISCOVERY_ENABLED = False`), and offline disposable-key post-quantum
+release verification and confidential transport classification (`#488`,
+`PRODUCTION_PQ_SIGNING_ENABLED = False`). Adds exact-ID scholarly
 alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,
 `scholarly_resolver`, `corpus_content_quality`, per-arm search quotas),
 formation failure diagnostics + `--retry-resumable` (`formation_diagnostics`),
