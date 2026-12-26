@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.34 current main, 2026-12-25. This document defines what users and host
+Status: v2.51.35 current main, 2026-12-26. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -15,6 +15,27 @@ manifest verification and confidential hybrid-KEX transport classification
 remain planning/offline contracts (`docs/design/post-quantum-release-and-transport.md`,
 `src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`)
 tested exclusively with disposable keys (`#488`).
+
+**v2.51.35 highlights.** Ships the closed-loop practitioner and native local
+runtime improvements across PRs `#499`-`#502` and Wave 3 demo/documentation polish:
+adds the deterministic 7-layer `$0` practitioner context compiler
+(`deepr.experts.consult_enrichment`), unified native `llama.cpp` runtime resolution
+(`DEEPR_LLAMA_CPP_LAUNCH_RECEIPT`, `deepr capacity pin-llama-cpp`, strict JSON
+schema `brief_json_schema`, and `cache_prompt: true` prefix reuse) in `#499`; fixes
+exact `nemaloevidence2:` live replay and explicit `--unit` / `--text-offset` binding
+qualified against published `nemalo v0.6.0` (`#498`, `#500`); aligns
+`skills/deepr-research` and packaged Agent Plugin skills with live
+`SkillCapabilityProjection` (`#497`, `#501`); adds outcome-grounded reflection and
+review-gated draft playbooks (`deepr expert reflect-outcomes`), grounded brief
+promotion into canonical TKG beliefs and typed `contradicts` / `supports` edges
+(`deepr expert promote-beliefs`), and continuous Nemalo `operations_sequence` library
+watch and read-only public source discovery (`deepr expert sync-nemalo`,
+`deepr expert discover-nemalo`) verified end-to-end at `$0.00` on a 24 GiB GPU
+running `Qwen4-35B-A3B` (`UD-IQ4_XS`) in `#502`; and upgrades `scripts/create_demo_experts.py`
+plus the `assets/` dashboard and CLI walkthrough screenshots to showcase full v2
+practitioner state at `$0.00`. See
+[Qwen4 practitioner ablation (2026-12-26)](validation/qwen4-35b-practitioner-ablation-2026-12-26.md)
+and [Nemalo v0.6.0 PDF validation (2026-12-26)](validation/nemalo-v060-pdf-evidence-2026-12-26.md).
 
 **v2.51.34 highlights.** Hardens Waves 0-3 + follow-up PRs across 24 source
 modules (`#494`) for Windows PID path attestation, PQ pre-release downgrade/NaN/revocation
