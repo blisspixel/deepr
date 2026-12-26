@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.34-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.34)
+[![Version](https://img.shields.io/badge/version-2.51.35-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.35)
 
 **Persistent domain experts backed by verifiable evidence, change history, and `$0` local inference.**
 
@@ -17,16 +17,17 @@ entire loop at **`$0` marginal cost on owned local models** with hard fail-close
 spend ceilings.
 
 <p align="center">
-  <img src="assets/expert-hub.png" width="100%" alt="Deepr Expert Hub showing a working roster of 49 experts, 25 of them flagship, each card exposing positions, studied findings, retained sources, and recorded stance shifts" />
+  <img src="assets/expert-hub.png" width="100%" alt="Deepr Expert Hub showing three isolated $0 demo domain specialists (Ledger, Meridian, and Keel), each displaying grounded positions, studied findings, retained sources, and recorded perspective shifts" />
 </p>
 
-The pictured roster is one operator's local working set (49 experts, 25
-flagship), showing positions, studied findings, retained source counts, and
-recorded stance shifts from durable state. It is not a clean-install default
-and not proof of improved judgment; `deepr expert health` grades thin state
-honestly, and reports, digests, and linked wikis remain regenerable views of
-structured expert state. See the
-[validation record](docs/validation/local-workflows-2026-09-05.md) and
+The pictured roster shows the isolated `$0` demo fleet (`3` seeded experts:
+`Ledger` in Behavioral Economics, `Meridian` in Climate Science, and `Keel` in
+Rust Systems Programming), displaying grounded positions, studied findings,
+retained sources, and recorded perspective shifts while portraits stay absent
+until explicitly confirmed. It is synthetic demo state rather than proof of
+improved judgment; `deepr expert health` grades thin state honestly, and reports,
+digests, and linked wikis remain regenerable views of structured expert state.
+See the [validation record](docs/validation/local-workflows-2026-09-05.md) and
 [living-expertise criteria](docs/plans/living-expertise.md).
 
 ---
@@ -136,13 +137,17 @@ Audit (optional $0 checks):
 | --- | --- |
 | `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`), pass `--retry-resumable`, and inspect progress |
 | `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
-| `deepr expert retain-nemalo NAME --from-json FILE` | Import validated `nemalo-evidence/1` excerpts at `$0` with SHA-256 and `not_revalidated` provenance |
+| `deepr expert retain-nemalo NAME --unit N` / `--from-json FILE` | Retain verified `nemalo-evidence/1` or `nemaloevidence2:` PDF/text excerpts with explicit `--unit` and `not_revalidated` provenance (`$0`) |
+| `deepr expert sync-nemalo NAME --library DIR` | Watch a local Nemalo library by `operations_sequence`, detect stale refs, and retain bounded excerpts with `--apply` (`$0`) |
+| `deepr expert discover-nemalo NAME QUERY` | Read-only `nemalo search` across `openalex`/`europepmc`/`archive`/`openlibrary` flagging works already in corpus (zero downloads) |
+| `deepr expert promote-beliefs NAME [--apply]` | Preview or commit strictly grounded, falsifiable brief positions and `contradicts`/`supports` edges into canonical TKG (`$0`) |
+| `deepr expert reflect-outcomes NAME [--stage-playbooks]` | Link active failed/mixed operator outcomes to belief alerts and stage non-executable `draft` playbooks (`$0`) |
 | `deepr expert profile NAME --preview` / `--milestone` | Preview or reflect optional specialist identity once usable research exists (`--decline` to opt out) |
 | `deepr expert portrait NAME --preview` / `--provider local_cli` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
 | `deepr expert discover QUERY` | Search local specialists by declared domain, scope, evidence, and deliverable count at `$0` (read-only) |
 | `deepr expert brief-handoff NAME --project-id ID` | Deliver origin-scoped durable base expertise across projects with zero leakage of private markers (`$0`) |
 | `deepr expert scholarly-lookup IDENTIFIER` | Resolve exact DOI, arXiv, PubMed, or Semantic Scholar identifiers across Crossref, arXiv, and Europe PMC (`$0`) |
-| `deepr capacity readiness` / `smoke-text` / `smoke-image` | Separate local text, image, and native `llama.cpp` readiness checks and `$0` smoke probes |
+| `deepr capacity readiness` / `pin-llama-cpp` / `smoke-text` | Separate local text/image readiness, pin native single-model `llama-server` SHA-256 receipts, and run `$0` smoke probes |
 | `deepr fleet campaign-status --manifest FILE` | Fold multi-wave specialist lanes into one read-only `deepr-campaign-receipt-v1` handoff |
 | `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
 | `deepr expert brief --delta` | Update only positions whose underlying retained sources changed, recording `REASON_RETIRED` history |
@@ -272,7 +277,8 @@ or tied experiments alongside wins:
 - **Citation & groundedness trials:** [Consult Sentence Citations (2026-12-22)](docs/validation/consult-sentence-citations-2026-12-22.md) - Granite Guardian scored `1.0000` (`50/50`) on synthetic checks and `0.6800` on HaluBench-100 with a `52.94%` false-support rate, keeping citation checks advisory.
 - **Returning team & learning trials:** [Returning Teams & Evidence (2026-12-22)](docs/validation/returning-teams-learning-and-evidence-2026-12-22.md) and [Two-Specialist Trial (2026-12-17)](docs/validation/returning-specialists-2026-12-17.md) - focused single-context reading stayed equal on blind quality at lower token/call cost, so focused remains the default while multi-specialist evidence continues.
 - **Correction & raw-context trials:** [Correction & Context Trials (2026-12-19)](docs/validation/correction-and-context-trials-2026-12-19.md) - retained corrections reached answers before restudy, and retained passages outperformed extracted claims alone.
-- **Local `Qwen4-35B-A3B` hardware validation:** [Qwen4 Local Specialist Validation (2026-12-25)](docs/validation/qwen4-local-specialist-validation-2026-12-25.md) - attended `$0.00` RTX 4090 run across pinned 2-shard `llama_cpp` admission, `loadable -> exercised` smoke transition, specialist formation (`20` findings, `6` positions, `48` edges), TKG memory separation, discovery, scoped handoff, and bounded consultation (`0` leaked private markers).
+- **Local `Qwen4-35B-A3B` practitioner ablation & validation:** [Qwen4 Practitioner Ablation (2026-12-26)](docs/validation/qwen4-35b-practitioner-ablation-2026-12-26.md) and [Qwen4 Local Specialist Validation (2026-12-25)](docs/validation/qwen4-local-specialist-validation-2026-12-25.md) - `$0.00` RTX 4090 runs verifying pinned 2-shard `llama_cpp` admission, `brief_json_schema` (`3/3` grounded falsifiable positions at `114.16 tok/s`), TKG belief/edge promotion, failed-outcome reflection + playbook approval, 7-layer practitioner consult recall, and warm KV slot reuse (`2,079 -> 29` evaluated prompt tokens at `131.02 tok/s`).
+- **Nemalo `v0.6.0` exact PDF binding validation:** [Nemalo v0.6.0 PDF Evidence Validation (2026-12-26)](docs/validation/nemalo-v060-pdf-evidence-2026-12-26.md) - `$0.00` verification of `nemaloevidence2:` replay, explicit `--unit`/`--text-offset` binding, `pdf-layout/1` vs `pdf-text/1` same-work deduplication, and non-zero invalid-cursor rejection.
 
 Current consultation defaults to stored expert state, with an experimental
 opt-in Python preparation slice (`--prepare-python`). Upcoming milestones in the

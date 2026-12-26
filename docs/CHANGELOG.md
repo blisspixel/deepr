@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.35] - 2026-12-26
+
+### Added
+
+- Deterministic 7-layer practitioner context compiler (`src/deepr/experts/consult_enrichment.py`)
+  wiring approved procedural playbooks with counterexamples, active operator outcomes,
+  canonical perspective shifts, belief-graph neighborhoods, self-identified limits, and
+  standing orientation into live consultation context (`consult_context.py`,
+  `consult_prompt.py`, `briefed_perspective.py`, `expert_perspective.py`) while keeping
+  frozen S1 preparation hashes intact (`#499`).
+- Unified native `llama.cpp` runtime resolver (`src/deepr/backends/local_backend_resolver.py`,
+  `DEEPR_LLAMA_CPP_LAUNCH_RECEIPT`, `deepr capacity pin-llama-cpp`), `cache_prompt` slot
+  reuse forwarding in `LlamaCppBackend`, and strict JSON schema brief synthesis via
+  `brief_json_schema()` (`#499`).
+- Closed-loop outcome reflection and review-gated playbook drafting
+  (`src/deepr/experts/outcome_learning.py`, `deepr expert reflect-outcomes [--stage-playbooks]`),
+  grounded brief promotion into canonical `BeliefStore` + typed `contradicts`/`supports` edges
+  (`src/deepr/experts/tkg_promotion.py`, `deepr expert promote-beliefs [--apply]`), and
+  continuous Nemalo `operations_sequence` library watching + read-only public source discovery
+  (`src/deepr/experts/nemalo_watch.py`, `deepr expert sync-nemalo`,
+  `deepr expert discover-nemalo`) via modular `expert_learning_cmd.py` and
+  `expert_command_registry.py` (`#502`).
+- Live skill capability projection (`src/deepr/skills/capability_projection.py`) deriving skill
+  boundary conformance directly from `DEEPR_VERSION`, `V1_READ_ONLY_TOOLS`, and
+  `auto_routable_adapters()` (`#497`, `#501`).
+
+### Fixed
+
+- Preserved validated `nemaloevidence2:` tokens in `src/deepr/experts/nemalo_handoff.py`,
+  required explicit `--unit` and `--representation` on live reads/replays (adding
+  `--text-offset`), separated `provenance_mode` (`from_json`, `live_read`, `live_replay`)
+  with `live_bytes_verified` and `byte_status: "not_revalidated"`, and verified offline
+  against published `nemalo v0.6.0` (`#498`, `#500`,
+  `docs/validation/nemalo-v060-pdf-evidence-2026-12-26.md`).
+- Aligned `skills/deepr-research/` command docs (`SKILL.md`, `commands/*.md`,
+  `references/*.md`) with the 4 authority tiers and live capacity posture (`#497`, `#501`).
+- Validated combined Wave 1 + Wave 2 practitioner loop end-to-end at `$0.00` on a 24 GiB
+  GPU running `Qwen4-35B-A3B` (`UD-IQ4_XS`): `3/3` grounded falsifiable brief positions under
+  `brief_json_schema`, `3` TKG beliefs + `2` edges promoted, `Incident INC-412` outcome
+  reflection & playbook approval, and warm KV slot reuse (`2,079 -> 29` evaluated prompt
+  tokens, `131.02 tok/s`) in `docs/validation/qwen4-35b-practitioner-ablation-2026-12-26.md`.
+
+### Documentation & UI
+
+- Upgraded `scripts/create_demo_experts.py` (with idempotent `$0.00` regression test
+  `tests/unit/test_web/test_create_demo_experts.py`) to populate canonical v2 practitioner
+  layers (`CorpusStore`, `StudyResult`, `ExpertBrief`, `EvidenceGraph`, TKG `BeliefStore`,
+  operator outcomes, reviewed playbooks, `self.json` perspective shifts, and linked Markdown
+  views), regenerated `assets/cli-demo.png` and all 11 dark-theme `1440x900` `assets/*.png`
+  screenshots after passing light/dark theme QA at `$0.00`, and updated `README.md`,
+  `ROADMAP.md`, `docs/SUPPORTED_SURFACE.md`, and `docs/security/THREAT_MODEL.md` for `2.51.35`.
+
 ## [2.51.34] - 2026-12-25
 
 ### Security
