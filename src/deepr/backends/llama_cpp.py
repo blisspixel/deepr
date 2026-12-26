@@ -282,6 +282,7 @@ class LlamaCppBackend:
             "stream": False,
             "temperature": temperature,
             "max_tokens": int(extra.get("max_tokens") or self.max_tokens),
+            "cache_prompt": bool(extra.get("cache_prompt", True)),
         }
         if isinstance(extra.get("seed"), int) and not isinstance(extra.get("seed"), bool):
             body["seed"] = int(extra["seed"])

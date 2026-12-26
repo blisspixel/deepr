@@ -195,9 +195,38 @@ def build_synthesis_backend(
         raise ConsultBackendError("API provider/model overrides are only valid for synthesis_backend='api'.")
 
     if use_local:
+        from deepr.backends.llama_cpp_admission import LlamaCppAdmissionError
+        from deepr.backends.local_backend_resolver import (
+            make_llama_cpp_consult_client,
+            resolve_llama_cpp_runtime,
+        )
+        from deepr.experts.semantic_model_gate import _mark_zero_dollar_client
+
+        try:
+            pinned = resolve_llama_cpp_runtime()
+        except LlamaCppAdmissionError as exc:
+            raise ConsultBackendError(f"Pinned llama.cpp admission refused ({exc.reason}): {exc}") from exc
+        if pinned is not None:
+            pinned_model = pinned.receipt.model_id
+            if local_model and local_model.strip() and local_model.strip() != pinned_model:
+                raise ConsultBackendError(
+                    f"Requested local model {local_model.strip()!r} does not match pinned llama.cpp launch "
+                    f"receipt model {pinned_model!r}."
+                )
+            consult_client = make_llama_cpp_consult_client(pinned)
+            return ConsultSynthesisBackend(
+                client=_mark_zero_dollar_client(consult_client, capacity_source="local"),
+                model=pinned_model,
+                provider="local",
+                allow_live_fallback=False,
+                note=(
+                    f"$0 native llama.cpp synthesis ({pinned_model}, "
+                    f"ctx={pinned.receipt.context_tokens}); live metered expert fallback disabled"
+                ),
+            )
+
         from deepr.backends.local import default_local_model
         from deepr.experts.investigation.ollama_backend import NativeOllamaInvestigationBackend
-        from deepr.experts.semantic_model_gate import _mark_zero_dollar_client
 
         model = local_model or default_local_model()
         if not model:
@@ -222,6 +251,26 @@ def build_synthesis_backend(
 
 async def resolve_consult_local_model(experts: list[str], explicit_model: str | None) -> tuple[str | None, str]:
     """Resolve one named profile read-only within the host transaction deadline."""
+    from deepr.backends.llama_cpp_admission import LlamaCppAdmissionError
+    from deepr.backends.local_backend_resolver import (
+        resolve_launch_receipt_path,
+        resolve_llama_cpp_runtime,
+    )
+
+    if resolve_launch_receipt_path() is not None:
+        try:
+            pinned = await asyncio.to_thread(resolve_llama_cpp_runtime)
+        except LlamaCppAdmissionError as exc:
+            raise ConsultBackendError(f"Pinned llama.cpp admission refused ({exc.reason}): {exc}") from exc
+        if pinned is not None:
+            pinned_model = pinned.receipt.model_id
+            if explicit_model and explicit_model.strip() and explicit_model.strip() != pinned_model:
+                raise ConsultBackendError(
+                    f"Requested local model {explicit_model.strip()!r} does not match pinned llama.cpp launch "
+                    f"receipt model {pinned_model!r}."
+                )
+            return pinned_model, f"pinned llama.cpp launch receipt: {pinned.receipt_path.name}"
+
     from deepr.backends.local import resolve_local_maintenance_model_async
     from deepr.experts.formation import successful_formation_model
     from deepr.experts.profile import ExpertStore

@@ -86,6 +86,7 @@ def _build_context(expert_name: str, question: str) -> Any:
         brief=brief,
         result=load_study(part_in(directory, "noticed")),
         corpus=corpus,
+        expert_dir=directory,
     )
 
 

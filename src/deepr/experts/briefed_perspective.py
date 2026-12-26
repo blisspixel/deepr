@@ -171,6 +171,7 @@ def load_consult_context(
         corpus=corpus,
         semantic_ranking=semantic_ranking,
         routing_note=routing_note,
+        expert_dir=expert_dir,
     )
     scoped = _PER_POSITION_FRESHNESS.get() if per_position_freshness is None else bool(per_position_freshness)
     verdict_dict, fallback_blocks = _freshness_fallback_blocks(

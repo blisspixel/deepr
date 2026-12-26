@@ -321,6 +321,11 @@ def brief_synthesis_blocks(context: ConsultContext) -> list[PacketBlock]:
                 key="limitations",
             )
         )
+    from deepr.experts.consult_enrichment import render_practitioner_sections
+
+    for section_key, section_text in render_practitioner_sections(context):
+        if section_text:
+            blocks.append(PacketBlock(section_text, key=section_key))
     return blocks
 
 

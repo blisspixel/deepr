@@ -461,3 +461,78 @@ class ExpertBrief:
         if self.freshness_receipt:
             payload["freshness_receipt"] = dict(self.freshness_receipt)
         return payload
+
+
+def brief_json_schema(finding_ids: list[str] | tuple[str, ...] | None = None) -> dict[str, Any]:
+    """Return a JSON Schema matching ``parse_brief`` form constraints only."""
+    ordered_ids = list(dict.fromkeys(str(fid).strip() for fid in (finding_ids or ()) if str(fid).strip()))
+    citation_items: dict[str, Any] = {"type": "string"}
+    if ordered_ids:
+        citation_items["enum"] = ordered_ids
+
+    position_schema: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "question",
+            "stance",
+            "reasoning",
+            "would_change_my_mind",
+            "supported_by",
+            "unresolved_dissent",
+            "confidence_basis",
+            "likelihood",
+            "confidence",
+            "resolution",
+        ],
+        "properties": {
+            "question": {"type": "string"},
+            "stance": {"type": "string"},
+            "reasoning": {"type": "string"},
+            "would_change_my_mind": {"type": "string"},
+            "falsifier_resolution_criterion": {"type": "string"},
+            "falsifier_resolution_date": {"type": "string"},
+            "supported_by": {"type": "array", "items": citation_items},
+            "unresolved_dissent": {"type": "string"},
+            "confidence_basis": {"type": "string"},
+            "likelihood": {"type": "string", "enum": [*LIKELIHOOD_BANDS.keys(), ""]},
+            "confidence": {"type": "string", "enum": [*CONFIDENCE_LEVELS, ""]},
+            "resolution": {"type": "string", "enum": list(RESOLUTIONS)},
+        },
+    }
+
+    anticipated_schema: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["question", "answer"],
+        "properties": {
+            "question": {"type": "string"},
+            "answer": {"type": "string"},
+            "why_asked": {"type": "string"},
+            "supported_by": {"type": "array", "items": citation_items},
+            "weakens_thesis": {"type": "boolean"},
+        },
+    }
+
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["orientation", "positions", "state"],
+        "properties": {
+            "orientation": {"type": "string"},
+            "positions": {"type": "array", "items": position_schema},
+            "state": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["settled", "live", "unknown"],
+                "properties": {
+                    "settled": {"type": "array", "items": {"type": "string"}},
+                    "live": {"type": "array", "items": {"type": "string"}},
+                    "unknown": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+            "key_quantities": {"type": "array", "items": {"type": "string"}},
+            "anticipated_questions": {"type": "array", "items": anticipated_schema},
+            "common_failures": {"type": "array", "items": {"type": "string"}},
+        },
+    }
