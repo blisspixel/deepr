@@ -584,7 +584,7 @@ def _finalize_formation_outcome(run: FormationRun) -> None:
     run.state["failure_missing_fields"] = failure["missing_fields"]
     run.state["failed_chunks"] = failure["failed_chunks"]
     run.state["prior_brief_intact"] = any(
-        Path(k).as_posix().endswith("hold/current.json") and v is not None
+        k.replace("\\", "/").endswith("hold/current.json") and v is not None
         for k, v in (run.state.get("prior_artifacts") or {}).items()
     )
 
