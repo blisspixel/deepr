@@ -10,7 +10,11 @@ is the exception: one pinned no-tool completion after wallet credits and
 `deepr budget authorize openrouter`. Offline design and fail-closed mock
 contract verification for Brave URL discovery (`docs/design/brave-url-discovery.md`,
 `src/deepr/tools/brave_discovery.py`) keep `LIVE_BRAVE_DISCOVERY_ENABLED = False`,
-leaving live Brave Search execution disabled (`#470`).
+leaving live Brave Search execution disabled (`#470`). Post-quantum release
+manifest verification and confidential hybrid-KEX transport classification
+remain planning/offline contracts (`docs/design/post-quantum-release-and-transport.md`,
+`src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`)
+tested exclusively with disposable keys (`#488`).
 
 **Unreleased local specialist waves (#468, #474-#482, #484).** Adds exact-ID scholarly
 alternate-route lookup and XML/PDF quality guards (`scholarly_lookup`,
