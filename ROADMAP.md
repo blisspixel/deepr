@@ -9,11 +9,11 @@
 > superseded status notes, and archived phase plans live in
 > [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
-## Current Status (v2.51.35)
+## Current Status (v2.51.36)
 
 | Scope | Qualified state today | Exact source / evidence | Next gate before promotion |
 | --- | --- | --- | --- |
-| **Current release (`v2.51.35`)** | Immutable tagged CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,350+ unit tests`, `80% minimum threshold`). Adds Wave 1 `$0` practitioner context compilation + native `llama.cpp` runtime resolver (`#499`), exact `nemalo v0.6.0` PDF evidence replay (`#498`, `#500`), live `SkillCapabilityProjection` skill alignment (`#497`, `#501`), Wave 2 closed-loop outcome reflection, TKG belief/edge promotion, and Nemalo library watch/discovery (`#502`) qualified at `$0.00` on `Qwen4-35B-A3B` (`UD-IQ4_XS`), plus Wave 3 v2 practitioner demo state and refreshed dashboard/CLI screenshots. Preserves security hardening (`#494`), Waves 0-3 (`#467`, `#468`, `#471`, `#474`-`#484`), bounded `ROADMAP.md` (`#490`), fail-closed Brave mock contract (`#470`, `LIVE_BRAVE_DISCOVERY_ENABLED = False`), and offline PQ release plan (`#488`, `PRODUCTION_PQ_SIGNING_ENABLED = False`). | [v2.51.35 changelog](docs/CHANGELOG.md#25135---2026-12-26), [Qwen4 practitioner ablation](docs/validation/qwen4-35b-practitioner-ablation-2026-12-26.md), [Nemalo v0.6.0 validation](docs/validation/nemalo-v060-pdf-evidence-2026-12-26.md), [Qwen4 local validation](docs/validation/qwen4-local-specialist-validation-2026-12-25.md), [Dec 25 local waves](docs/validation/local-specialist-waves-2026-12-25.md), [Cross-project reuse](docs/validation/cross-project-specialist-reuse-2026-12-25.md), [History archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`), production PQ key custody (`#488`), and default-on S1 prepared consultation (`v2.52`) stay gated until exit evidence passes. |
+| **Current release (`v2.51.36`)** | Immutable tagged CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,350+ unit tests`, `80% minimum threshold`). Historical excerpts respect recorded belief revisions and editions. Nemalo retention rejects conflicting quotations, avoids profile writes on refused reads and returns structured JSON errors. | [v2.51.36 changelog](docs/CHANGELOG.md#25136---2026-12-28), [Nemalo retention](docs/SUPPORTED_SURFACE.md#nemalo-retention), [historical retrieval](https://github.com/blisspixel/deepr/pull/504), [previous release](docs/CHANGELOG.md#25135---2026-12-26), [history archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`), production PQ key custody (`#488`), and default-on S1 prepared consultation (`v2.52`) stay gated until exit evidence passes. |
 | **Blocked / deferred maintenance (`#335`, `#412`)** | `0` known vulnerabilities (`pip-audit`, `npm audit`). `anthropic 2.25.0` held on `opentelemetry-api`; `typescript 7.x` held on `@typescript-eslint/parser <6.1.0`; optional stdio GHCR image gated behind unset `DEEPR_STDIO_FIRST_TAG`. | [.github/dependabot.yml](.github/dependabot.yml), [Install guide](docs/INSTALL.md#docker-installation-optional) | Upstream dependency compatibility (`#335`) and owner registry visibility/tag decision (`#412`). |
 
 ## Active Release Plan
@@ -139,7 +139,7 @@ docs consistency), and release hygiene.
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as published commit references. Current main is
-v2.51.35. Archival roadmap notes, dated diagnostics, and superseded baselines
+v2.51.36. Archival roadmap notes, dated diagnostics, and superseded baselines
 live in [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
 ---

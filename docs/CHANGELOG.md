@@ -7,12 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.36] - 2026-12-28
+
 ### Fixed
 
 - Historical raw-span retrieval now reconstructs belief links at the requested
   observation cutoff and keeps exact citations on their own editions. A later
   correction or archive no longer rewrites the links on an earlier result.
   A source replacement date stays hidden until the replacement is recorded.
+
+- `deepr expert retain-nemalo --json` emits a structured error for failed
+  handoffs, including a mismatched page or a native read timeout. Refused
+  reads leave legacy profiles untouched. If returned text and its evidence
+  quotation disagree, retention stops even without a supplied digest.
+  Valid receipts and nonzero failure exits keep their existing behavior.
 
 ## [2.51.35] - 2026-12-26
 

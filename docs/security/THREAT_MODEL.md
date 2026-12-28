@@ -1,6 +1,6 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.35. Last reviewed: 2026-12-26.
+Status: current with Deepr v2.51.36. Last reviewed: 2026-12-28.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
@@ -139,7 +139,10 @@ The main boundaries are:
 - **Untrusted content to prompts and expert memory.** Web results, scraped
   pages, uploaded docs, previous reports, first-party tool output, MCP tool
   output, and source-pack content are untrusted even when they are useful
-  evidence.
+  evidence. A captured Nemalo record can supply both text and quotation.
+  Matching fields establish internal consistency only. They cannot certify
+  origin or authorize a live read. Structured retention errors use fixed
+  codes to avoid reflecting file content, local paths or native diagnostics.
 - **Model output to durable writes.** Provider and plan outputs may propose
   claims, edges, gaps, hypotheses, stance, or self-model updates. They cannot
   directly mutate canonical memory without schema, verifier, review, budget,

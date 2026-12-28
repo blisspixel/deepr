@@ -3,7 +3,7 @@
 [![CI](https://github.com/blisspixel/deepr/actions/workflows/ci.yml/badge.svg)](https://github.com/blisspixel/deepr/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Version](https://img.shields.io/badge/version-2.51.35-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.35)
+[![Version](https://img.shields.io/badge/version-2.51.36-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.36)
 
 **Persistent domain experts backed by verifiable evidence, change history, and `$0` local inference.**
 
@@ -137,7 +137,7 @@ Audit (optional $0 checks):
 | --- | --- |
 | `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`), pass `--retry-resumable`, and inspect progress |
 | `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
-| `deepr expert retain-nemalo NAME --unit N` / `--from-json FILE` | Retain verified `nemalo-evidence/1` or `nemaloevidence2:` PDF/text excerpts with explicit `--unit` and `not_revalidated` provenance (`$0`) |
+| `deepr expert retain-nemalo NAME --unit N` / `--from-json FILE` | Retain a bounded excerpt (`$0`). Live reads require `--unit`. Captures stay `not_revalidated`. See [JSON receipts and refusals](docs/SUPPORTED_SURFACE.md#nemalo-retention). |
 | `deepr expert sync-nemalo NAME --library DIR` | Watch a local Nemalo library by `operations_sequence`, detect stale refs, and retain bounded excerpts with `--apply` (`$0`) |
 | `deepr expert discover-nemalo NAME QUERY` | Read-only `nemalo search` across `openalex`/`europepmc`/`archive`/`openlibrary` flagging works already in corpus (zero downloads) |
 | `deepr expert promote-beliefs NAME [--apply]` | Preview or commit strictly grounded, falsifiable brief positions and `contradicts`/`supports` edges into canonical TKG (`$0`) |

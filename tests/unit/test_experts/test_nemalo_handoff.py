@@ -557,3 +557,104 @@ class TestNemaloExactReplayAndBinding:
         assert receipt_replay["live_bytes_verified"] is True
         assert receipt_replay["independent_corroboration_count_increment"] == 0
         assert len(CorpusStore("PDF Scholar", storage_dir=exp_dir / "corpus").distinct_origins()) == 1
+
+
+class TestRetainErrorReceipt:
+    @pytest.mark.parametrize(
+        ("mode", "expected"),
+        [
+            ("cursor", "invalid_cursor"),
+            ("stale", "stale_reference"),
+            ("timeout", "nemalo_timeout"),
+            ("wrong_page", "response_unit_mismatch"),
+            ("disagreement", "quotation_mismatch"),
+            ("bad_json", "invalid_json"),
+            ("untrusted", "invalid_nemalo_evidence"),
+            ("forged_timeout", "invalid_nemalo_evidence"),
+            ("implicit", "ambiguous_selection"),
+            ("unknown", "expert_not_found"),
+        ],
+    )
+    def test_no_live_bytes_or_diagnostics_on_failure(self, tmp_path, monkeypatch, mode, expected):
+        import subprocess
+
+        exp_dir = _make_expert(tmp_path, monkeypatch)
+        profile_path = exp_dir / "profile.json"
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        profile["schema_version"] = 4
+        profile_path.write_text(json.dumps(profile), encoding="utf-8")
+        before = {p: p.read_bytes() for p in exp_dir.rglob("*") if p.is_file()}
+        monkeypatch.setattr("shutil.which", lambda _name: "/test/nemalo")
+        sentinel = "never_expose_this_value"
+
+        def fail_read(argv, **kwargs):
+            if mode == "timeout":
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"], stderr=sentinel)
+            if mode in {"wrong_page", "disagreement"}:
+                payload = _sample_evidence_payload(unit=0 if mode == "wrong_page" else 1)
+                if mode == "disagreement":
+                    del payload["evidence"]["delivered_sha256"]
+                    payload["text"] = sentinel
+                return subprocess.CompletedProcess(argv, 0, json.dumps({"status": "ok", "data": payload}), "")
+            assert mode in {"cursor", "stale"}
+            payload = {"status": "error", "error_code": "invalid_cursor", "error_message": sentinel}
+            if mode == "stale":
+                payload = {"status": "stale_reference", "stale_binding": sentinel}
+            return subprocess.CompletedProcess(argv, 1, json.dumps(payload), sentinel)
+
+        monkeypatch.setattr(subprocess, "run", fail_read)
+        args = ["--library", str(tmp_path), "--asset", _ASSET]
+        if mode in {"bad_json", "untrusted", "forged_timeout"}:
+            status = "nemalo_timeout" if mode == "forged_timeout" else sentinel
+            source = tmp_path / "packet.json"
+            source.write_text("{" if mode == "bad_json" else json.dumps({"status": status}), encoding="utf-8")
+            args = ["--from-json", str(source)]
+        elif mode != "implicit":
+            args.extend(
+                [
+                    "--unit",
+                    "1",
+                    "--representation",
+                    "pdf-text/1",
+                    "--evidence-reference",
+                    "nemaloevidence2:lib123:" + sentinel,
+                ]
+            )
+        name = "Missing" if mode == "unknown" else "Nemalo Scholar"
+        result = CliRunner().invoke(cli, ["expert", "retain-nemalo", name, *args, "--json"])
+        assert result.exit_code == (2 if mode == "unknown" else 1), result.output
+        assert json.loads(result.stdout) == {
+            "schema_version": "deepr-nemalo-handoff-error-v1",
+            "status": "error",
+            "reason": expected,
+        }
+        assert result.stderr == ""
+        assert sentinel not in result.output and str(tmp_path) not in result.output
+        assert before == {p: p.read_bytes() for p in exp_dir.rglob("*") if p.is_file()}
+
+    def test_captured_text_disagreement_without_digest_is_rejected_before_writes(self, tmp_path, monkeypatch):
+        exp_dir = _make_expert(tmp_path, monkeypatch)
+        payload = _sample_evidence_payload()
+        del payload["evidence"]["delivered_sha256"]
+        payload["evidence"]["quotation"] = "Another excerpt that was not present in the returned text."
+        source = tmp_path / "capture.json"
+        source.write_text(json.dumps(payload), encoding="utf-8")
+        args = ["expert", "retain-nemalo", "Nemalo Scholar", "--from-json", str(source), "--json"]
+        result = CliRunner().invoke(cli, args)
+        assert result.exit_code == 1
+        assert json.loads(result.stdout)["reason"] == "invalid_nemalo_evidence"
+        assert not (exp_dir / "corpus" / "index.jsonl").exists()
+
+        del payload["text"]
+        source.write_text(json.dumps(payload), encoding="utf-8")
+        result = CliRunner().invoke(cli, args)
+        assert result.exit_code == 0
+        assert json.loads(result.stdout)["live_bytes_verified"] is False
+
+    def test_terminal_still_gets_selection_help(self, tmp_path, monkeypatch):
+        _make_expert(tmp_path, monkeypatch)
+        result = CliRunner().invoke(
+            cli, ["expert", "retain-nemalo", "Nemalo Scholar", "--library", str(tmp_path), "--asset", _ASSET]
+        )
+        assert result.exit_code == 1
+        assert "Explicit --unit is required" in result.output

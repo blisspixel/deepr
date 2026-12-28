@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.35 current main, 2026-12-26. This document defines what users and host
+Status: v2.51.36 current main, 2026-12-28. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -15,6 +15,25 @@ manifest verification and confidential hybrid-KEX transport classification
 remain planning/offline contracts (`docs/design/post-quantum-release-and-transport.md`,
 `src/deepr/security/pq_release_policy.py`, `PRODUCTION_PQ_SIGNING_ENABLED = False`)
 tested exclusively with disposable keys (`#488`).
+
+**v2.51.36** preserves historical belief links as recorded at the requested
+cutoff and keeps exact source citations bound to the cited edition.
+
+### Nemalo retention
+
+After option parsing, `expert retain-nemalo --json`
+returns a `deepr-nemalo-handoff-v1` receipt on success. Handled failures
+emit one JSON object on stdout, for example
+`{"schema_version":"deepr-nemalo-handoff-error-v1","status":"error","reason":"invalid_cursor"}`.
+A native timeout reports `nemalo_timeout`. When both text and quotation
+are present they must match. A captured file cannot assert a live error
+code or prove source authenticity. Check the exit code first. Missing
+experts exit 2. Other handled failures exit 1. Option parsing errors remain
+CLI diagnostics. Selector, timeout and evidence refusals happen before
+retention. Check local state before retrying a storage failure because
+writes may have partially completed.
+
+### Earlier releases
 
 **v2.51.35 highlights.** Ships the closed-loop practitioner and native local
 runtime improvements across PRs `#499`-`#502` and Wave 3 demo/documentation polish:
