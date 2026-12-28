@@ -1658,7 +1658,12 @@ Additional `$0` read-only inspection and bounded local lookup commands:
   `hybrid_rank_bitemporal_spans`) performs `$0` read-only Reciprocal Rank
   Fusion over Okapi BM25 and optional dense embeddings across verified raw
   corpus chunks while failing closed on `observed_at <= as_of` and
-  `[valid_from, valid_until)` before ranking.
+  `[valid_from, valid_until)` before ranking. With `as_of`, attached belief
+  IDs come from open revision events at that observation cutoff. Without it,
+  they use current support. A digest links only its cited edition. A literal
+  location must resolve to one retained edition. Shared hosts and ambiguous
+  locations supply no link. A later recorded supersession date is withheld
+  until its observation cutoff. Links alone do not verify a claim.
 - `deepr eval counterfactual-replay [--json] [--output PATH]` runs four
   offline `$0` synthetic probes (cutoff isolation, defeater retraction cascade,
   echo vs independent origin invariance, irrelevant memo stability) in

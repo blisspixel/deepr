@@ -10,10 +10,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from deepr.experts.belief_replacement_guard import resolve_corpus_entry
 from deepr.experts.beliefs import BeliefStore
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.edge_temporal import parse_iso_temporal
-from deepr.experts.epistemic_independence import canonicalize_source_ref
+from deepr.experts.historical_evidence import reconstruct_beliefs_as_of
 from deepr.experts.local_corpus_tools import _BM25_B, _BM25_K1, _TERM_RE, _query_terms
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.profile_store import ExpertStore
@@ -378,28 +379,42 @@ def hybrid_rank_bitemporal_spans(
     }
 
 
-def _belief_links_by_sha(exp_dir: Path, canonical_name: str, corpus: CorpusStore) -> dict[str, list[str]]:
+def _belief_links_by_sha(
+    exp_dir: Path, canonical_name: str, corpus: CorpusStore, as_of: datetime | None
+) -> dict[str, list[str]]:
+    """Link only support recorded by the cutoff. A shared host is not a citation."""
     beliefs_dir = exp_dir / "beliefs"
-    if not ((beliefs_dir / "beliefs.json").is_file() or beliefs_dir.is_dir()):
+    if not beliefs_dir.is_dir():
         return {}
     store = BeliefStore(canonical_name, storage_dir=beliefs_dir, read_only=True)
-    origin_to_shas: dict[str, list[str]] = {}
-    for sha in sorted(corpus.entries):
-        parsed = canonicalize_source_ref(sha, corpus)
-        if parsed is not None:
-            origin_to_shas.setdefault(str(parsed["origin"]), []).append(sha)
+    if as_of is None:
+        refs = {bid: belief.supporting_refs for bid, belief in store.beliefs.items()}
+    else:
+        historical = reconstruct_beliefs_as_of(store, as_of=as_of)
+        refs = {bid: state["evidence_refs"] for bid, state in historical.items()}
+
+    # Resolve exact stored locations only when they name one edition. Never
+    # follow a replacement or fan a digest out to other versions of its origin.
+    locations: dict[str, set[str]] = {}
+    known = corpus.entries
+    if as_of is not None:
+        known = {
+            sha: item
+            for sha, item in corpus.entries.items()
+            if (observed := parse_iso_temporal(item.fetched_at or item.added_at)) is not None and observed <= as_of
+        }
+    for sha, entry in known.items():
+        for location in (entry.url, entry.origin_key):
+            if location:
+                locations.setdefault(location, set()).add(sha)
 
     links: dict[str, set[str]] = {}
-    for bid, belief in store.beliefs.items():
-        for ref in belief.supporting_refs or ():
-            parsed = canonicalize_source_ref(str(ref), corpus)
-            if parsed is None:
-                continue
-            cited = parsed.get("cited_sha")
-            if isinstance(cited, str) and cited in corpus.entries:
-                links.setdefault(cited, set()).add(bid)
-            for sha in origin_to_shas.get(str(parsed["origin"]), ()):
-                links.setdefault(sha, set()).add(bid)
+    for bid, evidence in refs.items():
+        for ref in evidence:
+            cited = resolve_corpus_entry(ref, known)
+            matches = {cited.sha256} if cited is not None else locations.get(ref.strip(), set())
+            if len(matches) == 1:
+                links.setdefault(next(iter(matches)), set()).add(bid)
     return {sha: sorted(ids) for sha, ids in links.items()}
 
 
@@ -418,6 +433,7 @@ def retrieve_bitemporal_spans(
     base_path: Path | None = None,
 ) -> dict[str, Any]:
     """Retrieve verified raw corpus spans for an expert under hard bitemporal cutoffs ($0)."""
+    cutoff = _parse_cutoff("as_of", as_of)
     store = ExpertStore(str(base_path) if base_path is not None else None, create=False)
     profile = store.load(expert_name, persist_migration=False)
     if profile is None:
@@ -430,7 +446,7 @@ def retrieve_bitemporal_spans(
     excluded_unverified = 0
     if (corpus_dir / "index.jsonl").is_file():
         corpus = CorpusStore(canonical_name, storage_dir=corpus_dir, use_index_lock=False)
-        links = _belief_links_by_sha(exp_dir, canonical_name, corpus)
+        links = _belief_links_by_sha(exp_dir, canonical_name, corpus, cutoff)
         for sha, entry in sorted(corpus.entries.items()):
             verified = corpus.read_verified(sha)
             if verified is None:
@@ -440,6 +456,10 @@ def retrieve_bitemporal_spans(
             valid_until = (
                 parse_iso_temporal(entry.superseded_at) if entry.superseded_by and entry.superseded_at else None
             )
+            # CorpusStore stamps superseded_at when it records the replacement.
+            # Earlier observers cannot know that end date, even for an old span.
+            if cutoff is not None and valid_until is not None and valid_until > cutoff:
+                valid_until = None
             belief_ids = tuple(links.get(sha, ()))
             for start, end, chunk in chunk_verified_text(
                 verified,
