@@ -209,6 +209,13 @@ def test_retrieve_bitemporal_spans_supersession_time_travel_and_readonly(
     corpus.entries[v1.sha256].superseded_at = "2026-02-15T00:00:00+00:00"
     corpus._save()
 
+    # Record the belief before the February cutoff, independent of the wall clock.
+    class JanuaryClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 11, tzinfo=tz)
+
+    monkeypatch.setattr("deepr.experts.beliefs.datetime", JanuaryClock)
     belief_store = BeliefStore("TemporalAtlas", storage_dir=exp_dir / "beliefs")
     belief_store.add_belief(
         Belief(
@@ -233,6 +240,16 @@ def test_retrieve_bitemporal_spans_supersession_time_travel_and_readonly(
     )
     assert [hit["sha256"] for hit in early["hits"]] == [v1.sha256]
     assert early["hits"][0]["belief_ids"] == ["b_flush"]
+    assert early["hits"][0]["valid_until"] is None
+    after_notice = retrieve_bitemporal_spans(
+        "TemporalAtlas",
+        "checkpoint flush",
+        as_of="2026-02-15T00:00:00+00:00",
+        valid_at="2026-02-01T00:00:00+00:00",
+        base_path=experts_root,
+    )
+    assert after_notice["hits"][0]["sha256"] == v1.sha256
+    assert after_notice["hits"][0]["valid_until"] == "2026-02-15T00:00:00+00:00"
     assert "synchronous" in early["hits"][0]["text"]
 
     late = retrieve_bitemporal_spans(
@@ -243,8 +260,83 @@ def test_retrieve_bitemporal_spans_supersession_time_travel_and_readonly(
     )
     assert [hit["sha256"] for hit in late["hits"]] == [v2.sha256]
     assert "batched asynchronous" in late["hits"][0]["text"]
+    assert late["hits"][0]["belief_ids"] == []
 
     assert _snapshot_tree(exp_dir) == before
 
     with pytest.raises(FileNotFoundError, match="MissingExpert"):
         retrieve_bitemporal_spans("MissingExpert", "query", base_path=experts_root)
+
+
+def test_cutoff_isolates_belief_links_across_correction_and_archive(tmp_path, monkeypatch):
+    from datetime import timedelta
+
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path))
+    name = "LinkHistory"
+    ExpertStore().save(ExpertProfile(name=name, domain="Synthetic releases", vector_store_id="local-only:test"))
+    directory = canonical_expert_dir(name)
+    corpus = CorpusStore(name, storage_dir=directory / "corpus")
+
+    def retain(title, url):
+        entry, _ = corpus.add(
+            f"Release evidence for {title}.", origin_key=url, url=url, fetched_at="2001-01-01T00:00:00Z"
+        )
+        return entry.sha256
+
+    url = "https://example.org/editions"
+    first = retain("first", url)
+    second = retain("second", url)
+    separate = retain("alternative", "https://example.org/other")
+    store = BeliefStore(name, storage_dir=directory / "beliefs")
+
+    def add(bid, ref):
+        _, event = store.add_belief(
+            Belief(id=bid, claim=bid, confidence=0.6, evidence_refs=[ref]), check_conflicts=False, dedup=False
+        )
+        assert event is not None
+        return event.timestamp
+
+    created = add("initial", "corpus:" + first)
+    later = add("later", "sha256:" + second)
+    change = store.revise_belief("initial", "Changed finding", 0.5, "Correction", evidence=separate)
+    assert change is not None
+    store.archive_belief("initial", reason="Retired")
+    archived = list(store.iter_events())[-1]
+    assert archived.change_type == "archived"
+    add("ambiguous_url", url)
+    add("exact_location", "https://example.org/other")
+    before = _snapshot_tree(directory)
+
+    def linked(cutoff=None):
+        result = retrieve_bitemporal_spans(name, "release evidence", as_of=cutoff, base_path=tmp_path)
+        return {hit["sha256"]: hit["belief_ids"] for hit in result["hits"]}
+
+    assert linked(created - timedelta(microseconds=1)) == {first: [], second: [], separate: []}
+    assert linked(created) == {first: ["initial"], second: [], separate: []}
+    assert linked(later) == {first: ["initial"], second: ["later"], separate: []}
+    assert linked(change.timestamp) == {first: [], second: ["later"], separate: ["initial"]}
+    assert linked(archived.timestamp) == {first: [], second: ["later"], separate: []}
+    assert linked() == {first: [], second: ["later"], separate: ["exact_location"]}
+    assert before == _snapshot_tree(directory)
+
+
+def test_later_edition_does_not_erase_historical_location_link(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(tmp_path))
+    name = "Archive"
+    ExpertStore().save(ExpertProfile(name=name, domain="Editions", vector_store_id="local-only:test"))
+    directory = canonical_expert_dir(name)
+    corpus = CorpusStore(name, storage_dir=directory / "corpus")
+    url = "https://example.org/paper"
+    first, _ = corpus.add("Paper one", origin_key=url, fetched_at="2000-01-01")
+    store = BeliefStore(name, storage_dir=directory / "beliefs")
+    _, event = store.add_belief(Belief(id="by_url", claim="Original", confidence=0.8, evidence_refs=[url]))
+    assert event is not None
+
+    def query():
+        return retrieve_bitemporal_spans(name, "paper", as_of=event.timestamp, base_path=tmp_path)["hits"]
+
+    early = query()
+    assert early[0]["sha256"] == first.sha256
+    assert early[0]["belief_ids"] == ["by_url"]
+    corpus.add("Paper two", origin_key=url, fetched_at="2200-01-01")
+    assert query() == early
