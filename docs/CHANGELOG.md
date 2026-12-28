@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Native llama.cpp checks launch expiry after file verification, after the
+  server probes and again after encoding a completion request. A refusal or
+  cancellation before dispatch leaves the completion ledger untouched.
+
 ## [2.51.36] - 2026-12-28
 
 ### Fixed

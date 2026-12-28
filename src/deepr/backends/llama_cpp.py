@@ -26,6 +26,7 @@ from deepr.backends.llama_cpp_admission import (
     LlamaCppAdmissionError,
     LlamaCppLaunchReceipt,
     ProcessVerifier,
+    check_receipt_expiry,
     verify_llama_cpp_admission_async,
 )
 from deepr.experts.chat_backends import (
@@ -149,6 +150,14 @@ def _parse_completion_payload(
         )
 
     return text, finish_reason or "stop", usage
+
+
+@dataclass
+class _CompletionAttempt:
+    """Per-call state. Only a dispatched request can own a slot or incur usage."""
+
+    body: dict[str, Any]
+    dispatched: bool = False
 
 
 class LlamaCppBackend:
@@ -295,7 +304,7 @@ class LlamaCppBackend:
         )
         return body, require_json, schema_sha
 
-    async def _post_completion(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def _post_completion(self, attempt: _CompletionAttempt) -> dict[str, Any]:
         import httpx
 
         with_transport: dict[str, Any] = {"transport": self.transport} if self.transport is not None else {}
@@ -303,7 +312,15 @@ class LlamaCppBackend:
             async with httpx.AsyncClient(
                 timeout=self.timeout, trust_env=False, follow_redirects=False, **with_transport
             ) as client:
-                response = await client.post(f"{self.receipt.base_url}/v1/chat/completions", json=body)
+                request = client.build_request(
+                    "POST", f"{self.receipt.base_url}/v1/chat/completions", json=attempt.body
+                )
+                # Service cancellation queued during synchronous encoding before
+                # taking the last clock reading and handing off to the transport.
+                await asyncio.sleep(0)
+                check_receipt_expiry(self.receipt)
+                attempt.dispatched = True
+                response = await client.send(request)
         except httpx.HTTPError as exc:
             raise LlamaCppAdmissionError(
                 f"llama-server transport failure: {type(exc).__name__}", reason="transport_failed"
@@ -354,8 +371,9 @@ class LlamaCppBackend:
         started = time.monotonic()
         usage: LlamaCppUsage | None = None
         response_text = ""
+        attempt = _CompletionAttempt(body)
         try:
-            payload = await self._post_completion(body)
+            payload = await self._post_completion(attempt)
             usage = _extract_usage(payload)
             response_text, finish_reason, usage = _parse_completion_payload(
                 payload,
@@ -381,6 +399,8 @@ class LlamaCppBackend:
                 stop_reason=finish_reason,
             )
         except asyncio.CancelledError:
+            if not attempt.dispatched:
+                raise
             idle = await self._verify_slots_idle()
             self.unsettled_cancellation = not idle
             self._record_zero_cost(request_id=request_id, usage=usage, outcome="canceled")
@@ -397,6 +417,8 @@ class LlamaCppBackend:
             )
             raise
         except LlamaCppAdmissionError as exc:
+            if not attempt.dispatched:
+                raise
             self._record_zero_cost(request_id=request_id, usage=usage, outcome="refused_or_failed")
             self._emit_run_receipt(
                 request_id=request_id,

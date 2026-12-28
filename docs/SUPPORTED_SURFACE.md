@@ -19,6 +19,20 @@ tested exclusively with disposable keys (`#488`).
 **v2.51.36** preserves historical belief links as recorded at the requested
 cutoff and keeps exact source citations bound to the cited edition.
 
+### Native llama.cpp admission on main (unreleased)
+
+A pinned launch with an expiry must still be valid after artifact checks,
+after the server probes and immediately before sending the encoded request.
+At the deadline the backend refuses dispatch. Cancellation during artifact
+verification can leave a worker finishing a local read. The worker cannot
+send requests. A refusal before dispatch creates no completion ledger event
+or slot check. An explicit `capacity smoke-text` test still saves its failed
+diagnostic receipt. After dispatch, cancellation uses the existing slot check.
+
+The smoke receipt measures the whole probe including admission. The backend
+run receipt measures the completion phase after admission and preparation.
+The server's `predicted_per_second` describes decoding only.
+
 ### Nemalo retention
 
 After option parsing, `expert retain-nemalo --json`

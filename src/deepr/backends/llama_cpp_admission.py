@@ -19,6 +19,7 @@ unverified and refused rather than fabricating local-only proof.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -370,6 +371,15 @@ def _verify_single_shard(pin: ModelShardPin, *, verify_hashes: bool) -> None:
         raise LlamaCppAdmissionError(f"Pinned shard hash mismatch: {shard_path.name}", reason="shard_hash_mismatch")
 
 
+def check_receipt_expiry(receipt: LlamaCppLaunchReceipt, now: datetime | None = None) -> None:
+    """Reject a launch at or beyond its optional UTC deadline."""
+    current = now or datetime.now(UTC)
+    if receipt.expires_at:
+        expiry = _parse_expiry(receipt.expires_at)
+        if current >= expiry:
+            raise LlamaCppAdmissionError("Launch receipt has expired", reason="expired_receipt")
+
+
 def verify_pinned_artifacts(
     receipt: LlamaCppLaunchReceipt,
     *,
@@ -380,11 +390,7 @@ def verify_pinned_artifacts(
     """Revalidate receipt expiry, executable digest, all GGUF shard digests, and live PID."""
     if not receipt.shards:
         raise LlamaCppAdmissionError("Launch receipt must declare at least one model shard", reason="malformed_receipt")
-    current = now or datetime.now(UTC)
-    if receipt.expires_at:
-        expiry = _parse_expiry(receipt.expires_at)
-        if current >= expiry:
-            raise LlamaCppAdmissionError("Launch receipt has expired", reason="expired_receipt")
+    check_receipt_expiry(receipt, now)
 
     exec_path = Path(receipt.executable_path)
     if not receipt.executable_path.strip() or exec_path.is_symlink() or not exec_path.is_file():
@@ -410,6 +416,7 @@ def verify_pinned_artifacts(
             f"Local llama-server PID {receipt.pid} could not be verified as {exec_path.name}",
             reason="process_unverified",
         )
+    check_receipt_expiry(receipt, now)
 
 
 def _check_server_props_and_models(
@@ -514,6 +521,7 @@ def verify_llama_cpp_admission_sync(
             f"llama-server probe failure: {type(exc).__name__}", reason="transport_failed"
         ) from exc
     _check_server_props_and_models(receipt, props, models)
+    check_receipt_expiry(receipt)
     return {"health": health, "props": props, "models": models}
 
 
@@ -526,7 +534,11 @@ async def verify_llama_cpp_admission_async(
     transport: Any | None = None,
 ) -> dict[str, Any]:
     """Asynchronously verify local process/shards and live single-model loopback server state."""
-    verify_pinned_artifacts(receipt, verify_hashes=verify_hashes, process_verifier=process_verifier)
+    # Keep cancellation responsive during large reads. A worker finishing after
+    # cancellation has no authority to probe the server or submit a request.
+    await asyncio.to_thread(
+        verify_pinned_artifacts, receipt, verify_hashes=verify_hashes, process_verifier=process_verifier
+    )
     import httpx
 
     with_transport: dict[str, Any] = {"transport": transport} if transport is not None else {}
@@ -546,6 +558,7 @@ async def verify_llama_cpp_admission_async(
             f"llama-server probe failure: {type(exc).__name__}", reason="transport_failed"
         ) from exc
     _check_server_props_and_models(receipt, props, models)
+    check_receipt_expiry(receipt)
     return {"health": health, "props": props, "models": models}
 
 
@@ -560,6 +573,7 @@ __all__ = [
     "ModelShardPin",
     "ProcessVerifier",
     "build_pinned_launch_receipt",
+    "check_receipt_expiry",
     "default_process_verifier",
     "discover_gguf_shards",
     "load_launch_receipt",
