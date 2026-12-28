@@ -253,6 +253,10 @@ def parse_nemalo_evidence_payload(
             "Nemalo evidence missing valid 64-hex retrieval_sha256 range digest", reason="invalid_range_digest"
         )
 
+    # Nemalo source_text repeats the delivered text as the evidence quotation.
+    # A text read need not include a delivered_sha256, so check both copies.
+    if "text" in payload and "quotation" in evidence and payload["text"] != evidence["quotation"]:
+        raise NemaloHandoffError("Nemalo quotation disagrees with returned text", reason="quotation_mismatch")
     quotation = str(evidence.get("quotation") or payload.get("text") or "")
     if not quotation.strip():
         raise NemaloHandoffError("Nemalo evidence quotation is empty; refused cleanly", reason="empty_quotation")
@@ -549,6 +553,8 @@ def run_nemalo_content_read(
             timeout=timeout_seconds,
             check=False,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise NemaloHandoffError("Nemalo content read timed out", reason="nemalo_timeout") from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise NemaloHandoffError(f"Failed executing nemalo content read: {exc}", reason="nemalo_exec_failed") from exc
 

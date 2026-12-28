@@ -16,6 +16,30 @@ from deepr.experts.nemalo_handoff import (
 )
 from deepr.experts.profile import ExpertStore
 
+_LIVE_HANDOFF_REASONS = frozenset(
+    {
+        "ambiguous_selection",
+        "delivered_sha256_mismatch",
+        "invalid_asset_id",
+        "invalid_cursor",
+        "invalid_library",
+        "invalid_reference",
+        "legacy_reference_refused",
+        "malformed_output",
+        "nemalo_exec_failed",
+        "nemalo_timeout",
+        "nemalo_unavailable",
+        "quotation_mismatch",
+        "response_asset_mismatch",
+        "response_bounds_mismatch",
+        "response_offset_mismatch",
+        "response_reference_mismatch",
+        "response_representation_mismatch",
+        "response_unit_mismatch",
+        "stale_reference",
+    }
+)
+
 
 def _load_cli_nemalo_payload_and_mode(
     *,
@@ -55,6 +79,19 @@ def _load_cli_nemalo_payload_and_mode(
     )
     mode = "live_replay" if evidence_reference else "live_read"
     return payload, mode, True
+
+
+def _retention_failure_reason(exc: Exception, *, from_file: bool) -> str:
+    # Native diagnostics and file-supplied status strings may include private source material.
+    if isinstance(exc, ExpertNotFound):
+        return "expert_not_found"
+    if isinstance(exc, (UnicodeDecodeError, _json.JSONDecodeError)):
+        return "invalid_json"
+    if isinstance(exc, OSError):
+        return "io_error"
+    if not from_file and isinstance(exc, NemaloHandoffError) and exc.reason in _LIVE_HANDOFF_REASONS:
+        return exc.reason
+    return "invalid_nemalo_evidence"
 
 
 @expert.command(name="retain-nemalo")
@@ -101,7 +138,7 @@ def _load_cli_nemalo_payload_and_mode(
     show_default=True,
     help="Corpus trust class for this explicitly approved excerpt.",
 )
-@click.option("--json", "as_json", is_flag=True, help="Emit deepr-nemalo-handoff-v1 JSON receipt.")
+@click.option("--json", "as_json", is_flag=True, help="Emit a JSON receipt or a structured handoff error.")
 def expert_retain_nemalo(
     name: str,
     from_json: Path | None,
@@ -116,11 +153,11 @@ def expert_retain_nemalo(
     as_json: bool,
 ) -> None:
     """Retain one bounded Nemalo evidence excerpt into an expert's corpus ($0)."""
-    profile = ExpertStore().load(name)
-    if profile is None:
-        raise ExpertNotFound(name)
-
     try:
+        # A rejected read must not create a store or rewrite a legacy profile.
+        profile = ExpertStore(create=False).load(name, persist_migration=False)
+        if profile is None:
+            raise ExpertNotFound(name)
         payload, mode, byte_revalidated = _load_cli_nemalo_payload_and_mode(
             from_json=from_json,
             library_dir=library_dir,
@@ -138,7 +175,17 @@ def expert_retain_nemalo(
             provenance_mode=mode,
             byte_revalidated=byte_revalidated,
         )
-    except (OSError, ValueError, NemaloHandoffError) as exc:
+    except (ExpertNotFound, OSError, ValueError) as exc:
+        if as_json:
+            error = {
+                "schema_version": "deepr-nemalo-handoff-error-v1",
+                "status": "error",
+                "reason": _retention_failure_reason(exc, from_file=from_json is not None),
+            }
+            click.echo(_json.dumps(error))
+            raise click.exceptions.Exit(exc.exit_code if isinstance(exc, ExpertNotFound) else 1) from exc
+        if isinstance(exc, ExpertNotFound):
+            raise
         raise click.ClickException(str(exc)) from exc
 
     if as_json:
