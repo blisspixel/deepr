@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.36 current main, 2026-12-28. This document defines what users and host
+Status: v2.51.37 current main, 2026-12-28. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -19,7 +19,7 @@ tested exclusively with disposable keys (`#488`).
 **v2.51.36** preserves historical belief links as recorded at the requested
 cutoff and keeps exact source citations bound to the cited edition.
 
-### Native llama.cpp admission on main (unreleased)
+### Native llama.cpp admission
 
 A pinned launch with an expiry must still be valid after artifact checks,
 after the server probes and immediately before sending the encoded request.
@@ -28,6 +28,13 @@ verification can leave a worker finishing a local read. The worker cannot
 send requests. A refusal before dispatch creates no completion ledger event
 or slot check. An explicit `capacity smoke-text` test still saves its failed
 diagnostic receipt. After dispatch, cancellation uses the existing slot check.
+
+If a confirmed text probe is interrupted, `capacity smoke-text --json`
+exits 1 with a `deepr-local-smoke-interruption-v1` notice on stdout.
+Its `outcome` is `canceled`. The CLI cannot establish whether the server
+stopped, so `cancellation_settled` is `null`. The notice itself writes
+nothing. Check the server slot before retrying. A previous readiness
+receipt cannot establish the outcome of this attempt.
 
 The smoke receipt measures the whole probe including admission. The backend
 run receipt measures the completion phase after admission and preparation.

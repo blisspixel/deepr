@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json as _json
 import sys
 from pathlib import Path
@@ -50,12 +51,30 @@ def _exec_smoke_text(
                 f"ctx={preview['context_tokens']} max_calls=1 cost=$0.00. Pass --confirm to run."
             )
         return
-    receipt = run_text_smoke(
-        backend=backend,
-        model=model,
-        context_tokens=context_tokens,
-        allow_busy_gpu=allow_busy_gpu,
-    )
+    try:
+        receipt = run_text_smoke(
+            backend=backend,
+            model=model,
+            context_tokens=context_tokens,
+            allow_busy_gpu=allow_busy_gpu,
+        )
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        if not json_output:
+            raise click.Abort() from None
+        # This command has no proof of dispatch or server slot release.
+        # Keep the interruption separate from persisted capability receipts.
+        click.echo(
+            _json.dumps(
+                {
+                    "schema_version": "deepr-local-smoke-interruption-v1",
+                    "modality": "text",
+                    "backend": backend,
+                    "outcome": "canceled",
+                    "cancellation_settled": None,
+                }
+            )
+        )
+        sys.exit(1)
     if json_output:
         click.echo(_json.dumps(receipt, indent=2))
     else:
@@ -164,7 +183,7 @@ def register_capacity_smoke_commands(capacity_group: click.Group) -> None:
     @click.option(
         "--confirm", is_flag=True, help="Execute the single bounded $0 smoke test (without this, previews only)."
     )
-    @click.option("--json", "json_output", is_flag=True, help="Emit JSON preview or receipt.")
+    @click.option("--json", "json_output", is_flag=True, help="Emit a JSON preview, receipt or interruption.")
     def capacity_smoke_text(
         backend: str,
         model: str | None,
