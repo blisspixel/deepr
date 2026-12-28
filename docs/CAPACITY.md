@@ -313,6 +313,11 @@ default and require `--confirm` to run one bounded probe (deferring cleanly
 when GPU occupancy is busy unless `--allow-busy-gpu` is explicitly supplied,
 e.g., for CPU-only checks).
 
+If a confirmed text probe raises a keyboard interrupt or task cancellation,
+`--json` reports `deepr-local-smoke-interruption-v1` and exits 1. The
+notice has `outcome: "canceled"` and `cancellation_settled: null`. Check
+server activity before retrying. The notice never overwrites a saved probe.
+
 For direct single-model native `llama.cpp` inference at `$0`, point
 `DEEPR_LLAMA_CPP_LAUNCH_RECEIPT` at a pinned `deepr-llama-cpp-launch-v1`
 receipt generated from the regular `llama-server` binary and GGUF (or split
@@ -320,6 +325,8 @@ receipt generated from the regular `llama-server` binary and GGUF (or split
 verifies live PID ownership plus `/health`, `/props`, and single-model
 `/v1/models`, refuses router/tool/MCP modes and HTTP redirects, never executes
 silently on unpinned loopback servers, and records `$0` ledger events.
+An optional launch deadline must still be in the future immediately before
+dispatch. It does not stop an already dispatched operation.
 
 ## Plan-Quota CLIs
 

@@ -1,6 +1,6 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.36. Last reviewed: 2026-12-28.
+Status: current with Deepr v2.51.37. Last reviewed: 2026-12-28.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget

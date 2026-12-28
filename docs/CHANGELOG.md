@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.37] - 2026-12-28
+
 ### Fixed
 
 - Native llama.cpp checks launch expiry after file verification, after the
   server probes and again after encoding a completion request. A refusal or
   cancellation before dispatch leaves the completion ledger untouched.
+- An interrupted `capacity smoke-text --confirm --json` probe returns a
+  cancellation notice and exits 1. The notice does not claim the server
+  slot is free or replace a saved readiness receipt.
 
 ## [2.51.36] - 2026-12-28
 
