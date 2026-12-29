@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ _SNIPPET_CHARS = 300
 _BM25_K1 = 1.5
 _BM25_B = 0.75
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
-_TERM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}")
+_ASCII_TERM_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}")
 _STOPWORDS = frozenset(
     {
         "a",
@@ -127,8 +128,42 @@ def _load_corpus_readonly(expert_name: str, base_path: Path | None = None) -> tu
     return profile.name, CorpusStore(profile.name, storage_dir=corpus_dir, use_index_lock=False)
 
 
+def _iter_terms(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield Unicode lexical keys with offsets into the unchanged original text.
+
+    Normalize only the matching key, not source bytes or excerpt coordinates.
+    Accents are retained; canonically equivalent composed/decomposed forms and
+    Unicode caseless forms match. No translation or transliteration is inferred.
+    """
+    if text.isascii():
+        for match in _ASCII_TERM_RE.finditer(text.lower()):
+            yield match.start(), match.end(), match.group(0)
+        return
+    index = 0
+    while index < len(text):
+        if not text[index].isalnum():
+            index += 1
+            continue
+        start = index
+        index += 1
+        while index < len(text):
+            char = text[index]
+            if not (char.isalnum() or char in "_-" or unicodedata.category(char).startswith("M")):
+                break
+            index += 1
+        term = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text[start:index]).casefold())
+        if len(term) >= 2:
+            yield start, index, term
+
+
+def _term_keys(text: str) -> list[str]:
+    if text.isascii():
+        return _ASCII_TERM_RE.findall(text.lower())
+    return [term for _, _, term in _iter_terms(text)]
+
+
 def _query_terms(query: str) -> list[str]:
-    raw = list(dict.fromkeys(_TERM_RE.findall(query.lower())))
+    raw = list(dict.fromkeys(_term_keys(query)))
     filtered = [token for token in raw if token not in _STOPWORDS]
     return filtered or raw
 
@@ -139,8 +174,8 @@ def _collect_verified_docs(corpus: CorpusStore) -> list[tuple[CorpusEntry, str, 
         text = corpus.read_verified(entry.sha256)
         if text is None:
             continue
-        body_tokens = _TERM_RE.findall(text.lower())
-        meta_tokens = set(_TERM_RE.findall(f"{entry.title} {entry.url} {entry.origin_key}".lower()))
+        body_tokens = _term_keys(text)
+        meta_tokens = set(_term_keys(f"{entry.title} {entry.url} {entry.origin_key}"))
         docs.append((entry, text, body_tokens, meta_tokens))
     return docs
 
@@ -186,7 +221,7 @@ def _bm25_score_doc(
 
 def _best_proximity_start(text: str, terms: Sequence[str], idf: Mapping[str, float]) -> int:
     term_set = set(terms)
-    hits = [(m.start(), m.end(), m.group(0)) for m in _TERM_RE.finditer(text.lower()) if m.group(0) in term_set]
+    hits = [(start, end, term) for start, end, term in _iter_terms(text) if term in term_set]
     if not hits:
         return 0
     best_start = hits[0][0]
