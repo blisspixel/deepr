@@ -71,6 +71,56 @@ class TestPreflightAndRequirements:
         assert strict_preflight["omitted_records"] > 0
         assert strict_preflight["requirements_met"] is False
 
+    def test_work_root_gate_uses_complete_selected_readable_records(self, tmp_path, monkeypatch):
+        name = "Selected Roots Expert"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = _BODY + " first"
+        second = _BODY + " δύναμις second"
+        corpus.add(first, origin_key="url:a.example", title="First", url="https://doi.org/10.1000/first")
+        corpus.add(second, origin_key="url:b.example", title="Second", url="https://doi.org/10.1000/second")
+        req = FormationCoverageRequirements(min_work_roots=2)
+        for cap, selected, partial in ((len(first), 1, 0), (len(first) + 1, 2, 1)):
+            report = preflight_formation(name, corpus, max_corpus_chars=cap, requirements=req)
+            assert report["distinct_work_roots_total"] == 2
+            assert report["selected_records"] == selected
+            assert report["complete_selected_readable_records"] == 1
+            assert report["partial_selected_records"] == partial
+            assert report["selected_work_roots_known"] == 1
+            assert report["requirements_met"] is False
+        report = preflight_formation(name, corpus, max_corpus_chars=len(first) + len(second), requirements=req)
+        assert report["selected_work_roots_known"] == 2
+        assert report["requirements_met"] is True
+
+    def test_unknown_and_unreadable_records_do_not_establish_known_selected_roots(self, tmp_path, monkeypatch):
+        name = "Unknown Roots Expert"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " A", origin_key="url:a.example", title="Text A")
+        corpus.add("%PDF-1.7\n1 0 obj\nendobj", origin_key="url:b.example", url="https://doi.org/10.1000/bad")
+        report = preflight_formation(name, corpus, requirements=FormationCoverageRequirements(min_work_roots=1))
+        assert report["selected_records"] == 2
+        assert report["complete_selected_readable_records"] == 1
+        assert report["selected_work_roots_unknown"] == 1
+        assert report["selected_work_roots_known"] == 0
+        assert report["requirements_met"] is False
+        report = preflight_formation(name, corpus, requirements=FormationCoverageRequirements(min_sources=2))
+        assert report["requirements_met"] is False
+
+    def test_cli_rejects_two_available_roots_if_second_is_omitted(self, tmp_path, monkeypatch):
+        name = "CLI Selected Roots"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = _BODY * 30
+        corpus.add(first, origin_key="url:a.example", url="https://doi.org/10.1000/a")
+        corpus.add(_BODY, origin_key="url:b.example", url="https://doi.org/10.1000/b")
+        result = CliRunner().invoke(
+            cli,
+            [
+                "expert", "build", name, "--no-discovery", "--preflight", "--json",
+                "--min-work-roots", "2", "--max-corpus-chars", str(len(first)),
+            ],
+        )
+        assert result.exit_code != 0
+        assert "complete_selected_known_work_roots (1) below min_work_roots (2)" in result.output
+
 
 class TestTypedFailuresAndPinnedResume:
     def test_21_of_21_chunks_plus_insufficient_brief_preserves_prior_brief(self, tmp_path, monkeypatch):

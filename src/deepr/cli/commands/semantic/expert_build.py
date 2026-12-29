@@ -78,9 +78,21 @@ def build_local_expert(
 @click.option(
     "--refresh-sources", is_flag=True, help="Explicitly reacquire sources instead of reusing verified acquisition"
 )
-@click.option("--min-sources", type=click.IntRange(0, 100), default=0, help="Opt-in minimum selected source records")
-@click.option("--min-work-roots", type=click.IntRange(0, 100), default=0, help="Opt-in minimum distinct work roots")
-@click.option("--require-cross-source", is_flag=True, help="Fail closed if fewer than 2 selected sources exist")
+@click.option(
+    "--min-sources",
+    type=click.IntRange(0, 100),
+    default=0,
+    help="Opt-in minimum complete readable selected source records",
+)
+@click.option(
+    "--min-work-roots",
+    type=click.IntRange(0, 100),
+    default=0,
+    help="Opt-in minimum known work roots in complete readable selected records",
+)
+@click.option(
+    "--require-cross-source", is_flag=True, help="Fail closed if fewer than 2 complete readable selected records exist"
+)
 @click.option("--preflight", is_flag=True, help="Report $0 corpus/chunk preflight coverage without running model calls")
 @click.option("--json", "as_json", is_flag=True, help="With --preflight, emit JSON preflight receipt")
 @local_formation_options
@@ -125,6 +137,9 @@ def expert_build(
                 click.echo(
                     f"Preflight {profile.name}: {report['readable_records']}/{report['eligible_records']} readable, "
                     f"{report['selected_records']} selected ({report['selected_bytes']} bytes), "
+                    f"{report['complete_selected_readable_records']} complete readable, "
+                    f"{report['partial_selected_records']} partial; "
+                    f"{report['selected_work_roots_known']} known selected roots, planned not reviewed; "
                     f"{report['lens_chunk_plan']['total_planned_calls']} planned model calls ($0)."
                 )
                 if not report["requirements_met"]:
