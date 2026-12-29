@@ -37,10 +37,11 @@ def configuration_home(tmp_path, monkeypatch):
 def _flat_cli_text(text: str) -> str:
     """Remove soft-wrap newlines so path assertions survive Rich width limits.
 
-    Installed-entrypoint CLI output uses Rich. When TERM=dumb (common in CI and
-    non-interactive shells), Rich forces width 80 and ignores COLUMNS, so long
-    pytest-xdist ``popen-gw*`` temp paths wrap mid-token. Drop newlines only; do
-    not insert spaces, or mid-word wraps like ``us\\ner`` become ``us er``.
+    Installed-entrypoint CLI output uses Rich. Rich fixes a dumb terminal at
+    width 80 and ignores COLUMNS. That happens when TERM is dumb or unknown
+    and an inherited FORCE_COLOR or TTY_COMPATIBLE=1 marks the piped output as
+    a terminal. Long temp paths then wrap mid-token. Drop newlines only, so a
+    mid-word wrap is rejoined without an inserted space.
     """
     return text.replace("\r\n", "\n").replace("\n", "")
 
