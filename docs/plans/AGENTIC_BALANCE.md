@@ -40,6 +40,10 @@ prices. Failure or ambiguity stops the request. An eligible observation
 grants no spend authority. Never let model judgment raise caps, substitute
 an upstream, or override account controls.
 
+Historical brief reuse requires a completion timestamp bound to the exact
+synthesis. A later study cannot establish when an earlier brief existed.
+The binding checks version and time, leaving interpretation to review.
+
 For stale briefs, recorded supersession and scoped additions order the
 fallback sources. Token overlap locates a bounded literal window, and its
 hash enters the delivery manifest only if the window fits. Neither signal
@@ -540,6 +544,9 @@ permissions, or call an external side-effecting tool.
   evidence handoffs (`src/deepr/experts/nemalo_handoff.py`, #478) validate
   `nemalo-evidence/1` and `nemaloevidence2:` locators read-only, deduplicate
   excerpts by work root, and preserve `byte_status: "not_revalidated"`.
+  Distinct selection and verification receipts for the same text preserve
+  replay inputs without adding independent corroboration. A saved file
+  alone cannot verify source bytes.
 - Milestone personal identity (`src/deepr/experts/milestone_identity.py`, #479)
   separates filed IDs from model-chosen display names, enforces research-ready
   prerequisites and deduplicated milestone IDs deterministically, exposes

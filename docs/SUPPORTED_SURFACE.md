@@ -43,8 +43,25 @@ The server's `predicted_per_second` describes decoding only.
 ### Nemalo retention
 
 After option parsing, `expert retain-nemalo --json`
-returns a `deepr-nemalo-handoff-v1` receipt on success. Handled failures
-emit one JSON object on stdout, for example
+returns a `deepr-nemalo-handoff-v1` receipt on success. For v2 replay, repeat
+the recorded `max_bytes` with the original asset, representation, unit
+and offset. A short excerpt can fit several limits. The field is null
+when a valid limit is unavailable. Captured values remain unverified.
+Keep the original reference and request for each selection. Use the returned
+`receipt_file` basename inside the expert's `corpus/nemalo/` directory.
+Identical text shares one corpus entry. The first receipt keeps the original
+filename. Other bindings or verification modes use separate files. A retry
+returns current counters and leaves the first saved counters in place.
+Never pick a receipt by text hash alone. Older receipts stay unchanged and
+may lack the limit. Recover it from the original request, never from excerpt
+length. Only v2 replay is supported. A damaged or conflicting receipt can
+produce `io_error` without replacing the existing file.
+
+Live reads require an integer byte limit equal to the request. A missing
+or mismatched limit or a quotation exceeding it returns
+`response_bounds_mismatch` before retention.
+
+Handled failures emit one JSON object on stdout, for example
 `{"schema_version":"deepr-nemalo-handoff-error-v1","status":"error","reason":"invalid_cursor"}`.
 A native timeout reports `nemalo_timeout`. When both text and quotation
 are present they must match. A captured file cannot assert a live error
@@ -53,6 +70,18 @@ experts exit 2. Other handled failures exit 1. Option parsing errors remain
 CLI diagnostics. Selector, timeout and evidence refusals happen before
 retention. Check local state before retrying a storage failure because
 writes may have partially completed.
+
+### Historical brief availability
+
+`expert brief-freshness NAME --as-of TIMESTAMP --json` checks the loaded
+brief. The completion time belongs to that exact synthesis, including a
+revision on an unchanged study. The cutoff includes the completion instant.
+An earlier cutoff returns `brief_postdates_cutoff`. A receipt without a
+verifiable binding between synthesis and time, including older receipts
+dated to study start, returns `unverified_brief_availability`. A missing
+receipt returns `unbound_missing_receipt`. Use only evidence available at
+the requested cutoff in these cases. No prior version is fetched or
+backfilled. Current freshness checks still apply without an as-of cutoff.
 
 ### Earlier releases
 
