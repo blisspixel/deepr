@@ -604,7 +604,8 @@ async def form_expert(
     limits.validate()
     if requirements is not None:
         requirements.validate()
-    if not str(backend.capacity_source).startswith("local:"):
+    initial_capacity_source = backend.capacity_source
+    if not str(initial_capacity_source).startswith("local:"):
         raise ValueError("Initial formation requires owned local capacity; paid and plan execution are not enabled")
     directory = canonical_expert_dir(profile.name)
     if part_in(directory, "hold_current").exists():
@@ -619,10 +620,14 @@ async def form_expert(
         run = FormationRun(profile, backend, limits, on_progress)
         run.save()
         cleanup_eligible = False
+        cleanup_model = None
         try:
             async with asyncio.timeout(limits.max_elapsed_seconds):
                 await run.preflight()
                 cleanup_eligible = True
+                from deepr.backends.local import snapshot_ollama_cleanup_model
+
+                cleanup_model = snapshot_ollama_cleanup_model(backend, initial_capacity_source)
                 corpus = await _formation_corpus(run, discover=discover, refresh_sources=refresh_sources)
                 _enforce_preflight_requirements(run, profile, corpus, limits, backend, requirements)
                 study, brief = await _study_and_brief(run, corpus)
@@ -649,8 +654,13 @@ async def form_expert(
             _finalize_formation_outcome(run)
             run.save()
             _write_review(run)
-            from deepr.backends.local import release_local_model
+            from deepr.backends.local import release_local_model, snapshot_ollama_cleanup_model
 
-            if cleanup_eligible and run.state["model_calls"]:
-                await release_local_model(backend.model)
+            if (
+                cleanup_eligible
+                and run.state["model_calls"]
+                and cleanup_model
+                and snapshot_ollama_cleanup_model(backend, initial_capacity_source) == cleanup_model
+            ):
+                await release_local_model(cleanup_model)
         return run.state
