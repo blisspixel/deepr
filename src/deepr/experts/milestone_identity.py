@@ -40,6 +40,108 @@ def _safe_json_read(path: Path, root: Path) -> tuple[dict[str, Any] | None, str]
     return (data, "present") if isinstance(data, dict) else (None, "corrupt")
 
 
+def _valid_tkg_belief(item: Any) -> bool:
+    # Belief.from_dict requires claim and confidence. Older records may
+    # omit id, provenance, timestamps and other fields with defaults.
+    if not isinstance(item, dict) or not isinstance(item.get("claim"), str) or not item["claim"].strip():
+        return False
+    confidence = item.get("confidence")
+    return isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1
+
+
+def _valid_tkg_edge(item: Any) -> bool:
+    # Edge.from_dict requires typed endpoints; optional provenance and
+    # temporal metadata remain compatible with earlier snapshots.
+    return (
+        isinstance(item, dict)
+        and all(isinstance(item.get(key), str) and item[key].strip() for key in ("src_id", "dst_id"))
+        and item.get("edge_type") in EDGE_TYPES
+    )
+
+
+def _canonical_tkg_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _material_tkg_beliefs(beliefs: dict[str, Any]) -> dict[str, Any]:
+    # The canonical snapshot retains stable belief IDs across revisions.
+    # Hash current claim, confidence, grounding and typed relations, not
+    # incidental usage counters or the order of set-like collections.
+    material: dict[str, Any] = {}
+    for bid, item in beliefs.items():
+        record = {
+            key: value
+            for key, value in item.items()
+            if key not in {"retrieval_count", "last_retrieved_at", "history"}
+        }
+        for key in ("evidence_refs", "superseded_refs", "contradictions_with"):
+            if isinstance(record.get(key), list) or key not in record:
+                record[key] = sorted(record.get(key) or [], key=_canonical_tkg_json)
+        material[bid] = record
+    return material
+
+
+def _material_tkg_edges(edges: list[Any]) -> list[dict[str, Any]]:
+    normalized_edges = []
+    for item in edges:
+        record = dict(item)
+        if record.get("edge_type") == "contradicts" and all(
+            isinstance(record.get(key), str) for key in ("src_id", "dst_id")
+        ):
+            record["src_id"], record["dst_id"] = sorted((record["src_id"], record["dst_id"]))
+        for key in ("provenance", "temporal_contexts", "provenance_observations", "observation_records"):
+            if isinstance(record.get(key), list) or key not in record:
+                record[key] = sorted(record.get(key) or [], key=_canonical_tkg_json)
+        normalized_edges.append(record)
+    return normalized_edges
+
+
+def _summarize_tkg_dict(beliefs: dict[str, Any], edges: list[Any], corrupt: dict[str, Any]) -> dict[str, Any]:
+    count = len(beliefs)
+    legacy_digest = hashlib.sha256(
+        json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")
+    ).hexdigest()[:16]
+    legacy_token = f"tkg:{count}:{legacy_digest}"
+    if any(not bid.strip() or not _valid_tkg_belief(item) for bid, item in beliefs.items()):
+        return corrupt
+    if not count and not edges:
+        return {"status": "empty", "belief_count": 0, "revision_token": legacy_token}
+
+    material = _material_tkg_beliefs(beliefs)
+    normalized_edges = _material_tkg_edges(edges)
+    try:
+        payload = {"beliefs": material, "edges": sorted(normalized_edges, key=_canonical_tkg_json)}
+        digest = hashlib.sha256(_canonical_tkg_json(payload).encode("utf-8")).hexdigest()[:16]
+    except (ValueError, TypeError):
+        # A JSON escape can decode to an unpaired surrogate even when
+        # the snapshot file itself is valid UTF-8. Do not invite on it.
+        return corrupt
+    return {
+        "status": "populated" if count > 0 else "empty",
+        "belief_count": count,
+        "revision_token": f"tkg:v2:{count}:{digest}",
+        "legacy_revision_token": legacy_token,
+    }
+
+
+def _summarize_legacy_tkg_list(beliefs: list[Any], corrupt: dict[str, Any]) -> dict[str, Any]:
+    count = len(beliefs)
+    if any(not _valid_tkg_belief(item) for item in beliefs):
+        return corrupt
+    try:
+        # Preserve historical list receipt bytes for valid older rows.
+        digest = hashlib.sha256(
+            json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")
+        ).hexdigest()[:16]
+    except (ValueError, TypeError):
+        return corrupt
+    return {
+        "status": "populated" if count > 0 else "empty",
+        "belief_count": count,
+        "revision_token": f"tkg:{count}:{digest}",
+    }
+
+
 def _inspect_tkg_summary(root: Path) -> dict[str, Any]:
     beliefs_path = root / "beliefs" / "beliefs.json"
     if not beliefs_path.exists():
@@ -49,100 +151,15 @@ def _inspect_tkg_summary(root: Path) -> dict[str, Any]:
         return {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
     corrupt = {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
 
-    def valid_belief(item: Any) -> bool:
-        # Belief.from_dict requires claim and confidence. Older records may
-        # omit id, provenance, timestamps and other fields with defaults.
-        if not isinstance(item, dict) or not isinstance(item.get("claim"), str) or not item["claim"].strip():
-            return False
-        confidence = item.get("confidence")
-        return isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1
-
-    def valid_edge(item: Any) -> bool:
-        # Edge.from_dict requires typed endpoints; optional provenance and
-        # temporal metadata remain compatible with earlier snapshots.
-        return (
-            isinstance(item, dict)
-            and all(isinstance(item.get(key), str) and item[key].strip() for key in ("src_id", "dst_id"))
-            and item.get("edge_type") in EDGE_TYPES
-        )
-
     beliefs = data.get("beliefs")
     edges = data.get("edges", [])
-    if not isinstance(edges, list) or any(not valid_edge(item) for item in edges):
+    if not isinstance(edges, list) or any(not _valid_tkg_edge(item) for item in edges):
         return corrupt
     if isinstance(beliefs, dict):
-        count = len(beliefs)
-        legacy_digest = hashlib.sha256(
-            json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")
-        ).hexdigest()[:16]
-        legacy_token = f"tkg:{count}:{legacy_digest}"
-        if any(not bid.strip() or not valid_belief(item) for bid, item in beliefs.items()):
-            return corrupt
-        if not count and not edges:
-            return {"status": "empty", "belief_count": 0, "revision_token": legacy_token}
-
-        def canonical_json(value: Any) -> str:
-            return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-
-        # The canonical snapshot retains stable belief IDs across revisions.
-        # Hash current claim, confidence, grounding and typed relations, not
-        # incidental usage counters or the order of set-like collections.
-        material: dict[str, Any] = {}
-        for bid, item in beliefs.items():
-            record = {
-                key: value
-                for key, value in item.items()
-                if key not in {"retrieval_count", "last_retrieved_at", "history"}
-            }
-            for key in ("evidence_refs", "superseded_refs", "contradictions_with"):
-                if isinstance(record.get(key), list) or key not in record:
-                    record[key] = sorted(record.get(key) or [], key=canonical_json)
-            material[bid] = record
-        normalized_edges = []
-        for item in edges:
-            record = dict(item)
-            if record.get("edge_type") == "contradicts" and all(
-                isinstance(record.get(key), str) for key in ("src_id", "dst_id")
-            ):
-                record["src_id"], record["dst_id"] = sorted((record["src_id"], record["dst_id"]))
-            for key in ("provenance", "temporal_contexts", "provenance_observations", "observation_records"):
-                if isinstance(record.get(key), list) or key not in record:
-                    record[key] = sorted(record.get(key) or [], key=canonical_json)
-            normalized_edges.append(record)
-        try:
-            digest = hashlib.sha256(
-                canonical_json({"beliefs": material, "edges": sorted(normalized_edges, key=canonical_json)}).encode(
-                    "utf-8"
-                )
-            ).hexdigest()[:16]
-        except (ValueError, TypeError):
-            # A JSON escape can decode to an unpaired surrogate even when
-            # the snapshot file itself is valid UTF-8. Do not invite on it.
-            return corrupt
-        return {
-            "status": "populated" if count > 0 else "empty",
-            "belief_count": count,
-            "revision_token": f"tkg:v2:{count}:{digest}",
-            "legacy_revision_token": legacy_token,
-        }
-    elif isinstance(beliefs, list):
-        count = len(beliefs)
-        if any(not valid_belief(item) for item in beliefs):
-            return corrupt
-        try:
-            # Preserve historical list receipt bytes for valid older rows.
-            digest = hashlib.sha256(
-                json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")
-            ).hexdigest()[:16]
-        except (ValueError, TypeError):
-            return corrupt
-    else:
-        return {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
-    return {
-        "status": "populated" if count > 0 else "empty",
-        "belief_count": count,
-        "revision_token": f"tkg:{count}:{digest}",
-    }
+        return _summarize_tkg_dict(beliefs, edges, corrupt)
+    if isinstance(beliefs, list):
+        return _summarize_legacy_tkg_list(beliefs, corrupt)
+    return corrupt
 
 
 def _study_fingerprint(noticed: dict[str, Any] | None) -> str:
