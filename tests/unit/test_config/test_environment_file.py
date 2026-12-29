@@ -35,12 +35,12 @@ def configuration_home(tmp_path, monkeypatch):
 
 
 def _flat_cli_text(text: str) -> str:
-    """Remove soft-wrap newlines so path assertions survive Click's width cap.
+    """Remove soft-wrap newlines so path assertions survive Rich width limits.
 
-    ``SectionedGroup`` sets ``max_content_width`` to ``min(terminal, 100)``, so
-    long temp paths (especially under pytest-xdist ``popen-gw*`` prefixes) wrap
-    mid-token even when ``COLUMNS`` is wide. Drop newlines only; do not insert
-    spaces, or mid-word wraps like ``us\\ner`` become ``us er``.
+    Installed-entrypoint CLI output uses Rich. When TERM=dumb (common in CI and
+    non-interactive shells), Rich forces width 80 and ignores COLUMNS, so long
+    pytest-xdist ``popen-gw*`` temp paths wrap mid-token. Drop newlines only; do
+    not insert spaces, or mid-word wraps like ``us\\ner`` become ``us er``.
     """
     return text.replace("\r\n", "\n").replace("\n", "")
 
