@@ -97,9 +97,7 @@ def preflight_formation(
     # A selected prefix is not a complete retained record. Compare normalized
     # content identity rather than stored byte length (newline representation).
     complete_entries = [
-        entry
-        for entry, text in selected
-        if entry.sha256 not in unreadable_shas and content_hash(text) == entry.sha256
+        entry for entry, text in selected if entry.sha256 not in unreadable_shas and content_hash(text) == entry.sha256
     ]
     complete_shas = {entry.sha256 for entry in complete_entries}
     partial_selected = [entry for entry, text in selected if content_hash(text) != entry.sha256]
