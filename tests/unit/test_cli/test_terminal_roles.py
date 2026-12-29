@@ -96,6 +96,9 @@ def test_nonterminal_output_does_not_gain_palette_escape_sequences(monkeypatch, 
     from rich.text import Text
 
     monkeypatch.delenv("NO_COLOR", raising=False)
+    # Rich treats any FORCE_COLOR value (including "0") as forcing a terminal.
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
+    monkeypatch.delenv("CLICOLOR_FORCE", raising=False)
     monkeypatch.setenv("TERM", "xterm-256color")
     output = io.StringIO()
     console = colors.make_console(file=output, force_terminal=force_terminal)

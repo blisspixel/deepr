@@ -471,7 +471,10 @@ jobs:
         # Do NOT pass --cov-fail-under here - it would silently override
         # the pyproject setting and allow coverage to drop without
         # tripping CI (R4 audit caught this discrepancy).
-        run: python -m pytest tests/unit/ --ignore=tests/data -q --tb=short --cov=deepr --cov-report=term-missing
+        # pytest-xdist (-n auto) parallelizes across runner CPUs; pytest-cov
+        # merges worker coverage so the fail_under gate below stays honest.
+        # Short basetemp keeps xdist popen-gw* paths under Click's wrap width.
+        run: python -m pytest tests/unit/ --ignore=tests/data -q --tb=short -n auto --basetemp="${RUNNER_TEMP}/pt" --cov=deepr --cov-report=term-missing
 
       - name: Enforce coverage gate
         # pytest-cov printed "FAIL Required test coverage ..." on 3.12/3.13

@@ -34,6 +34,17 @@ def configuration_home(tmp_path, monkeypatch):
     return home
 
 
+def _flat_cli_text(text: str) -> str:
+    """Remove soft-wrap newlines so path assertions survive Click's width cap.
+
+    ``SectionedGroup`` sets ``max_content_width`` to ``min(terminal, 100)``, so
+    long temp paths (especially under pytest-xdist ``popen-gw*`` prefixes) wrap
+    mid-token even when ``COLUMNS`` is wide. Drop newlines only; do not insert
+    spaces, or mid-word wraps like ``us\\ner`` become ``us er``.
+    """
+    return text.replace("\r\n", "\n").replace("\n", "")
+
+
 def _installed_cli(home, cwd, *arguments, overrides=None):
     """Run the registered installed CLI with isolated home and forbidden sockets."""
     source = Path(__file__).resolve().parents[3] / "src"
@@ -120,17 +131,19 @@ def test_installed_entrypoint_reads_initialized_paths_from_unrelated_directory(c
     assert initialized.returncode == 0, initialized.stdout
     inspected = _installed_cli(configuration_home, second, "config", "show")
     assert inspected.returncode == 0, inspected.stdout
-    assert str(data) in inspected.stdout
-    assert str(configuration_home / ".deepr/.env") in inspected.stdout
-    assert "Source: defaults" not in inspected.stdout
+    inspected_flat = _flat_cli_text(inspected.stdout)
+    assert str(data) in inspected_flat
+    assert str(configuration_home / ".deepr/.env") in inspected_flat
+    assert "Source: defaults" not in inspected_flat
     legacy = _installed_cli(configuration_home, second, "config", "show", "--legacy")
     assert legacy.returncode == 0, legacy.stdout
-    assert str(data / "reports") in legacy.stdout
+    assert str(data / "reports") in _flat_cli_text(legacy.stdout)
     diagnosed = _installed_cli(configuration_home, second, "doctor", "--skip-connectivity")
     assert diagnosed.returncode == 0, diagnosed.stdout
-    assert str(data / "experts") in diagnosed.stdout
-    assert str(data / "reports") in diagnosed.stdout
-    assert str(configuration_home / ".deepr/.env") in diagnosed.stdout
+    diagnosed_flat = _flat_cli_text(diagnosed.stdout)
+    assert str(data / "experts") in diagnosed_flat
+    assert str(data / "reports") in diagnosed_flat
+    assert str(configuration_home / ".deepr/.env") in diagnosed_flat
 
 
 def test_env_reader_understands_export_quotes_comments_and_multiline(tmp_path):
