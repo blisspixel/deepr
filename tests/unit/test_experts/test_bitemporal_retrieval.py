@@ -340,3 +340,32 @@ def test_later_edition_does_not_erase_historical_location_link(tmp_path, monkeyp
     assert early[0]["belief_ids"] == ["by_url"]
     corpus.add("Paper two", origin_key=url, fetched_at="2200-01-01")
     assert query() == early
+
+
+def test_unicode_bm25_uses_same_keys_for_query_body_and_metadata_before_cutoff() -> None:
+    observed = datetime(2026, 1, 1, tzinfo=UTC)
+    cutoff = datetime(2026, 2, 1, tzinfo=UTC)
+    future = datetime(2026, 3, 1, tzinfo=UTC)
+    cases = [
+        ("ΛΌΓΟΣ", "λο\u0301γος", "λογος", ""),
+        ("STRASSE", "Straße", "street", ""),
+        ("ČOVEK", "čovek", "човек", ""),
+        ("ΔΟΚΙΜΉ", "unrelated body", "δοκιμη", "δοκιμή"),
+    ]
+    for query, body, unrelated, title in cases:
+        original = "Intro. " + body
+        offset = original.index(body)
+        spans = [
+            TemporalSpan("match", "a" * 64, "fixture:a", title, body, offset, len(original), observed),
+            TemporalSpan("unrelated", "b" * 64, "fixture:b", "", unrelated, 0, len(unrelated), observed),
+            TemporalSpan("future", "c" * 64, "fixture:c", title, body, 0, len(body), future),
+            TemporalSpan("unknown", "d" * 64, "fixture:d", title, body, 0, len(body), None),
+        ]
+        result = hybrid_rank_bitemporal_spans(query, spans, as_of=cutoff)
+        assert result["excluded_post_cutoff_count"] == 2
+        assert result["eligible_span_count"] == 2
+        assert [hit["span_id"] for hit in result["hits"]] == ["match"]
+        hit = result["hits"][0]
+        assert hit["bm25_score"] > 0
+        assert hit["text"] == original[hit["span_start"] : hit["span_end"]]
+        assert hit["sha256"] == "a" * 64
