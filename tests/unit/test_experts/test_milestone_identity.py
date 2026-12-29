@@ -297,3 +297,195 @@ def test_repeat_milestone_prompt_shift_contract_and_declined_save(tmp_path: Path
     assert res.exit_code == 0, res.output
     saved = json.loads(res.output)
     assert saved["identity_status"] == "declined"
+
+
+def test_material_tkg_revisions_change_milestone_without_usage_noise(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from deepr.experts.beliefs import Belief, BeliefStore
+
+    name = "Material Revision"
+    directory = _seed_expert(tmp_path, monkeypatch, name)
+    store = BeliefStore(name, storage_dir=directory / "beliefs")
+    first, _ = store.add_belief(
+        Belief(claim="Keep the old quorum.", confidence=0.7, evidence_refs=["doc-old"]),
+        check_conflicts=False,
+        dedup=False,
+    )
+    second, _ = store.add_belief(
+        Belief(claim="Check supported quorum.", confidence=0.5),
+        check_conflicts=False,
+        dedup=False,
+    )
+
+    def mark_reflected(mid: str) -> None:
+        part_in(directory, "self").write_text(
+            json.dumps(
+                {"expert_name": name, "identity_status": "completed", "milestone_reflections": [{"milestone_id": mid}]}
+            ),
+            encoding="utf-8",
+        )
+
+    initial = evaluate_identity_milestone(name, directory=directory)
+    mark_reflected(initial["milestone_id"])
+    assert evaluate_identity_milestone(name, directory=directory)["state"] == "already_reflected"
+    assert store.record_retrieval([first.id]) == 1
+    assert evaluate_identity_milestone(name, directory=directory)["state"] == "already_reflected"
+
+    change = store.revise_belief(first.id, "Retire the old quorum.", 0.4, "correction", "doc-new")
+    assert change is not None and change.belief_id == first.id
+    revised = evaluate_identity_milestone(name, directory=directory)
+    assert revised["eligible"] and revised["milestone_id"] != initial["milestone_id"]
+    mark_reflected(revised["milestone_id"])
+    store.update_belief(first.id, new_confidence=0.55, new_evidence="doc-check", reason="new support")
+    support = evaluate_identity_milestone(name, directory=directory)
+    assert support["eligible"] and support["milestone_id"] != revised["milestone_id"]
+    mark_reflected(support["milestone_id"])
+    store.add_edge(first.id, second.id, "supports", provenance="doc-edge")
+    edge = evaluate_identity_milestone(name, directory=directory)
+    assert edge["eligible"] and edge["milestone_id"] != support["milestone_id"]
+    mark_reflected(edge["milestone_id"])
+    store.add_edge(second.id, first.id, "derived_from", provenance="doc-edge-2")
+    two_edges = evaluate_identity_milestone(name, directory=directory)
+    mark_reflected(two_edges["milestone_id"])
+
+    # Reordering equivalent records and set-like arrays is not a revision.
+    path = directory / "beliefs" / "beliefs.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["beliefs"] = dict(reversed(list(raw["beliefs"].items())))
+    raw["beliefs"][first.id]["evidence_refs"].reverse()
+    raw["edges"].reverse()
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    assert evaluate_identity_milestone(name, directory=directory)["state"] == "already_reflected"
+    packet = build_milestone_context_packet(name, directory=directory)
+    assert packet["milestone_id"] == two_edges["milestone_id"]
+    assert packet["tkg_revision_token"].startswith("tkg:v2:") and not packet["tkg_legacy_baseline_unknown"]
+
+
+def test_legacy_tkg_receipt_unknown_and_decline_preserved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    import hashlib
+
+    from deepr.experts.beliefs import Belief, BeliefStore
+
+    name = "Legacy Revision"
+    directory = _seed_expert(tmp_path, monkeypatch, name)
+    store = BeliefStore(name, storage_dir=directory / "beliefs")
+    belief, _ = store.add_belief(Belief(claim="First source.", confidence=0.5), check_conflicts=False)
+    brief = json.loads(part_in(directory, "hold_current").read_text(encoding="utf-8"))
+    legacy_digest = hashlib.sha256(json.dumps([belief.id], ensure_ascii=True).encode("utf-8")).hexdigest()[:16]
+    legacy_payload = {
+        "corpus_fingerprint": "fp-1",
+        "brief_hash": hashlib.sha256(json.dumps(brief, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest(),
+        "tkg_revision": f"tkg:1:{legacy_digest}",
+    }
+    legacy_hash = hashlib.sha256(json.dumps(legacy_payload, sort_keys=True).encode("utf-8")).hexdigest()
+    legacy_id = f"milestone_{legacy_hash[:12]}"
+    self_path = part_in(directory, "self")
+    card = {
+        "expert_name": name,
+        "identity_status": "completed",
+        "milestone_reflections": [{"milestone_id": legacy_id}],
+    }
+    self_path.write_text(json.dumps(card), encoding="utf-8")
+    old_card = self_path.read_bytes()
+    stage = evaluate_identity_milestone(name, directory=directory)
+    assert stage["eligible"] and "material revision is unknown" in stage["reason"]
+    packet = build_milestone_context_packet(name, directory=directory)
+    assert packet["tkg_legacy_baseline_unknown"] is True
+    assert self_path.read_bytes() == old_card
+    # A later v2 receipt creates a baseline without rewriting the legacy one.
+    from deepr.cli.commands.semantic.expert_profile_card_cmd import _record_milestone_entry
+    from deepr.experts.expert_profile_card import ExpertProfile
+
+    profile = ExpertProfile(expert_name=name, milestone_reflections=card["milestone_reflections"])
+    _record_milestone_entry(profile, {}, packet)
+    card["milestone_reflections"] = profile.milestone_reflections
+    assert card["milestone_reflections"][0]["milestone_id"] == legacy_id
+    assert card["milestone_reflections"][1]["tkg_revision_token"] == packet["tkg_revision_token"]
+    self_path.write_text(json.dumps(card), encoding="utf-8")
+    assert evaluate_identity_milestone(name, directory=directory)["state"] == "already_reflected"
+    store.revise_belief(belief.id, "Second source.", 0.6, "new evidence")
+    stage = evaluate_identity_milestone(name, directory=directory)
+    assert stage["eligible"] and "unknown" not in stage["reason"]
+    assert not build_milestone_context_packet(name, directory=directory)["tkg_legacy_baseline_unknown"]
+    card["identity_status"] = "declined"
+    self_path.write_text(json.dumps(card), encoding="utf-8")
+    store.revise_belief(belief.id, "Third source.", 0.5, "correction")
+    stage = evaluate_identity_milestone(name, directory=directory)
+    assert stage["state"] == "declined" and not stage["eligible"]
+    # A malformed store is not evidence that it is empty.
+    (directory / "beliefs" / "beliefs.json").write_text("{bad", encoding="utf-8")
+    packet = build_milestone_context_packet(name, directory=directory)
+    assert packet["tkg_status"] == "corrupt" and "unreadable" in packet["tkg_disclosure"]
+
+
+def test_corrupt_tkg_blocks_optional_milestone_and_valid_unicode_survives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    name = "Unicode TKG"
+    directory = _seed_expert(tmp_path, monkeypatch, name)
+    path = directory / "beliefs" / "beliefs.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    valid = {"claim": "証拠と判断 🤝", "confidence": 0.7}
+    for raw in (
+        {"beliefs": {"a": {}}},
+        {"beliefs": {"a": {"claim": "missing confidence"}}},
+        {"beliefs": {"a": {"claim": "bad confidence", "confidence": True}}},
+        {"beliefs": {"a": {"claim": "bad confidence", "confidence": float("nan")}}},
+        {"beliefs": {"a": dict(valid, claim="\ud800")}},
+        {"beliefs": {"\udfff": valid}},
+        {"beliefs": {"a": valid}, "edges": [{}]},
+        {"beliefs": {"a": valid}, "edges": [{"src_id": "a", "dst_id": "b", "edge_type": "unknown"}]},
+        {
+            "beliefs": {"a": valid},
+            "edges": [{"src_id": "a", "dst_id": "b", "edge_type": "supports", "provenance": ["\ud800"]}],
+        },
+        {"beliefs": [dict(valid, claim="\ud800")]},
+        {"beliefs": [{}]},
+    ):
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        gate = evaluate_identity_milestone(name, directory=directory)
+        assert gate["state"] == "blocked_corrupt_tkg" and not gate["eligible"]
+        stage = inspect_identity_stage(name, directory=directory)
+        assert stage["tkg_status"] == "corrupt"
+        assert not any("--milestone" in command for command in stage["next_commands"])
+        packet = build_milestone_context_packet(name, directory=directory)
+        assert packet["tkg_status"] == "corrupt" and "unreadable" in packet["tkg_disclosure"]
+
+    # The historical minimal record has only required fields; real Unicode
+    # and a valid dangling edge (e.g. archive) are not corruption.
+    raw = {
+        "beliefs": {"a": valid},
+        "edges": [{"src_id": "a", "dst_id": "archived", "edge_type": "supports"}],
+    }
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    gate = evaluate_identity_milestone(name, directory=directory)
+    assert gate["eligible"]
+    path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+    assert evaluate_identity_milestone(name, directory=directory)["milestone_id"] == gate["milestone_id"]
+
+    path.write_text(json.dumps({"beliefs": [valid]}), encoding="utf-8")
+    legacy = evaluate_identity_milestone(name, directory=directory)
+    assert legacy["eligible"]
+    path.write_text(json.dumps({"beliefs": []}), encoding="utf-8")
+    assert evaluate_identity_milestone(name, directory=directory)["eligible"]
+    part_in(directory, "self").write_text(json.dumps({"identity_status": "declined"}), encoding="utf-8")
+    path.write_text("{bad", encoding="utf-8")
+    assert evaluate_identity_milestone(name, directory=directory)["state"] == "declined"
+
+
+def test_milestone_prompt_blocks_when_tkg_becomes_corrupt_after_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from deepr.cli.commands.semantic.expert_profile_card_cmd import _build_profile_prompt_for_run
+
+    monkeypatch.setattr(
+        "deepr.cli.commands.semantic.expert_profile_card_cmd.canonical_expert_dir", lambda _name: tmp_path
+    )
+    monkeypatch.setattr(
+        "deepr.experts.milestone_identity.evaluate_identity_milestone", lambda *_a, **_kw: {"eligible": True}
+    )
+    monkeypatch.setattr(
+        "deepr.experts.milestone_identity.build_milestone_context_packet",
+        lambda *_a, **_kw: {"tkg_status": "corrupt"},
+    )
+    with pytest.raises(ValueError, match="blocked_corrupt_tkg"):
+        _build_profile_prompt_for_run("Synthetic", material="", prior=None, milestone=True)

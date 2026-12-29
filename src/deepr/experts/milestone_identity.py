@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from deepr.experts.belief_edges import EDGE_TYPES
 from deepr.experts.expert_layout import canonical_expert_dir, part_in
 from deepr.experts.expert_profile_card import PROFILE_SCHEMA_VERSION, ExpertProfile, PortraitBrief
 from deepr.experts.paths import expert_names_lock
@@ -46,15 +47,95 @@ def _inspect_tkg_summary(root: Path) -> dict[str, Any]:
     data, state = _safe_json_read(beliefs_path, root)
     if state != "present" or data is None:
         return {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
+    corrupt = {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
+
+    def valid_belief(item: Any) -> bool:
+        # Belief.from_dict requires claim and confidence. Older records may
+        # omit id, provenance, timestamps and other fields with defaults.
+        if not isinstance(item, dict) or not isinstance(item.get("claim"), str) or not item["claim"].strip():
+            return False
+        confidence = item.get("confidence")
+        return isinstance(confidence, (int, float)) and not isinstance(confidence, bool) and 0 <= confidence <= 1
+
+    def valid_edge(item: Any) -> bool:
+        # Edge.from_dict requires typed endpoints; optional provenance and
+        # temporal metadata remain compatible with earlier snapshots.
+        return (
+            isinstance(item, dict)
+            and all(isinstance(item.get(key), str) and item[key].strip() for key in ("src_id", "dst_id"))
+            and item.get("edge_type") in EDGE_TYPES
+        )
+
     beliefs = data.get("beliefs")
+    edges = data.get("edges", [])
+    if not isinstance(edges, list) or any(not valid_edge(item) for item in edges):
+        return corrupt
     if isinstance(beliefs, dict):
         count = len(beliefs)
-        digest = hashlib.sha256(json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")).hexdigest()[:16]
+        legacy_digest = hashlib.sha256(
+            json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")
+        ).hexdigest()[:16]
+        legacy_token = f"tkg:{count}:{legacy_digest}"
+        if any(not bid.strip() or not valid_belief(item) for bid, item in beliefs.items()):
+            return corrupt
+        if not count and not edges:
+            return {"status": "empty", "belief_count": 0, "revision_token": legacy_token}
+
+        def canonical_json(value: Any) -> str:
+            return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+        # The canonical snapshot retains stable belief IDs across revisions.
+        # Hash current claim, confidence, grounding and typed relations, not
+        # incidental usage counters or the order of set-like collections.
+        material: dict[str, Any] = {}
+        for bid, item in beliefs.items():
+            record = {
+                key: value
+                for key, value in item.items()
+                if key not in {"retrieval_count", "last_retrieved_at", "history"}
+            }
+            for key in ("evidence_refs", "superseded_refs", "contradictions_with"):
+                if isinstance(record.get(key), list) or key not in record:
+                    record[key] = sorted(record.get(key) or [], key=canonical_json)
+            material[bid] = record
+        normalized_edges = []
+        for item in edges:
+            record = dict(item)
+            if record.get("edge_type") == "contradicts" and all(
+                isinstance(record.get(key), str) for key in ("src_id", "dst_id")
+            ):
+                record["src_id"], record["dst_id"] = sorted((record["src_id"], record["dst_id"]))
+            for key in ("provenance", "temporal_contexts", "provenance_observations", "observation_records"):
+                if isinstance(record.get(key), list) or key not in record:
+                    record[key] = sorted(record.get(key) or [], key=canonical_json)
+            normalized_edges.append(record)
+        try:
+            digest = hashlib.sha256(
+                canonical_json({"beliefs": material, "edges": sorted(normalized_edges, key=canonical_json)}).encode(
+                    "utf-8"
+                )
+            ).hexdigest()[:16]
+        except (ValueError, TypeError):
+            # A JSON escape can decode to an unpaired surrogate even when
+            # the snapshot file itself is valid UTF-8. Do not invite on it.
+            return corrupt
+        return {
+            "status": "populated" if count > 0 else "empty",
+            "belief_count": count,
+            "revision_token": f"tkg:v2:{count}:{digest}",
+            "legacy_revision_token": legacy_token,
+        }
     elif isinstance(beliefs, list):
         count = len(beliefs)
-        digest = hashlib.sha256(json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[
-            :16
-        ]
+        if any(not valid_belief(item) for item in beliefs):
+            return corrupt
+        try:
+            # Preserve historical list receipt bytes for valid older rows.
+            digest = hashlib.sha256(
+                json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            ).hexdigest()[:16]
+        except (ValueError, TypeError):
+            return corrupt
     else:
         return {"status": "corrupt", "belief_count": 0, "revision_token": "tkg:corrupt"}
     return {
@@ -82,6 +163,34 @@ def _compute_milestone_id(brief: dict[str, Any] | None, tkg: Mapping[str, Any], 
         "tkg_revision": str(tkg.get("revision_token") or "tkg:empty"),
     }
     return f"milestone_{hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:12]}"
+
+
+def _legacy_milestone_id(
+    brief: dict[str, Any] | None, tkg: Mapping[str, Any], corpus_fingerprint: str
+) -> str:
+    token = tkg.get("legacy_revision_token")
+    if not token:
+        return ""
+    return _compute_milestone_id(brief, {**tkg, "revision_token": token}, corpus_fingerprint)
+
+
+def _previous_milestone_ids(card_data: dict[str, Any] | None) -> set[str]:
+    return {
+        str(entry.get("milestone_id") or "")
+        for entry in list((card_data or {}).get("milestone_reflections") or [])
+        if isinstance(entry, dict)
+    }
+
+
+def _legacy_baseline_unknown(card_data: dict[str, Any] | None, legacy_id: str) -> bool:
+    if not legacy_id or legacy_id not in _previous_milestone_ids(card_data):
+        return False
+    # A later content-bound reflection establishes a baseline. It does not
+    # retrospectively establish the material behind any earlier ID-only receipt.
+    return not any(
+        isinstance(entry, dict) and str(entry.get("tkg_revision_token") or "").startswith("tkg:v2:")
+        for entry in list((card_data or {}).get("milestone_reflections") or [])
+    )
 
 
 def _derive_identity_status(card_data: dict[str, Any] | None, card_state: str, research_ready: bool) -> str:
@@ -138,11 +247,15 @@ def evaluate_identity_milestone(
             "reason": "Specialist opted out of identity presentation.",
         }
 
-    recorded_ids = {
-        str(entry.get("milestone_id") or "")
-        for entry in list((card_data or {}).get("milestone_reflections") or [])
-        if isinstance(entry, dict)
-    }
+    if tkg["status"] == "corrupt":
+        return {
+            "state": "blocked_corrupt_tkg",
+            "eligible": False,
+            "milestone_id": milestone_id,
+            "reason": "Temporal belief store is unreadable; optional milestone reflection is blocked.",
+        }
+
+    recorded_ids = _previous_milestone_ids(card_data)
     if milestone_id and milestone_id in recorded_ids:
         return {
             "state": "already_reflected",
@@ -164,11 +277,17 @@ def evaluate_identity_milestone(
             "milestone_id": milestone_id,
             "reason": "Verified $0 local capacity is required.",
         }
+    legacy_id = _legacy_milestone_id(brief, tkg, fingerprint)
     return {
         "state": "eligible",
         "eligible": True,
         "milestone_id": milestone_id,
-        "reason": "First usable or materially updated research foundation is ready for optional reflection.",
+        "reason": (
+            "Prior reflection used an ID-only TKG receipt; its material revision is unknown. "
+            "An optional reflection can establish a content-bound receipt."
+            if _legacy_baseline_unknown(card_data, legacy_id)
+            else "First usable or materially updated research foundation is ready for optional reflection."
+        ),
     }
 
 
@@ -223,10 +342,11 @@ def inspect_identity_stage(
         next_commands.extend(
             [
                 f'deepr expert profile "{expert_name}" --local --preview',
-                f'deepr expert profile "{expert_name}" --local --milestone',
                 f'deepr expert profile "{expert_name}" --decline',
             ]
         )
+        if milestone["state"] != "blocked_corrupt_tkg":
+            next_commands.insert(1, f'deepr expert profile "{expert_name}" --local --milestone')
     elif status == "completed" and milestone["eligible"]:
         next_commands.append(f'deepr expert profile "{expert_name}" --local --milestone')
     if portrait_info["card_status"] == "ready" and portrait_info["image_status"] == "absent":
@@ -275,19 +395,32 @@ def build_milestone_context_packet(expert_name: str, *, directory: Path | None =
     tkg = _inspect_tkg_summary(root)
     fingerprint = _study_fingerprint(noticed)
     totals = (noticed or {}).get("totals") if isinstance((noticed or {}).get("totals"), dict) else {}
+    milestone_id = _compute_milestone_id(brief, tkg, fingerprint)
+    legacy_id = _legacy_milestone_id(brief, tkg, fingerprint)
+    recorded_ids = _previous_milestone_ids(card_data)
     return {
         "filed_id": expert_name,
         "corpus_fingerprint": fingerprint,
         "brief_hash": hashlib.sha256(
             json.dumps(brief or {}, sort_keys=True, ensure_ascii=False).encode("utf-8")
         ).hexdigest(),
-        "milestone_id": _compute_milestone_id(brief, tkg, fingerprint),
+        "milestone_id": milestone_id,
         "tkg_status": tkg["status"],
         "tkg_belief_count": tkg["belief_count"],
+        "tkg_revision_token": tkg["revision_token"],
+        "tkg_legacy_baseline_unknown": (
+            _legacy_baseline_unknown(card_data, legacy_id) and milestone_id not in recorded_ids
+        ),
         "tkg_disclosure": (
             "Temporal belief store is empty/unpopulated; do not claim durable TKG beliefs or verified outcomes you have not stored."
             if tkg["status"] == "empty"
-            else f"Temporal belief store holds {tkg['belief_count']} canonical belief(s)."
+            else "Temporal belief store is unreadable; do not infer an empty graph, verified beliefs or outcomes."
+            if tkg["status"] == "corrupt"
+            else (
+                f"Temporal belief store holds {tkg['belief_count']} stored canonical belief record(s). "
+                "A revision token identifies stored material, not its validity, meaning "
+                "or the content of an earlier receipt."
+            )
         ),
         "study_findings": int(totals.get("findings", 0) or 0),
         "grounded_findings": int(totals.get("grounded_findings", 0) or 0),
