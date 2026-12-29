@@ -70,9 +70,7 @@ def _material_tkg_beliefs(beliefs: dict[str, Any]) -> dict[str, Any]:
     material: dict[str, Any] = {}
     for bid, item in beliefs.items():
         record = {
-            key: value
-            for key, value in item.items()
-            if key not in {"retrieval_count", "last_retrieved_at", "history"}
+            key: value for key, value in item.items() if key not in {"retrieval_count", "last_retrieved_at", "history"}
         }
         for key in ("evidence_refs", "superseded_refs", "contradictions_with"):
             if isinstance(record.get(key), list) or key not in record:
@@ -98,9 +96,9 @@ def _material_tkg_edges(edges: list[Any]) -> list[dict[str, Any]]:
 
 def _summarize_tkg_dict(beliefs: dict[str, Any], edges: list[Any], corrupt: dict[str, Any]) -> dict[str, Any]:
     count = len(beliefs)
-    legacy_digest = hashlib.sha256(
-        json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")
-    ).hexdigest()[:16]
+    legacy_digest = hashlib.sha256(json.dumps(sorted(beliefs.keys()), ensure_ascii=True).encode("utf-8")).hexdigest()[
+        :16
+    ]
     legacy_token = f"tkg:{count}:{legacy_digest}"
     if any(not bid.strip() or not _valid_tkg_belief(item) for bid, item in beliefs.items()):
         return corrupt
@@ -130,9 +128,9 @@ def _summarize_legacy_tkg_list(beliefs: list[Any], corrupt: dict[str, Any]) -> d
         return corrupt
     try:
         # Preserve historical list receipt bytes for valid older rows.
-        digest = hashlib.sha256(
-            json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")
-        ).hexdigest()[:16]
+        digest = hashlib.sha256(json.dumps(beliefs, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[
+            :16
+        ]
     except (ValueError, TypeError):
         return corrupt
     return {
@@ -182,9 +180,7 @@ def _compute_milestone_id(brief: dict[str, Any] | None, tkg: Mapping[str, Any], 
     return f"milestone_{hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:12]}"
 
 
-def _legacy_milestone_id(
-    brief: dict[str, Any] | None, tkg: Mapping[str, Any], corpus_fingerprint: str
-) -> str:
+def _legacy_milestone_id(brief: dict[str, Any] | None, tkg: Mapping[str, Any], corpus_fingerprint: str) -> str:
     token = tkg.get("legacy_revision_token")
     if not token:
         return ""
