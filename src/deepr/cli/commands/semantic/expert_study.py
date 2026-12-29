@@ -916,9 +916,7 @@ async def _run_study_with_capacity(
     card_pass: bool = False,
 ) -> Any:
     initial_capacity_source = backend.capacity_source
-    local_model = (
-        initial_capacity_source.removeprefix("local:") if initial_capacity_source.startswith("local:") else ""
-    )
+    local_model = initial_capacity_source.removeprefix("local:") if initial_capacity_source.startswith("local:") else ""
     cleanup_eligible = False
     cleanup_model = None
     packing = "sorted_greedy" if (repack or not incremental) else "append_stable"
