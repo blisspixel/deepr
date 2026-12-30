@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Concurrent tasks sharing a trace now keep sibling spans under their live
+  parent. Cancelled spans close with the cancelled status, and copied contexts
+  skip finished parents. Error reporting can inspect the trace without blocking
+  the operation that failed (#521).
+
 ## [2.51.37] - 2026-12-28
 
 ### Fixed
