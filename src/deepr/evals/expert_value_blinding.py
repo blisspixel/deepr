@@ -73,9 +73,13 @@ def reviewer_criteria(
     the role.
     """
     placed = {case["acceptance_case_id"]: case for case in placement["cases"]}
+    if len(placed) != len(placement["cases"]):
+        raise ValueError("duplicate case placement for blind review")
     context = world_label_context(world_claims) if world_claims else None
     criteria: dict[str, dict[str, Any]] = {}
     for case in blueprint["acceptance_cases"]:
+        if case["id"] in criteria:
+            raise ValueError("duplicate blueprint case for blind review")
         world_id = placed[case["id"]]["source_world_id"]
         entry: dict[str, Any] = {
             "question": case["question"],
@@ -92,7 +96,17 @@ def reviewer_criteria(
 
 
 def load_cells(run_root: Path) -> list[dict[str, Any]]:
-    cells = [json.loads(path.read_text(encoding="utf-8")) for path in sorted((run_root / "cells").rglob("*.json"))]
+    cells = []
+    for path in sorted((run_root / "cells").rglob("*.json")):
+        cell = json.loads(path.read_text(encoding="utf-8"))
+        case, world, arm = cell["acceptance_case_id"], cell["source_world_id"], cell["arm"]
+        if path.relative_to(run_root).parts != ("cells", world, case, f"{arm}.json"):
+            raise ValueError("terminal cell conflicts with its recorded location")
+        if cell["status"] == "answered":
+            worker_id = f"answer-{case}-{arm}"
+            if cell.get("worker_id") != worker_id or cell.get("answer_ref") != f"workers/{worker_id}/out/answer.md":
+                raise ValueError("answer origin does not match the case and arm")
+        cells.append(cell)
     if not cells:
         raise ValueError("run root has no terminal cells")
     return cells
@@ -105,10 +119,32 @@ def _planned_pairs(run_root: Path) -> tuple[dict[str, Any], set[tuple[str, str, 
         raise ValueError("run root has no summary; blind only a run that finished or was stopped cleanly")
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    if len({str(case["case_id"]).casefold() for case in plan["cases"]}) != len(plan["cases"]):
+        raise ValueError("plan case ids must be unique, ignoring letter case")
     pairs: set[tuple[str, str, str]] = {
         (str(c["case_id"]), str(c["source_world_id"]), str(arm)) for c in plan["cases"] for arm in ARM_ORDER
     }
     return dict(summary), pairs
+
+
+def _validate_cell_assignments(
+    cells: list[dict[str, Any]],
+    planned: set[tuple[str, str, str]],
+    criteria: dict[str, dict[str, Any]],
+) -> set[tuple[str, str, str]]:
+    """Check the recorded assignments against the plan before opening answers."""
+    seen_pairs: set[tuple[str, str, str]] = set()
+    for cell in cells:
+        case_id, world_id, arm = cell["acceptance_case_id"], cell["source_world_id"], cell["arm"]
+        pair = (case_id, world_id, arm)
+        if not all(isinstance(field, str) for field in pair) or pair not in planned:
+            raise ValueError("terminal cell does not match a planned case, source world and arm")
+        if pair in seen_pairs:
+            raise ValueError("duplicate terminal cell for a planned case, source world and arm")
+        if criteria.get(case_id, {}).get("source_world_id", world_id) != world_id:
+            raise ValueError("reviewer criteria refer to a different source world")
+        seen_pairs.add(pair)
+    return seen_pairs
 
 
 def build_blind_assignment(
@@ -121,22 +157,23 @@ def build_blind_assignment(
     """
     summary, planned = _planned_pairs(run_root)
     cells = load_cells(run_root)
+    seen_pairs = _validate_cell_assignments(cells, planned, criteria)
     rng = secrets.SystemRandom()
     entries: list[dict[str, Any]] = []
     non_reviewable: list[dict[str, Any]] = []
     by_case: dict[str, list[dict[str, Any]]] = {}
-    seen_pairs: set[tuple[str, str, str]] = set()
     for cell in cells:
         identity = {k: cell[k] for k in ("acceptance_case_id", "source_world_id", "arm")}
-        seen_pairs.add((cell["acceptance_case_id"], cell["source_world_id"], cell["arm"]))
         if cell["status"] != "answered":
             non_reviewable.append({**identity, "status": cell["status"], "reason": cell.get("reason")})
             continue
         case = criteria.get(cell["acceptance_case_id"])
         if case is None:
             raise ValueError(f"no reviewer criteria for case {cell['acceptance_case_id']}")
-        if cell.get("question_sha256") not in (None, _sha(case["question"].encode("utf-8"))):
-            raise ValueError(f"case {cell['acceptance_case_id']} was answered for a different question")
+        if cell.get("question_sha256") != _sha(case["question"].encode("utf-8")):
+            raise ValueError(
+                f"case {cell['acceptance_case_id']} was answered for a different question or lacks its question digest"
+            )
         answer = _read_answer(run_root, cell)
         shown, masked = display_text(answer.decode("utf-8"))
         opaque = secrets.token_hex(8)

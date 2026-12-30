@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Blinded rehearsal review now refuses duplicate or misassigned records
+  before writing a packet or key. Answered cells require the original question
+  digest and the expected worker and answer path. Missing and blocked cells
+  stay in the planned total (#522).
 - Concurrent tasks sharing a trace now keep sibling spans under their live
   parent. Cancelled spans close with the cancelled status, and copied contexts
   skip finished parents. Error reporting can inspect the trace without blocking
