@@ -1018,10 +1018,14 @@ must not be described as usable capacity.
   after re-verifying recorded cells and checkpoints; unfinished phases are
   kept as abandoned evidence and rerun.
   `operationally_complete` requires every planned cell and no failed integrity
-  check. `blind` writes a reviewer packet without arm identity, masks harness
-  markers an answer echoes, and keeps a private key outside the packet
-  directory; `bind-labels` checks one label per answer against exact answer
-  bytes; `workbook` assembles the strict `deepr eval expert-value` workbook from
+  check. `blind` checks each recorded cell against its plan and location.
+  Answered cells require the original question digest, worker ID and answer
+  path. Duplicate or conflicting assignments and legacy answers missing the
+  digest stop packet creation. Missing and blocked cells stay in the planned
+  total. The packet hides arm identity and masks echoed harness markers.
+  The private key stays outside the packet directory. `bind-labels` checks one
+  label per answer against exact answer bytes. `workbook` assembles the strict
+  `deepr eval expert-value` workbook from
   recorded execution and bound labels, and fills the protocol attestation only
   when the operator supplies their identity. Loopback network access remains
   available to workers, so this is not an OS sandbox. No score, reviewer
