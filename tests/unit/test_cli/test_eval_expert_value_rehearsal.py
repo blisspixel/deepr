@@ -604,3 +604,99 @@ def test_workbook_command_requires_matching_attested_blueprint(
         and "apply the reviewed blueprint" in result.output
     )
     assert not (w["root"] / "workbook.json").exists()
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "duplicate",
+        "extra-arm",
+        "different-world",
+        "unplanned-cell",
+        "wrong-placement",
+        "duplicate-plan",
+        "swapped-arms",
+        "reused-answer",
+        "duplicate-placement",
+        "wrong-worker",
+        "missing-question",
+        "duplicate-blueprint",
+    ],
+)
+def test_blind_refuses_nonmatching_cells_before_writing(workspace: dict[str, Path], fault: str) -> None:
+    w = workspace
+    run_root = w["root"] / "run"
+    common = ["--from-file", str(w["index"]), "--artifact-root", str(w["artifacts"])]
+    result = invoke(
+        "run", "--policy", str(w["policy"]), "--plan", str(w["plan"]), *common, "--run-root", str(run_root), "--json"
+    )
+    assert result.exit_code == 0, result.output
+    cells = run_root / "cells"
+    original = next((cells / "world-1" / "c1").glob("*.json"))
+    cell = json.loads(original.read_bytes())
+    if fault == "duplicate":
+        (cells / "second-copy.json").write_bytes(original.read_bytes())
+    elif fault == "unplanned-cell":
+        # The new location matches the altered metadata but conflicts with the plan.
+        cell["source_world_id"] = "world-2"
+        moved = cells / "world-2" / "c1" / original.name
+        moved.parent.mkdir()
+        original.rename(moved)
+        moved.write_text(json.dumps(cell), encoding="utf-8")
+    elif fault == "missing-question":
+        del cell["question_sha256"]
+        original.write_text(json.dumps(cell), encoding="utf-8")
+    elif fault == "duplicate-blueprint":
+        blueprint = json.loads(w["blueprint"].read_bytes())
+        item = blueprint["acceptance_cases"][0]
+        blueprint["acceptance_cases"].append({**item, "success_criteria": ["altered criteria"]})
+        w["blueprint"].write_text(json.dumps(blueprint), encoding="utf-8")
+    elif fault in {"swapped-arms", "reused-answer", "wrong-worker"}:
+        peer_path = next(p for p in original.parent.glob("*.json") if p != original)
+        peer = json.loads(peer_path.read_bytes())
+        if fault == "swapped-arms":
+            cell["arm"], peer["arm"] = peer["arm"], cell["arm"]
+            peer_path.write_text(json.dumps(peer), encoding="utf-8")
+        elif fault == "wrong-worker":
+            cell["worker_id"] = peer["worker_id"]
+        else:
+            cell["answer_ref"] = peer["answer_ref"]
+            cell["answer_sha256"] = peer["answer_sha256"]
+        original.write_text(json.dumps(cell), encoding="utf-8")
+    elif fault == "duplicate-placement":
+        placement = json.loads(w["placement"].read_bytes())
+        placement["cases"].insert(0, {"acceptance_case_id": "c1", "source_world_id": "world-2"})
+        w["placement"].write_text(json.dumps(placement), encoding="utf-8")
+    elif fault == "wrong-placement":
+        placement = json.loads(w["placement"].read_bytes())
+        placement["cases"][0]["source_world_id"] = "world-2"
+        w["placement"].write_text(json.dumps(placement), encoding="utf-8")
+    elif fault == "duplicate-plan":
+        plan = json.loads((run_root / "plan.json").read_bytes())
+        plan["cases"].append(plan["cases"][0])
+        (run_root / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    else:
+        if fault == "extra-arm":
+            cell["arm"] = "other"
+        else:
+            cell["source_world_id"] = "world-2"
+        original.write_text(json.dumps(cell), encoding="utf-8")
+
+    packet, key = w["root"] / "review" / "packet.json", w["root"] / "private" / "key.json"
+    result = invoke(
+        "blind",
+        "--run-root",
+        str(run_root),
+        "--blueprint",
+        str(w["blueprint"]),
+        "--placement",
+        str(w["placement"]),
+        *common,
+        "--packet-out",
+        str(packet),
+        "--key-out",
+        str(key),
+    )
+    assert result.exit_code == 1, result.output
+    assert "Blinding refused" in result.output
+    assert not packet.exists() and not key.exists()

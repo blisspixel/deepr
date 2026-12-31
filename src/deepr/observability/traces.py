@@ -22,8 +22,10 @@ Usage:
             pass
 """
 
+import asyncio
 import json
 import uuid
+import weakref
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
@@ -37,7 +39,7 @@ def _utc_now() -> datetime:
 import contextvars
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Optional
 
@@ -48,6 +50,14 @@ from typing import Any, Optional
 # request was actually executing.
 _current_trace: contextvars.ContextVar[Optional["TraceContext"]] = contextvars.ContextVar(
     "deepr_current_trace", default=None
+)
+
+# Immutable activation entries are copied, not shared mutably, by task contexts.
+# Weak entries avoid retaining a finished trace in unrelated copied contexts.
+# The originating TraceContext instance scopes entries even if IDs are reused.
+_Activation = tuple[weakref.ReferenceType["TraceContext"], weakref.ReferenceType["Span"]]
+_active_spans: contextvars.ContextVar[tuple[_Activation, ...]] = contextvars.ContextVar(
+    "deepr_active_spans", default=()
 )
 
 
@@ -179,7 +189,6 @@ class TraceContext:
         """
         self.trace_id = trace_id or str(uuid.uuid4())
         self.spans: list[Span] = []
-        self._span_stack: list[str] = []  # Stack of active span IDs
         self._lock = threading.Lock()
 
     @classmethod
@@ -198,7 +207,34 @@ class TraceContext:
     def current_span_id(self) -> str | None:
         """Get the ID of the currently active span."""
         with self._lock:
-            return self._span_stack[-1] if self._span_stack else None
+            stack = self._running_stack()
+            return stack[-1].span_id if stack else None
+
+    def _running_stack(self) -> tuple[Span, ...]:
+        activations = _active_spans.get()
+        live: list[_Activation] = []
+        own: list[Span] = []
+        for owner_ref, span_ref in activations:
+            owner, span = owner_ref(), span_ref()
+            if owner is None or span is None:
+                continue
+            if owner is self:
+                if span.status is not SpanStatus.RUNNING:
+                    continue
+                own.append(span)
+            live.append((owner_ref, span_ref))
+        if len(live) != len(activations):
+            _active_spans.set(tuple(live))
+        return tuple(own)
+
+    def _drop_activation(self, span: Span) -> None:
+        remaining: list[_Activation] = []
+        for owner_ref, active_ref in _active_spans.get():
+            owner, active = owner_ref(), active_ref()
+            if owner is None or active is None or (owner is self and active is span):
+                continue
+            remaining.append((owner_ref, active_ref))
+        _active_spans.set(tuple(remaining))
 
     def start_span(self, name: str, attributes: dict[str, Any] | None = None) -> Span:
         """Start a new span.
@@ -211,20 +247,22 @@ class TraceContext:
             The new Span
         """
         span_id = str(uuid.uuid4())
+        initial_attributes = attributes or {}
 
         with self._lock:
-            parent_span_id = self._span_stack[-1] if self._span_stack else None
+            stack = self._running_stack()
+            parent_span_id = stack[-1].span_id if stack else None
 
             span = Span(
                 span_id=span_id,
                 trace_id=self.trace_id,
                 parent_span_id=parent_span_id,
                 name=name,
-                attributes=attributes or {},
+                attributes=initial_attributes,
             )
 
             self.spans.append(span)
-            self._span_stack.append(span_id)
+            _active_spans.set((*_active_spans.get(), (weakref.ref(self), weakref.ref(span))))
 
         return span
 
@@ -235,11 +273,9 @@ class TraceContext:
             span: The span to end
             status: Final status
         """
-        span.complete(status)
-
         with self._lock:
-            if self._span_stack and self._span_stack[-1] == span.span_id:
-                self._span_stack.pop()
+            span.complete(status)
+            self._drop_activation(span)
 
     @contextmanager
     def span(self, name: str, attributes: dict[str, Any] | None = None) -> Iterator[Span]:
@@ -256,12 +292,24 @@ class TraceContext:
         try:
             yield span
             self.end_span(span, SpanStatus.COMPLETED)
-        except Exception as e:
-            span.fail(str(e))
-            with self._lock:
-                if self._span_stack and self._span_stack[-1] == span.span_id:
-                    self._span_stack.pop()
+        except asyncio.CancelledError:
+            self.end_span(span, SpanStatus.CANCELLED)
             raise
+        except BaseException as e:
+            # Formatting may inspect this trace. Do not call user code under the lock.
+            try:
+                error = str(e)
+            except Exception:
+                error = "Exception message unavailable"
+            finally:
+                self.end_span(span, SpanStatus.FAILED)
+            if error:
+                # Custom mappings may inspect the trace or reject diagnostic writes.
+                with suppress(Exception):
+                    span.set_attribute("error", error)
+            raise
+        finally:
+            self._drop_activation(span)
 
     def get_span(self, span_id: str) -> Span | None:
         """Get a span by ID.

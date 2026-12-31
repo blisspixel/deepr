@@ -4,9 +4,13 @@ Tests the TraceContext, Span, and related tracing functionality
 for observability and cost tracking.
 """
 
+import asyncio
+import contextvars
+import gc
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 
 import pytest
@@ -359,3 +363,269 @@ class TestSpanStatusEnum:
         """Test that status values are lowercase for consistency."""
         for status in SpanStatus:
             assert status.value == status.value.lower()
+
+
+def test_shared_trace_concurrent_siblings_unwind_independently():
+    async def exercise():
+        ctx = TraceContext()
+        first_entered = asyncio.Event()
+        second_entered = asyncio.Event()
+        first_ended = asyncio.Event()
+
+        async def first():
+            with ctx.span("first") as span:
+                first_entered.set()
+                await second_entered.wait()
+                assert ctx.current_span_id == span.span_id
+            first_ended.set()
+            return span
+
+        async def second():
+            await first_entered.wait()
+            with ctx.span("second") as span:
+                second_entered.set()
+                await first_ended.wait()
+                assert ctx.current_span_id == span.span_id
+                with ctx.span("nested") as child:
+                    assert child.parent_span_id == span.span_id
+            return span
+
+        with ctx.span("root") as root:
+            first_span, second_span = await asyncio.wait_for(asyncio.gather(first(), second()), 10)
+            assert first_span.parent_span_id == root.span_id
+            assert second_span.parent_span_id == root.span_id
+            assert ctx.current_span_id == root.span_id
+        assert ctx.current_span_id is None
+        assert all(span.status is SpanStatus.COMPLETED for span in ctx.spans)
+
+    asyncio.run(exercise())
+
+
+def test_shared_trace_cancellation_and_late_inherited_context():
+    async def exercise():
+        ctx = TraceContext()
+        entered = asyncio.Event()
+        late = asyncio.Event()
+
+        async def cancelled():
+            with ctx.span("cancelled"):
+                entered.set()
+                await asyncio.Event().wait()
+
+        async def delayed():
+            await late.wait()
+            assert ctx.current_span_id is None
+            with ctx.span("delayed") as span:
+                assert span.parent_span_id is None
+
+        with ctx.span("root") as root:
+            task = asyncio.create_task(cancelled())
+            delayed_task = asyncio.create_task(delayed())
+            await asyncio.wait_for(entered.wait(), 10)
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            else:
+                raise AssertionError("Cancellation was suppressed")
+            assert ctx.spans[-1].status is SpanStatus.CANCELLED
+            assert ctx.spans[-1].end_time is not None
+            assert ctx.current_span_id == root.span_id
+        late.set()
+        await asyncio.wait_for(delayed_task, 10)
+        assert ctx.current_span_id is None
+
+    asyncio.run(exercise())
+
+
+def test_trace_activation_instance_scope_and_direct_end():
+    ctx = TraceContext("same-id")
+    other = TraceContext("same-id")
+    with ctx.span("root") as root:
+        with other.span("other") as sibling:
+            assert sibling.parent_span_id is None
+            assert ctx.current_span_id == root.span_id
+            assert other.current_span_id == sibling.span_id
+            first = ctx.start_span("first")
+            second = ctx.start_span("second")
+            ctx.end_span(first)
+            assert ctx.current_span_id == second.span_id
+            ctx.end_span(second)
+            assert ctx.current_span_id == root.span_id
+            # Direct fail is used by MetadataEmitter.fail_task.
+            failed = ctx.start_span("direct-failure")
+            failed.fail("synthetic")
+            assert ctx.current_span_id == root.span_id
+            with ctx.span("next") as next_span:
+                assert next_span.parent_span_id == root.span_id
+        assert other.current_span_id is None
+        assert ctx.current_span_id == root.span_id
+    assert ctx.current_span_id is None
+
+
+def test_trace_failed_scope_unwinds_and_serialization_shape_preserved():
+    ctx = TraceContext()
+    with ctx.span("root") as root:
+        try:
+            with ctx.span("failure") as failed:
+                raise ValueError("synthetic")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Failure was suppressed")
+        assert failed.status is SpanStatus.FAILED
+        assert failed.attributes["error"] == "synthetic"
+        assert ctx.current_span_id == root.span_id
+    assert ctx.current_span_id is None
+    data = ctx.to_dict()
+    assert set(data) == {"trace_id", "spans", "total_cost", "total_duration_ms"}
+    assert set(data["spans"][0]) == {
+        "span_id",
+        "trace_id",
+        "parent_span_id",
+        "name",
+        "start_time",
+        "end_time",
+        "status",
+        "duration_ms",
+        "attributes",
+        "events",
+        "cost",
+    }
+
+
+def test_copied_context_does_not_retain_finished_unrelated_trace():
+    def take_snapshot():
+        ctx = TraceContext()
+        with ctx.span("root") as span:
+            snapshot = contextvars.copy_context()
+            ctx_ref = weakref.ref(ctx)
+            span_ref = weakref.ref(span)
+        return snapshot, ctx_ref, span_ref
+
+    snapshot, ctx_ref, span_ref = take_snapshot()
+
+    def unrelated_work():
+        for _ in range(20):
+            with TraceContext().span("unrelated"):
+                pass
+
+    snapshot.run(unrelated_work)
+    gc.collect()
+    assert ctx_ref() is None
+    assert span_ref() is None
+    # Keep the copied context alive throughout both checks.
+    snapshot.run(unrelated_work)
+
+
+def test_inherited_live_parent_keeps_correct_scope():
+    ctx = TraceContext()
+    with ctx.span("root") as root:
+        snapshot = contextvars.copy_context()
+
+        def nested():
+            assert ctx.current_span_id == root.span_id
+            with ctx.span("nested") as span:
+                assert span.parent_span_id == root.span_id
+            assert ctx.current_span_id == root.span_id
+
+        snapshot.run(nested)
+        assert ctx.current_span_id == root.span_id
+
+    def after_parent():
+        assert ctx.current_span_id is None
+        with ctx.span("new-root") as span:
+            assert span.parent_span_id is None
+
+    snapshot.run(after_parent)
+    assert ctx.current_span_id is None
+
+
+def test_trace_exception_formatting_can_observe_active_span():
+    ctx = TraceContext()
+    observed = []
+
+    class DiagnosticError(Exception):
+        def __str__(self):
+            # Detect non-reentrant locking without hanging the test process.
+            if not ctx._lock.locked():
+                observed.append(ctx.current_span_id)
+            return "synthetic"
+
+    error = DiagnosticError()
+    with ctx.span("outer") as parent:
+        with pytest.raises(DiagnosticError) as caught, ctx.span("child") as child:
+            raise error
+        assert caught.value is error
+        assert observed == [child.span_id]
+        assert child.status is SpanStatus.FAILED
+        assert child.attributes["error"] == "synthetic"
+        assert ctx.current_span_id == parent.span_id
+    assert ctx.current_span_id is None
+
+
+def test_broken_exception_formatter_preserves_original_error_and_unwinds():
+    ctx = TraceContext()
+
+    class UnprintableError(Exception):
+        def __str__(self):
+            raise ValueError("broken formatter")
+
+    error = UnprintableError()
+    with ctx.span("outer") as parent:
+        with pytest.raises(UnprintableError) as caught, ctx.span("child") as child:
+            raise error
+        assert caught.value is error
+        assert child.status is SpanStatus.FAILED
+        assert child.end_time is not None
+        assert ctx.current_span_id == parent.span_id
+    assert ctx.current_span_id is None
+
+
+@pytest.mark.parametrize("setter_raises", [False, True])
+def test_trace_attribute_hooks_can_read_trace_without_masking_failure(setter_raises):
+    ctx = TraceContext()
+    observed = []
+
+    class DiagnosticAttributes(dict):
+        def __bool__(self):
+            if not ctx._lock.locked():
+                observed.append(("initial", ctx.current_span_id))
+            return True
+
+        def __setitem__(self, key, value):
+            if not ctx._lock.locked():
+                observed.append(("write", ctx.current_span_id))
+            if setter_raises:
+                raise ValueError("cannot record diagnostics")
+            super().__setitem__(key, value)
+
+    attrs = DiagnosticAttributes(example=1)
+    error = LookupError("original")
+    with ctx.span("outer") as parent:
+        with pytest.raises(LookupError) as caught, ctx.span("child", attrs) as child:
+            raise error
+        assert caught.value is error
+        assert observed == [("initial", parent.span_id), ("write", parent.span_id)]
+        assert child.status is SpanStatus.FAILED
+        if not setter_raises:
+            assert attrs["error"] == "original"
+        assert ctx.current_span_id == parent.span_id
+
+
+def test_trace_formatting_interrupted_does_not_leave_running_parent():
+    ctx = TraceContext()
+
+    class InterruptedErrorMessage(Exception):
+        def __str__(self):
+            raise asyncio.CancelledError()
+
+    with ctx.span("parent") as parent:
+        with pytest.raises(asyncio.CancelledError), ctx.span("child") as child:
+            snapshot = contextvars.copy_context()
+            raise InterruptedErrorMessage()
+        assert child.status is SpanStatus.FAILED
+        assert child.end_time is not None
+        assert snapshot.run(lambda: ctx.current_span_id) == parent.span_id
+    assert snapshot.run(lambda: ctx.current_span_id) is None
