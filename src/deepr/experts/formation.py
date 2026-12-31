@@ -572,7 +572,10 @@ def _enforce_preflight_requirements(
     run.state["preflight"] = preflight
     run.artifact("preflight.json", preflight)
     if requirements is not None and not preflight["requirements_met"]:
-        raise ValueError("; ".join(preflight["refusal_reasons"]))
+        detail = "; ".join(preflight["refusal_reasons"])
+        if preflight.get("next_action"):
+            detail += f". Next: {preflight['next_action']}"
+        raise ValueError(detail)
 
 
 def _finalize_formation_outcome(run: FormationRun) -> None:

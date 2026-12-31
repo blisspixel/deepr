@@ -58,8 +58,9 @@ def redact_diagnostic_text(text: str, *, max_len: int = 400) -> str:
     return strip_host_paths(text).strip()[:max_len]
 
 
-def _count_readable_entries(corpus: CorpusStore, entries: list[CorpusEntry]) -> tuple[int, list[str]]:
+def _count_readable_entries(corpus: CorpusStore, entries: list[CorpusEntry]) -> tuple[int, list[str], int]:
     readable = 0
+    readable_chars = 0
     unreadable_shas: list[str] = []
     for entry in entries:
         text = corpus.read_verified(entry.sha256)
@@ -69,9 +70,43 @@ def _count_readable_entries(corpus: CorpusStore, entries: list[CorpusEntry]) -> 
         report = assess_acquired_content(text, url=entry.url, min_chars=1)
         if report.usable:
             readable += 1
+            readable_chars += len(text)
         else:
             unreadable_shas.append(entry.sha256)
-    return readable, unreadable_shas
+    return readable, unreadable_shas, readable_chars
+
+
+def _preflight_next_action(
+    *,
+    readable_count: int,
+    readable_known_roots: int,
+    selected_known_roots: int,
+    complete_count: int,
+    req: FormationCoverageRequirements,
+    max_corpus_chars: int,
+) -> str:
+    """Name a concrete next step for a refusal without changing the request."""
+    if readable_count == 0:
+        return "Add or repair readable retained sources; no eligible readable record is available."
+    if req.min_work_roots > 0 and selected_known_roots < req.min_work_roots:
+        if readable_known_roots < req.min_work_roots:
+            return (
+                f"Retain readable sources for at least {req.min_work_roots} distinct works with explicit DOI, PMID, "
+                "PMCID, or arXiv identifiers, or lower --min-work-roots; unknown-identity records do not count as "
+                "independent works."
+            )
+        return (
+            f"The reading plan (max_corpus_chars={max_corpus_chars}) reads only {selected_known_roots} complete known "
+            f"work root(s); raise --max-corpus-chars explicitly or lower --min-work-roots. Nothing was changed."
+        )
+    if req.min_sources > 0 and complete_count < req.min_sources:
+        return (
+            f"The reading plan (max_corpus_chars={max_corpus_chars}) reads {complete_count} complete readable "
+            "record(s); retain more readable sources, raise --max-corpus-chars explicitly, or lower --min-sources."
+        )
+    if req.require_cross_source and complete_count < 2:
+        return "Retain and select at least two complete readable sources, or drop --require-cross-source."
+    return ""
 
 
 def preflight_formation(
@@ -90,7 +125,8 @@ def preflight_formation(
 
     all_entries = list(corpus.entries.values())
     active_entries = corpus.active_entries()
-    readable_count, unreadable_shas = _count_readable_entries(corpus, active_entries)
+    readable_count, unreadable_list, available_reading_chars = _count_readable_entries(corpus, active_entries)
+    unreadable_shas = set(unreadable_list)
 
     selected = corpus.load_study_material(max_chars=max_corpus_chars, packing="append_stable")
     selected_shas = {entry.sha256 for entry, _ in selected}
@@ -107,6 +143,20 @@ def preflight_formation(
     selected_known_roots = max(
         0, selected_work_summary["distinct_work_roots"] - selected_work_summary["unknown_work_root_count"]
     )
+    selected_readable = [entry for entry, _ in selected if entry.sha256 not in unreadable_shas]
+    # Known roots among readable records regardless of the reading cap: used only
+    # to name the next action, never to satisfy a requirement.
+    readable_work_summary = summarize_work_editions(
+        [
+            {"sha256": e.sha256, "url": e.url, "title": e.title}
+            for e in active_entries
+            if e.sha256 not in unreadable_shas
+        ]
+    )
+    readable_known_roots = max(
+        0, readable_work_summary["distinct_work_roots"] - readable_work_summary["unknown_work_root_count"]
+    )
+    planned_reading_chars = sum(len(text) for _, text in selected)
     chunks = corpus.iter_study_chunks(chunk_chars=chunk_chars, max_chars=max_corpus_chars, packing="append_stable")
 
     total_bytes = sum(entry.byte_len for entry in active_entries)
@@ -141,6 +191,19 @@ def preflight_formation(
             "require_cross_source requested but fewer than 2 complete readable selected sources are available"
         )
 
+    next_action = (
+        _preflight_next_action(
+            readable_count=readable_count,
+            readable_known_roots=readable_known_roots,
+            selected_known_roots=selected_known_roots,
+            complete_count=len(complete_shas),
+            req=req,
+            max_corpus_chars=max_corpus_chars,
+        )
+        if refusal_reasons
+        else ""
+    )
+
     return {
         "schema_version": FORMATION_PREFLIGHT_SCHEMA_VERSION,
         "expert": expert_name,
@@ -150,6 +213,7 @@ def preflight_formation(
         "readable_records": readable_count,
         "unreadable_records": len(unreadable_shas),
         "selected_records": len(selected_shas),
+        "selected_readable_records": len(selected_readable),
         "complete_selected_readable_records": len(complete_shas),
         "partial_selected_records": len(partial_selected),
         "partial_selected_scope": [
@@ -162,6 +226,9 @@ def preflight_formation(
         "omitted_records": len(omitted_entries),
         "total_bytes": total_bytes,
         "selected_bytes": selected_bytes,
+        "max_corpus_chars": max_corpus_chars,
+        "available_reading_chars": available_reading_chars,
+        "planned_reading_chars": planned_reading_chars,
         "omitted_scope": [
             {"sha256": e.sha256[:12], "title": e.title, "origin": e.origin_key} for e in omitted_entries[:20]
         ],
@@ -180,6 +247,7 @@ def preflight_formation(
         "requirements": req.to_dict(),
         "requirements_met": not refusal_reasons,
         "refusal_reasons": refusal_reasons,
+        "next_action": next_action,
     }
 
 
