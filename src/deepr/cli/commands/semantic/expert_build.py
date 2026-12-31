@@ -137,7 +137,8 @@ def expert_build(
             else:
                 click.echo(
                     f"Preflight {profile.name}: {report['readable_records']}/{report['eligible_records']} readable, "
-                    f"{report['selected_records']} selected ({report['selected_bytes']} bytes), "
+                    f"{report['selected_records']} selected ({report['planned_reading_chars']}/"
+                    f"{report['max_corpus_chars']} planned chars), "
                     f"{report['complete_selected_readable_records']} complete readable, "
                     f"{report['partial_selected_records']} partial; "
                     f"{report['selected_work_roots_known']} known selected roots, planned not reviewed; "
@@ -146,7 +147,10 @@ def expert_build(
                 if not report["requirements_met"]:
                     click.echo("Refusal reasons: " + "; ".join(report["refusal_reasons"]))
             if not report["requirements_met"]:
-                raise click.ClickException("; ".join(report["refusal_reasons"]))
+                detail = "; ".join(report["refusal_reasons"])
+                if report.get("next_action"):
+                    detail += f". Next: {report['next_action']}"
+                raise click.ClickException(detail)
             return
         if refresh_sources and no_discovery:
             raise ValueError("--refresh-sources and --no-discovery cannot be combined")

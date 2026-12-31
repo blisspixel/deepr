@@ -130,6 +130,122 @@ class TestPreflightAndRequirements:
         assert "complete_selected_known_work_roots (1) below min_work_roots (2)" in result.output
 
 
+class TestSelectedEvidenceQualification:
+    """#519: the opt-in work-root gate qualifies only what the reading plan reads completely."""
+
+    _MIN_TWO = FormationCoverageRequirements(min_work_roots=2)
+
+    def test_duplicate_editions_of_one_work_are_one_root(self, tmp_path, monkeypatch):
+        name = "Duplicate Editions"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " edition one", origin_key="url:a.example", url="https://doi.org/10.1000/same")
+        corpus.add(_BODY + " edition two", origin_key="url:b.example", title="Reprint doi:10.1000/SAME")
+        report = preflight_formation(name, corpus, requirements=self._MIN_TWO)
+        assert report["complete_selected_readable_records"] == 2
+        assert report["selected_work_roots_total"] == 1
+        assert report["selected_work_roots_known"] == 1
+        assert report["requirements_met"] is False
+        assert "--min-work-roots" in report["next_action"]
+        assert "unknown-identity" in report["next_action"]
+
+    def test_unselected_second_work_and_unknown_root_do_not_pass(self, tmp_path, monkeypatch):
+        name = "Unselected Roots"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = _BODY + " first work"
+        corpus.add(first, origin_key="url:a.example", url="https://doi.org/10.1000/one")
+        corpus.add(_BODY + " untitled", origin_key="url:u.example", title="No identifier")
+        corpus.add(_BODY + " second work", origin_key="url:b.example", url="https://doi.org/10.1000/two")
+        report = preflight_formation(
+            name, corpus, max_corpus_chars=len(first) + len(_BODY) + 9, requirements=self._MIN_TWO
+        )
+        assert report["eligible_records"] == 3
+        assert report["distinct_work_roots_known"] == 2
+        assert report["distinct_work_roots_unknown"] == 1
+        assert report["selected_records"] == 2
+        assert report["omitted_records"] == 1
+        assert report["selected_work_roots_known"] == 1
+        assert report["selected_work_roots_unknown"] == 1
+        assert report["requirements_met"] is False
+        assert "max_corpus_chars" in report["next_action"]
+        assert report["max_corpus_chars"] == len(first) + len(_BODY) + 9
+        assert report["planned_reading_chars"] == len(first) + len(_BODY) + 9
+        assert report["available_reading_chars"] > report["planned_reading_chars"]
+
+    def test_partial_final_source_is_selected_but_not_a_complete_root(self, tmp_path, monkeypatch):
+        name = "Partial Final"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = _BODY + " alpha"
+        second = _BODY + " beta"
+        corpus.add(first, origin_key="url:a.example", url="https://doi.org/10.1000/alpha")
+        corpus.add(second, origin_key="url:b.example", url="https://doi.org/10.1000/beta")
+        exact = len(first) + len(second)
+        for cap, met, partial in ((exact - 1, False, 1), (exact, True, 0)):
+            report = preflight_formation(name, corpus, max_corpus_chars=cap, requirements=self._MIN_TWO)
+            assert report["selected_records"] == 2
+            assert report["selected_readable_records"] == 2
+            assert report["partial_selected_records"] == partial
+            assert report["planned_reading_chars"] == cap
+            assert report["requirements_met"] is met
+            assert bool(report["next_action"]) is not met
+
+    def test_corrupt_missing_and_superseded_sources_do_not_count(self, tmp_path, monkeypatch):
+        name = "Damaged Sources"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        corpus.add(_BODY + " good", origin_key="url:a.example", url="https://doi.org/10.1000/good")
+        corrupt, _ = corpus.add(_BODY + " corrupt", origin_key="url:b.example", url="https://doi.org/10.1000/c")
+        missing, _ = corpus.add(_BODY + " missing", origin_key="url:c.example", url="https://doi.org/10.1000/m")
+        old, _ = corpus.add(_BODY + " old", origin_key="url:d.example", url="https://doi.org/10.1000/old")
+        new, _ = corpus.add(_BODY + " new", origin_key="url:d.example", url="https://doi.org/10.1000/good")
+        assert corpus.supersede(old.sha256, new.sha256)
+        corpus._source_path(corrupt.sha256).write_text(_BODY + " tampered", encoding="utf-8")
+        corpus._source_path(missing.sha256).unlink()
+        report = preflight_formation(name, corpus, requirements=self._MIN_TWO)
+        assert report["received_records"] == 5
+        assert report["eligible_records"] == 4
+        assert report["unreadable_records"] == 2
+        assert report["selected_records"] == 2
+        assert report["selected_work_roots_known"] == 1
+        assert report["requirements_met"] is False
+        assert "complete_selected_known_work_roots (1) below min_work_roots (2)" in report["refusal_reasons"]
+
+    def test_unicode_and_crlf_boundary_counts_characters(self, tmp_path, monkeypatch):
+        name = "Unicode CRLF"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = (_BODY + " δύναμις 漢字").replace(". ", ".\r\n")
+        second = _BODY + " second édition"
+        corpus.add(first, origin_key="url:a.example", url="https://doi.org/10.1000/uni")
+        corpus.add(second, origin_key="url:b.example", url="https://doi.org/10.1000/crlf")
+        normalized_first = first.replace("\r\n", "\n")
+        exact = len(normalized_first) + len(second)
+        report = preflight_formation(name, corpus, max_corpus_chars=exact, requirements=self._MIN_TWO)
+        assert report["planned_reading_chars"] == exact
+        assert report["selected_bytes"] > exact
+        assert report["selected_work_roots_known"] == 2
+        assert report["requirements_met"] is True
+        assert report["next_action"] == ""
+        short = preflight_formation(name, corpus, max_corpus_chars=exact - 1, requirements=self._MIN_TWO)
+        assert short["partial_selected_records"] == 1
+        assert short["requirements_met"] is False
+
+    def test_opt_out_is_unchanged_and_request_is_not_widened(self, tmp_path, monkeypatch):
+        name = "Opt Out"
+        _, corpus = _make_expert(tmp_path, monkeypatch, name)
+        first = _BODY * 3
+        corpus.add(first, origin_key="url:a.example", url="https://doi.org/10.1000/a")
+        corpus.add(_BODY, origin_key="url:b.example")
+        report = preflight_formation(name, corpus, max_corpus_chars=len(first))
+        assert report["requirements_met"] is True
+        assert report["refusal_reasons"] == []
+        assert report["next_action"] == ""
+        assert report["selected_records"] == 1
+        assert report["max_corpus_chars"] == len(first)
+        assert report["planned_reading_chars"] == len(first)
+        assert report["distinct_work_roots_total"] == 2
+        default = preflight_formation(name, corpus)
+        assert default["max_corpus_chars"] == 120_000
+        assert default["selected_records"] == 2
+
+
 class TestTypedFailuresAndPinnedResume:
     def test_21_of_21_chunks_plus_insufficient_brief_preserves_prior_brief(self, tmp_path, monkeypatch):
         name = "Brief Fail Expert"
