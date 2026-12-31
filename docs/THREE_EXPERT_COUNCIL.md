@@ -58,9 +58,9 @@ Use `deepr expert investigate` when the question needs fresh research and a
 real, bounded exchange. The experimental local runtime:
 
 1. freezes each named expert's current state;
-2. retrieves the shared question through a distinct, hash-bound lens made from
-   each expert's frozen domain, with requested URLs fetched directly instead
-   of copied into discovery queries;
+2. uses local caller inputs by default. An explicit online plan retrieves
+   sources for the shared question using each frozen expert domain and
+   fetches requested URLs directly.
 3. records an independent position from every expert;
 4. routes one blinded, targeted challenge to each expert in `discuss` or
    `deep` mode;
@@ -103,6 +103,12 @@ these roles under a different name, substitute that exact name consistently
 instead of creating a near-duplicate expert. Roster resolution fails before
 network or model work when a name does not exist or is ambiguous.
 
+This example opts in to public web retrieval. Use only a public question,
+expert domains and URLs suitable for sharing with retrieval services. For
+local inputs only, omit URL inputs, staged learning and both web opt-ins.
+Keep local excerpts within the common prompt limit. Review the plan before
+running it.
+
 ```powershell
 deepr expert investigate plan `
   "How should Deepr combine temporal expert memory, uncertainty about digital consciousness, and MCP authority boundaries without turning model agreement into graph truth?" `
@@ -119,6 +125,7 @@ deepr expert investigate plan `
   --context-window-tokens 32768 `
   --review-context-window-tokens 32768 `
   --protocol deep `
+  --allow-web-retrieval `
   --learning stage `
   --budget-usd 0 `
   --max-elapsed-seconds 7200 `
@@ -141,18 +148,18 @@ maximum output cannot fit the hash-bound context.
 ### Run, Observe, And Control It
 
 ```powershell
-deepr expert investigate run .\investigation-plan.json -y
+deepr expert investigate run .\investigation-plan.json --allow-web-retrieval
 
 # In another terminal, use the run id printed by plan or run.
 deepr expert investigate status <run-id>
 deepr expert investigate inspect <run-id>
 deepr expert investigate pause <run-id>
-deepr expert investigate resume <run-id>
+deepr expert investigate resume <run-id> --allow-web-retrieval
 deepr expert investigate cancel <run-id>
 ```
 
-`run` requires confirmation because it starts local model calls and public web
-retrieval. Pause and cancellation take effect before the next dispatch. Resume
+The online example requires fresh web opt-in on run and resume. Confirming
+model calls alone never permits public retrieval. Pause and cancellation take effect before the next dispatch. Resume
 hash-checks completed artifacts and skips finished phases. Every phase and
 reservation is recorded below the configured reports root. Raw model reasoning
 is not requested or retained.

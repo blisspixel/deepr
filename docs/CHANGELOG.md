@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.51.38] - 2026-12-31
+
+### Security
+
+- Update the frontend development dependency `minimatch` to 11.0.31
+  (GHSA-p9q2-3w37-w9wr). Frontend CI uses Node 26.15.1.
+
 ### Fixed
+
+- Nemalo v2 replay checks the requested byte limit and keeps separate
+  receipts for different selections of identical text. Historical brief
+  checks require a completed synthesis at or before the cutoff (#508).
 
 - Local corpus inspection separates search results, delivered text and
   explicit citations. Bounded observations preserve Unicode and complete
@@ -20,7 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before execution. Local preparation and completed requests are distinct.
 - Team reports label duration projections and leave unmeasured wall time
   unknown (#510).
-
 - Blinded rehearsal review now refuses duplicate or misassigned records
   before writing a packet or key. Answered cells require the original question
   digest and the expected worker and answer path. Missing and blocked cells
