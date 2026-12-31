@@ -14,6 +14,12 @@ from deepr.experts.corpus_search import SearchHit, SearchResult
 from deepr.experts.study_contracts import LensOutcome, StudyFinding, StudyResult
 
 
+def test_formation_store_uses_per_test_root(tmp_path):
+    from deepr.config import experts_root
+
+    assert experts_root() == tmp_path / "data" / "experts"
+
+
 @pytest.fixture
 def environment(tmp_path, monkeypatch):
     monkeypatch.setattr("deepr.experts.paths.canonical_expert_dir", lambda name: tmp_path)
@@ -334,7 +340,7 @@ async def test_formation_briefs_within_the_backend_allowance(environment, monkey
 
 
 def test_finalize_formation_outcome_recognizes_windows_and_posix_hold_paths(environment):
-    directory, profile, backend = environment
+    _directory, profile, backend = environment
     run = formation.FormationRun(profile, backend, formation.FormationLimits())
     run.state["status"] = "incomplete"
     run.state["prior_artifacts"] = {r"hold\current.json": "abc123", "noticed/current.json": None}

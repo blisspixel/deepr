@@ -220,6 +220,19 @@ class VerifiedEvidenceClaim:
         }
 
 
+def _timing_projection(mode: str, packets: Sequence[ResearchLanePacket], elapsed_ms: int) -> dict[str, Any]:
+    """Keep packet time distinct from end-to-end host observation (#510)."""
+    if type(elapsed_ms) is not int or elapsed_ms < 0:
+        raise ValueError("Invalid projected lane duration")
+    return {
+        "elapsed_ms": elapsed_ms,  # Compatibility with v1 readers.
+        "projected_elapsed_ms": elapsed_ms,
+        "projection_basis": "sum_of_batch_maxima" if mode == "isolated_team" else "sum_of_lanes",
+        "summed_lane_ms": sum(packet.elapsed_ms for packet in packets) if packets else None,
+        "observed_wall_ms": None,
+    }
+
+
 @dataclass(frozen=True)
 class ResearchTeamResult:
     """Structured result for one durable take/task handle (no transcript scraping)."""
@@ -258,6 +271,11 @@ class ResearchTeamResult:
         }
     )
 
+    @property
+    def timing(self) -> dict[str, Any]:
+        """Label even a legacy projection without inferring host concurrency."""
+        return _timing_projection(self.mode, self.lane_packets, self.metrics["elapsed_ms"])
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": self.schema_version,
@@ -277,7 +295,7 @@ class ResearchTeamResult:
             "independent_origin_hashes": list(self.independent_origin_hashes),
             "independent_origin_count": len(self.independent_origin_hashes),
             "collapsed_syndicated_urls": {k: list(v) for k, v in sorted(self.collapsed_syndicated_urls.items())},
-            "metrics": dict(self.metrics),
+            "metrics": {**self.metrics, **self.timing},
             "resumed_from_partial": self.resumed_from_partial,
             "missing_lane_is_not_negative_evidence": self.missing_lane_is_not_negative_evidence,
             "expert_updated": self.expert_updated,
@@ -527,7 +545,7 @@ def synthesize_research_handle(
         "unique_source_reads": len(unique_reads),
         "duplicated_reads": duplicated_reads,
         "synthesis_rereads": reread_count,
-        "elapsed_ms": elapsed_ms,
+        **_timing_projection(mode, ordered, elapsed_ms),
         "total_cost_usd": total_cost,
         "verified_claim_count": len(verified),
         "rejected_claim_count": len(rejected),
@@ -603,7 +621,7 @@ def resume_research_handle(
         result,
         metrics={
             **result.metrics,
-            "elapsed_ms": prior.metrics["elapsed_ms"] + elapsed_ms,
+            **_timing_projection(prior.mode, result.lane_packets, prior.timing["projected_elapsed_ms"] + elapsed_ms),
             "synthesis_rereads": prior.metrics["synthesis_rereads"] + result.metrics["synthesis_rereads"],
         },
     )

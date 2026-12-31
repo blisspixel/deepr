@@ -155,6 +155,35 @@ duplication, decision-changing misses, and negative-outcome recall without
 conflating raw recall or stale claims with expertise. See the
 [cross-project reuse validation record](validation/cross-project-specialist-reuse-2026-12-25.md).
 
+### Qualifying a self-portrait for the Expert Hub
+
+The current demo roster is seeded. A screenshot of a returning specialist
+needs a separate record for [#527](https://github.com/blisspixel/deepr/issues/527)
+and [#522](https://github.com/blisspixel/deepr/issues/522). This is the
+acceptance checklist for a future local run.
+
+1. Start with a consenting, persistent specialist in an approved workspace.
+   Inspect `deepr expert profile NAME --preview --json`. Keep the filed ID
+   stable. An admitted local milestone reflection may choose a display name,
+   language, standpoint and portrait brief or decline. Keep the original
+   response and card revision privately. A decline or absent brief ends the
+   portrait workflow. Never fill it in for the specialist.
+2. Review `deepr expert portrait NAME --preview --json` against that brief.
+   Independently verify the local renderer, model bytes, outbound isolation,
+   memory and exclusive capacity before authorizing one local render. Retain
+   the model digest and any seed the renderer exposes alongside
+   `portrait_receipt.json`. Verify the card revision, prompt, manifest,
+   model ID, PNG hash, dimensions and zero-cost ledger entry. A preview
+   records no completed render.
+3. Reopen the same specialist after restart. Capture the working Expert Hub
+   and profile with the chosen name and matching local image. Record the app
+   revision, image and capture digests. Review visible fields, browser chrome
+   and metadata for private content. Keep the capture private until the
+   owner approves the exact public version.
+4. Evaluate research separately. Retain the specialist's own question,
+   evidence, disagreement or abstention, correction and delayed blinded
+   transfer result. A portrait establishes presentation continuity only.
+
 ## Current capabilities and the next milestone
 
 Experts retain sources, studied findings, positions, reasoning, perspective
@@ -1647,7 +1676,14 @@ Additional `$0` read-only inspection and bounded local lookup commands:
 - `deepr expert consult ... --local --allow-corpus-tools` runs an opt-in
   single-expert local consultation loop with Okapi BM25 (`k1=1.5`, `b=0.75`)
   passage search, SHA-256 verified corpus reads, and a duplicate-tool-call
-  guard.
+  guard. The `corpus_tools` receipt separates retrieved candidates, snippets
+  or passages delivered to the helper, and hashes explicitly chosen in its
+  final answer. Missing or invalid selections yield no citations. Snippets
+  are for discovery. Only nonempty opened text included in a bounded
+  observation goes into the supplement alongside a separately labeled
+  unverified summary. `in_supplement` reports assembly. Check the consultation
+  outcome for synthesis dispatch. A hash verifies bytes at lookup time,
+  without establishing currentness at final answer time or claim support.
 - `deepr expert retraction-impact NAME --source ... [--json]` (and MCP
   `deepr_check_retraction_impact`) traces deterministic ATMS-style
   source-retraction blast radii across `supports`, `enables`, and

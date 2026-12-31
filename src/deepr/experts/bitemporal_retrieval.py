@@ -15,7 +15,7 @@ from deepr.experts.beliefs import BeliefStore
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.historical_evidence import reconstruct_beliefs_as_of
-from deepr.experts.local_corpus_tools import _BM25_B, _BM25_K1, _TERM_RE, _query_terms
+from deepr.experts.local_corpus_tools import _BM25_B, _BM25_K1, _query_terms, _term_keys
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.profile_store import ExpertStore
 
@@ -180,8 +180,8 @@ def _compute_span_bm25(
     tokenized: list[tuple[TemporalSpan, list[str], set[str]]] = []
     total_len = 0
     for span in eligible:
-        body_tokens = _TERM_RE.findall(span.text.lower())
-        meta_tokens = set(_TERM_RE.findall(f"{span.title} {span.origin_key}".lower()))
+        body_tokens = _term_keys(span.text)
+        meta_tokens = set(_term_keys(f"{span.title} {span.origin_key}"))
         tokenized.append((span, body_tokens, meta_tokens))
         total_len += len(body_tokens)
 

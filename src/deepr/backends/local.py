@@ -150,6 +150,47 @@ def ollama_chat_client(base_url: str | None = None, *, timeout: float | None = N
     return _mark_zero_dollar_client(client, capacity_source="local")
 
 
+def ollama_cleanup_model(capacity_source: object, model: object) -> str | None:
+    """Recognize the native Ollama study contract, not other local backends.
+
+    This is backend routing only, not proof of exclusive model ownership.
+    A pinned llama.cpp server owns its model lifecycle outside Ollama.
+    """
+    if not isinstance(capacity_source, str) or not isinstance(model, str) or not model:
+        return None
+    if any(char.isspace() or not char.isprintable() for char in model):
+        return None
+    if capacity_source.startswith("local:llama_cpp:"):
+        return None
+    return model if capacity_source == f"local:{model}" else None
+
+
+def snapshot_ollama_cleanup_model(backend: object, expected_capacity_source: object) -> str | None:
+    """Read a cleanup route without allowing mutable/failed metadata to retarget it."""
+    try:
+        if (
+            not isinstance(expected_capacity_source, str)
+            or not expected_capacity_source.startswith("local:")
+            or expected_capacity_source.startswith("local:llama_cpp:")
+        ):
+            return None
+        capacity_source = getattr(backend, "capacity_source", None)
+        if not isinstance(capacity_source, str) or capacity_source != expected_capacity_source:
+            return None
+        candidate = ollama_cleanup_model(capacity_source, getattr(backend, "model", None))
+        if candidate is None:
+            return None
+        # A custom backend might change identity while its metadata is read.
+        current_model = getattr(backend, "model", None)
+        current_capacity = getattr(backend, "capacity_source", None)
+        if ollama_cleanup_model(current_capacity, current_model) != candidate:
+            return None
+        return candidate
+    except (Exception, asyncio.CancelledError):
+        # This is best-effort cleanup metadata, not the original operation.
+        return None
+
+
 async def release_local_model(model: str, base_url: str | None = None) -> bool:
     """Ask Ollama to unload ``model`` now, freeing VRAM.
 

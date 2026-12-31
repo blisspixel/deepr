@@ -319,6 +319,9 @@ def _isolate_runtime_data_root(tmp_path, monkeypatch):
     after this fixture and their values win.
     """
     runtime_root = tmp_path / "data"
+    # The explicit experts path takes precedence over DEEPR_DATA_DIR. Never
+    # inherit a shared expert store from a developer shell or test launcher.
+    monkeypatch.delenv("DEEPR_EXPERTS_PATH", raising=False)
     monkeypatch.setenv("DEEPR_DATA_DIR", str(runtime_root))
     monkeypatch.setenv("DEEPR_QUEUE_DB_PATH", str(runtime_root / "queue" / "research_queue.db"))
 

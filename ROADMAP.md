@@ -52,6 +52,15 @@ episodes (`S1`), temporal revision (`S2`), non-executable reviewed procedures
 checklists live in
 [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md#persistent-expert-agent-delivery).
 
+The research suite and persistent expert harness share an evidence trail
+([#527](https://github.com/blisspixel/deepr/issues/527)). Qualify the
+[local identity and screenshot workflow](docs/EXPERTS.md#qualifying-a-self-portrait-for-the-expert-hub)
+separately from sustained learning. Require owned backend and resource proofs
+(#526, #517), edition-specific original-language checks (#516), then
+independent questions and voluntary addressed replies (#515). Compare
+retained judgment and reusable methods on delayed blinded cases after a
+restart (#522). Level 5 autonomy remains a goal.
+
 ### Living expertise and evolving perspective
 
 - **Agentic rule:** Read [docs/plans/AGENTIC_BALANCE.md](docs/plans/AGENTIC_BALANCE.md)

@@ -25,6 +25,21 @@ currently runs*, the supported surface wins for operators and host agents.
 Deepr is an **open-source tool and approach** for turning research work into
 **durable, inspectable domain expertise** under **explicit capacity bounds**.
 
+Research tooling preserves what was observed, where it came from and when.
+The persistent expert harness adds continuity across decisions. A specialist
+can propose its own next question, articulate a position and retain a reviewed
+method with explicit limits. A bounded run has a stopping condition and a
+spending ceiling. A collaborator may decline or disagree.
+
+Assess these capabilities separately. Compare an initial decision with a
+later, blinded case after correction and restart. Check which evidence changed
+the decision, whether the method transferred and when the specialist should
+have abstained. A name, a prompt, a list of facts, the number of turns or a
+unanimous vote cannot establish expertise. See the
+[living expertise criteria](plans/living-expertise.md) and the
+[persistent agent design](design/persistent-expert-agent.md) for the
+experiments needed before claiming level 5 autonomy.
+
 It is:
 
 - a way to compile evidence into structured expert state (beliefs, gaps,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -21,8 +22,10 @@ from deepr.experts.investigation.models import (
     LearningMode,
     Phase,
     ProtocolMode,
+    data_egress_policy,
     maximum_generation_calls,
     new_run_id,
+    retrieval_policy,
     sha256_json,
     utc_now,
     validate_plan,
@@ -189,41 +192,6 @@ def _call_formula(expert_count: int, protocol: ProtocolMode, learning: LearningM
     }
 
 
-def _egress_manifest(has_urls: bool) -> list[dict[str, Any]]:
-    return [
-        {
-            "destination": "local_ollama",
-            "network_boundary": "loopback_or_operator_configured_local_host",
-            "data_classes": [
-                "question",
-                "caller_supplied_text_excerpts",
-                "caller_supplied_file_excerpts",
-                "expert_frozen_snapshot",
-                "retrieved_source_excerpts",
-                "blinded_peer_packets",
-            ],
-            "provider_egress": False,
-            "enabled": True,
-        },
-        {
-            "destination": "free_web_retrieval",
-            "network_boundary": "public_internet",
-            "data_classes": ["question", "frozen_expert_domain", "requested_urls"],
-            "provider_egress": True,
-            "enabled": True,
-            "requested_urls_present": has_urls,
-            "file_or_snapshot_content_sent": False,
-        },
-        {
-            "destination": "metered_or_plan_provider",
-            "network_boundary": "external_provider",
-            "data_classes": [],
-            "provider_egress": False,
-            "enabled": False,
-        },
-    ]
-
-
 def build_investigation_plan(
     *,
     question: str,
@@ -240,6 +208,7 @@ def build_investigation_plan(
     protocol: ProtocolMode | str = ProtocolMode.DISCUSS,
     learning: LearningMode | str = LearningMode.OFF,
     max_elapsed_seconds: float = 3600.0,
+    allow_web_retrieval: bool = False,
     input_limits: InputLimits | None = None,
     profile_store: ProfileStore | None = None,
     blueprint_reader: BlueprintReader | None = None,
@@ -255,6 +224,12 @@ def build_investigation_plan(
         learning_mode = LearningMode(learning)
     except ValueError as exc:
         raise InvestigationContractError(str(exc)) from exc
+    if type(allow_web_retrieval) is not bool:
+        raise InvestigationContractError("web retrieval option must be boolean")
+    if not allow_web_retrieval and urls:
+        raise InvestigationContractError("URL fetch inputs require explicit --allow-web-retrieval")
+    if not allow_web_retrieval and learning_mode is not LearningMode.OFF:
+        raise InvestigationContractError("local-inputs-only investigation requires learning off")
     store = profile_store or ExpertStore(create=False)
     profiles = _resolve_profiles(expert_names, list(store.list_all()))
     model = _choose_local_model(profiles, local_model)
@@ -299,6 +274,8 @@ def build_investigation_plan(
         bounds,
         minimum_context_tokens=min(selected_context_window, selected_review_context_window),
     )
+    if not allow_web_retrieval:
+        bounds = replace(bounds, max_search_queries=0, max_page_fetches=0).validated()
     has_urls = any(item["input_type"] == "url" for item in bundle["items"])
     timestamp = created_at or utc_now()
     material: dict[str, Any] = {
@@ -324,21 +301,10 @@ def build_investigation_plan(
             "runtime_probe": "not_performed_by_zero_network_preview",
             "recorded_run_cost_usd": 0.0,
         },
-        "retrieval": {
-            "mode": "free_only_deep_context",
-            "network_access_during_plan": False,
-            "network_access_during_run": True,
-            "query_policy": "question_plus_frozen_expert_domain_search_with_requested_urls_as_direct_fetches",
-            "evidence_distribution": "shared_question_with_distinct_hash_bound_domain_lenses",
-            "model_charter_queries_execute": False,
-            "cross_expert_url_deduplication": False,
-            "content_snapshot_deduplication": True,
-            "max_queries_per_expert": 4,
-            "max_pages_per_expert": 8,
-        },
+        "retrieval": retrieval_policy(allow_web_retrieval),
         "bounds": bounds.to_dict(),
         "call_formula": _call_formula(len(experts), protocol_mode, learning_mode),
-        "data_egress": _egress_manifest(has_urls),
+        "data_egress": data_egress_policy(allow_web_retrieval, has_urls),
         "retention": {
             "policy": "local_run_artifacts",
             "raw_model_reasoning_requested": False,

@@ -14,6 +14,7 @@ from filelock import Timeout as FileLockTimeout
 
 from deepr.config import load_config
 from deepr.experts.investigation.models import (
+    InvestigationContractError,
     Phase,
     RunState,
     canonical_json,
@@ -21,6 +22,7 @@ from deepr.experts.investigation.models import (
     initial_usage,
     sha256_bytes,
     utc_now,
+    validate_offline_accounting,
     validate_plan,
 )
 from deepr.utils.atomic_io import append_jsonl_durable, atomic_write_bytes, atomic_write_json
@@ -40,6 +42,16 @@ class InvestigationBusyError(InvestigationStorageError):
 
 class InvestigationNotFoundError(InvestigationStorageError):
     """Raised for an unknown run without leaking unrelated paths."""
+
+
+def require_run_binding(run_id: str, plan: dict[str, Any], state: dict[str, Any]) -> None:
+    if (
+        plan.get("run_id") != run_id
+        or state.get("run_id") != run_id
+        or not isinstance(plan.get("plan_sha256"), str)
+        or state.get("plan_sha256") != plan["plan_sha256"]
+    ):
+        raise InvestigationStorageError("investigation plan/state identity mismatch")
 
 
 def _safe_run_id(value: Any) -> str:
@@ -95,6 +107,8 @@ class InvestigationStore:
                 if existing["plan_sha256"] != validated["plan_sha256"]:
                     raise InvestigationStorageError("run id already belongs to a different plan")
                 if (path / "state.json").exists():
+                    state = self.load_state(run_id)
+                    require_run_binding(run_id, existing, state)
                     if not (path / "control.json").exists():
                         atomic_write_json(
                             path / "control.json",
@@ -102,7 +116,7 @@ class InvestigationStore:
                             sort_keys=True,
                             fsync=True,
                         )
-                    return self.load_state(run_id)
+                    return state
             else:
                 # exist_ok lets a crash between mkdir and plan.json retry the same
                 # run id instead of raising FileExistsError on an incomplete dir.
@@ -140,18 +154,48 @@ class InvestigationStore:
 
     def load_plan(self, run_id: str) -> dict[str, Any]:
         payload = _load_json(self._require_run_dir(run_id) / "plan.json", label="investigation plan")
-        return validate_plan(payload)
+        try:
+            validated = validate_plan(payload)
+        except InvestigationContractError as exc:
+            raise InvestigationStorageError("stored investigation plan is invalid") from exc
+        if validated.get("run_id") != run_id:
+            raise InvestigationStorageError("investigation plan run identity mismatch")
+        return validated
 
     def load_state(self, run_id: str) -> dict[str, Any]:
         payload = _load_json(self._require_run_dir(run_id) / "state.json", label="investigation state")
         if payload.get("run_id") != run_id or payload.get("kind") != "deepr.expert.investigation_state":
             raise InvestigationStorageError("investigation state identity mismatch")
+        plan = self.load_plan(run_id)
+        require_run_binding(run_id, plan, payload)
+        if (
+            payload.get("state") in (RunState.COMPLETED.value, RunState.COMPLETED_PARTIAL.value)
+            and plan["retrieval"].get("explicit_web_opt_in") is False
+        ):
+            try:
+                validate_offline_accounting(payload)
+            except InvestigationContractError as exc:
+                raise InvestigationStorageError("invalid completed offline accounting") from exc
+            artifacts = payload.get("artifacts")
+            ref = artifacts.get("local-input-delivery") if isinstance(artifacts, dict) else None
+            if not isinstance(ref, dict):
+                raise InvestigationStorageError("completed offline investigation lacks its prepared input receipt")
+            receipt = self.read_artifact(run_id, ref)
+            if (
+                receipt.get("scope") != "prepared_packets_only"
+                or receipt.get("plan_sha256") != plan["plan_sha256"]
+                or receipt.get("input_bundle_sha256") != plan["input_bundle"]["bundle_sha256"]
+            ):
+                raise InvestigationStorageError("offline input receipt does not match the completed plan")
         return payload
 
     def save_state(self, run_id: str, state: dict[str, Any], *, expected_version: int | None = None) -> dict[str, Any]:
         path = self._require_run_dir(run_id) / "state.json"
         with FileLock(str(path.with_suffix(".json.lock")), timeout=10):
             current = _load_json(path, label="investigation state")
+            plan = self.load_plan(run_id)
+            require_run_binding(run_id, plan, current)
+            require_run_binding(run_id, plan, state)
             version = int(current.get("version", 0))
             if expected_version is not None and version != expected_version:
                 raise InvestigationStorageError("investigation state changed during update")
@@ -170,6 +214,7 @@ class InvestigationStore:
         requested = action.strip().casefold()
         if requested not in {"run", "pause", "cancel"}:
             raise InvestigationStorageError("control action must be run, pause, or cancel")
+        self.load_state(run_id)  # verify immutable lineage before mutating control
         path = self._require_run_dir(run_id) / "control.json"
         with FileLock(str(path.with_suffix(".json.lock")), timeout=10):
             current = _load_json(path, label="investigation control")

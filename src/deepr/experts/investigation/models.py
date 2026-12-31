@@ -266,27 +266,49 @@ class InvestigationBounds:
             raise InvestigationContractError(f"invalid bounds fields: {exc}") from exc
 
 
+def _validate_input_item(item: Any, index: int) -> None:
+    if not isinstance(item, dict):
+        raise InvestigationContractError("every input item must be an object")
+    if item.get("input_id") != f"input-{index:04d}":
+        raise InvestigationContractError("input IDs must be unique and canonical")
+    input_type = item.get("input_type")
+    if input_type not in ("inline_text", "url", "file"):
+        raise InvestigationContractError("unsupported input item type")
+    validate_sha256(item.get("content_sha256"), field_name="input item content_sha256")
+    if input_type in ("inline_text", "url"):
+        value = item.get("content" if input_type == "inline_text" else "url")
+        if not isinstance(value, str) or not value.strip():
+            raise InvestigationContractError("input text or URL must be non-empty")
+        try:
+            raw = value.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise InvestigationContractError("input must be valid UTF-8") from exc
+        expected_size = len(raw) if input_type == "inline_text" else 0
+        if type(item.get("byte_size")) is not int or item["byte_size"] != expected_size:
+            raise InvestigationContractError("input byte size does not match its content")
+        if sha256_bytes(raw) != item["content_sha256"]:
+            raise InvestigationContractError("input content hash does not match its content")
+    elif type(item.get("byte_size")) is not int or item["byte_size"] < 0:
+        raise InvestigationContractError("file input byte size must be a non-negative integer")
+
+
 def validate_input_bundle(bundle: Any) -> dict[str, Any]:
     if not isinstance(bundle, dict):
         raise InvestigationContractError("input_bundle must be an object")
     if bundle.get("schema_version") != INPUT_BUNDLE_SCHEMA_VERSION or bundle.get("kind") != INPUT_BUNDLE_KIND:
         raise InvestigationContractError("unsupported investigation input bundle")
+    validate_sha256(bundle.get("bundle_sha256"), field_name="bundle_sha256")
+    material = {key: value for key, value in bundle.items() if key != "bundle_sha256"}
+    if sha256_json(material) != bundle["bundle_sha256"]:
+        raise InvestigationContractError("input bundle hash does not match its content")
     root = bundle.get("root")
     if not isinstance(root, str) or not root:
         raise InvestigationContractError("input bundle root must be non-empty")
     items = bundle.get("items")
     if not isinstance(items, list):
         raise InvestigationContractError("input bundle items must be an array")
-    for item in items:
-        if not isinstance(item, dict):
-            raise InvestigationContractError("every input item must be an object")
-        if item.get("input_type") not in {"inline_text", "url", "file"}:
-            raise InvestigationContractError("unsupported input item type")
-        validate_sha256(item.get("content_sha256"), field_name="input item content_sha256")
-    validate_sha256(bundle.get("bundle_sha256"), field_name="bundle_sha256")
-    material = {key: value for key, value in bundle.items() if key != "bundle_sha256"}
-    if sha256_json(material) != bundle["bundle_sha256"]:
-        raise InvestigationContractError("input bundle hash does not match its content")
+    for index, item in enumerate(items, start=1):
+        _validate_input_item(item, index)
     return bundle
 
 
@@ -355,6 +377,106 @@ def _validate_local_capacity(value: Any) -> None:
     )
 
 
+def retrieval_policy(allow_web_retrieval: bool) -> dict[str, Any]:
+    """Exact new execution policy; local input context is not web evidence."""
+    if type(allow_web_retrieval) is not bool:
+        raise InvestigationContractError("web retrieval option must be boolean")
+    return {
+        "mode": "free_only_deep_context" if allow_web_retrieval else "local_inputs_only",
+        "explicit_web_opt_in": allow_web_retrieval,
+        "network_access_during_plan": False,
+        "network_access_during_run": allow_web_retrieval,
+        "query_policy": (
+            "question_plus_frozen_expert_domain_search_with_requested_urls_as_direct_fetches"
+            if allow_web_retrieval
+            else "no_external_query"
+        ),
+        "evidence_distribution": (
+            "shared_question_with_distinct_hash_bound_domain_lenses"
+            if allow_web_retrieval
+            else "hash_bound_caller_inputs_and_frozen_expert_snapshots"
+        ),
+        "model_charter_queries_execute": False,
+        "cross_expert_url_deduplication": False,
+        "content_snapshot_deduplication": allow_web_retrieval,
+        "max_queries_per_expert": DEFAULT_SEARCH_QUERIES_PER_EXPERT if allow_web_retrieval else 0,
+        "max_pages_per_expert": DEFAULT_PAGE_FETCHES_PER_EXPERT if allow_web_retrieval else 0,
+    }
+
+
+def data_egress_policy(allow_web_retrieval: bool, has_urls: bool) -> list[dict[str, Any]]:
+    if type(allow_web_retrieval) is not bool or type(has_urls) is not bool:
+        raise InvestigationContractError("invalid investigation egress option")
+    return [
+        {
+            "destination": "local_ollama",
+            "network_boundary": "loopback_or_operator_configured_local_host",
+            "data_classes": [
+                "question",
+                "caller_supplied_text_excerpts",
+                "caller_supplied_file_excerpts",
+                "expert_frozen_snapshot",
+                "blinded_peer_packets",
+            ]
+            + (["retrieved_source_excerpts"] if allow_web_retrieval else []),
+            "provider_egress": False,
+            "enabled": True,
+        },
+        {
+            "destination": "free_web_retrieval",
+            "network_boundary": "public_internet",
+            "data_classes": ["question", "frozen_expert_domain", "requested_urls"] if allow_web_retrieval else [],
+            "provider_egress": allow_web_retrieval,
+            "enabled": allow_web_retrieval,
+            "requested_urls_present": has_urls,
+            "file_or_snapshot_content_sent": False,
+        },
+        {
+            "destination": "metered_or_plan_provider",
+            "network_boundary": "external_provider",
+            "data_classes": [],
+            "provider_egress": False,
+            "enabled": False,
+        },
+    ]
+
+
+def _validate_explicit_retrieval_policy(plan: dict[str, Any]) -> bool:
+    retrieval = plan["retrieval"]
+    allow = retrieval.get("explicit_web_opt_in")
+    if type(allow) is not bool:
+        raise InvestigationContractError("legacy investigation plan is read-only; create a new explicit retrieval plan")
+    has_urls = any(item["input_type"] == "url" for item in plan["input_bundle"]["items"])
+    if not allow and has_urls:
+        raise InvestigationContractError("local-inputs-only investigation refuses URL fetch inputs")
+    if not allow and plan["learning"] != LearningMode.OFF.value:
+        raise InvestigationContractError(
+            "local-inputs-only investigation requires learning off until retained-source staging is qualified"
+        )
+    if sha256_json(retrieval) != sha256_json(retrieval_policy(allow)):
+        raise InvestigationContractError("investigation retrieval policy disagrees with its explicit opt-in")
+    if sha256_json(plan.get("data_egress")) != sha256_json(data_egress_policy(allow, has_urls)):
+        raise InvestigationContractError("investigation data egress disagrees with its explicit opt-in")
+    return allow
+
+
+def validate_execution_retrieval(plan: Any, *, allow_web_retrieval: bool = False) -> bool:
+    """Refuse legacy or online execution without fresh caller authority, before dispatch.
+
+    Old plan artifacts remain inspectable via validate_plan, but do not gain
+    network authority through a self-hash or a generic execution confirmation.
+    """
+    if type(allow_web_retrieval) is not bool:
+        raise InvestigationContractError("execution web retrieval option must be boolean")
+    validated = validate_plan(plan)
+    online = _validate_explicit_retrieval_policy(validated)
+    if online and not allow_web_retrieval:
+        raise InvestigationContractError("online investigation execution requires explicit --allow-web-retrieval")
+    if not online and allow_web_retrieval:
+        raise InvestigationContractError("web retrieval cannot be enabled for a local-inputs-only plan")
+    return online
+
+
 def _validate_retrieval_bounds(value: Any, *, expert_count: int, bounds: InvestigationBounds) -> None:
     if not isinstance(value, dict):
         raise InvestigationContractError("retrieval must be an object")
@@ -398,7 +520,8 @@ def _validate_learning_contract(value: Any, *, learning: LearningMode) -> None:
         "human_reviewed": False,
     }
     for field, required in expected.items():
-        if value.get(field) != required:
+        actual = value.get(field)
+        if (type(required) is bool and type(actual) is not bool) or actual != required:
             raise InvestigationContractError(f"learning_contract.{field} must be {required!r}")
 
 
@@ -430,8 +553,52 @@ def validate_plan(plan: Any) -> dict[str, Any]:
     _validate_retrieval_bounds(plan.get("retrieval"), expert_count=len(experts), bounds=bounds)
     _validate_learning_contract(plan.get("learning_contract"), learning=learning)
     validate_input_bundle(plan.get("input_bundle"))
+    if "explicit_web_opt_in" in plan["retrieval"]:
+        _validate_explicit_retrieval_policy(plan)
     _validate_plan_hash(plan)
     return plan
+
+
+def _validated_offline_usage(state: dict[str, Any]) -> dict[str, int | float]:
+    usage = state.get("usage")
+    baseline = initial_usage()
+    if not isinstance(usage, dict) or usage.keys() != baseline.keys():
+        raise InvestigationContractError("offline usage must contain the complete accounting fields")
+    for key, zero in baseline.items():
+        value = usage[key]
+        if type(zero) is int:
+            if type(value) is not int or value < 0:
+                raise InvestigationContractError(f"offline usage.{key} must be a non-negative integer")
+        else:
+            try:
+                valid = type(value) in (int, float) and value >= 0 and math.isfinite(value)
+            except OverflowError:
+                valid = False
+            if not valid:
+                raise InvestigationContractError(f"offline usage.{key} must be a finite non-negative number")
+    return usage
+
+
+def validate_offline_accounting(state: dict[str, Any]) -> None:
+    """Validate stored JSON before numeric conversions or new evidence delivery."""
+    usage = _validated_offline_usage(state)
+    artifacts = state.get("artifacts")
+    if not isinstance(artifacts, dict):
+        raise InvestigationContractError("invalid offline artifact index")
+    if "local-input-delivery" not in artifacts:
+        if (
+            artifacts
+            or state.get("state") != RunState.PLANNED.value
+            or state.get("phase") != Phase.PREFLIGHT.value
+            or any(usage.values())
+        ):
+            raise InvestigationContractError("offline prior work lacks a captured input delivery; replan")
+    elif not isinstance(artifacts["local-input-delivery"], dict):
+        raise InvestigationContractError("invalid offline input delivery reference")
+    if usage["search_queries"] or usage["page_fetches"]:
+        raise InvestigationContractError("offline usage for search and page fetches must remain zero")
+    if usage["cost_usd"] != 0:
+        raise InvestigationContractError("offline usage.cost_usd must remain zero")
 
 
 def initial_usage() -> dict[str, int | float]:
@@ -529,6 +696,7 @@ __all__ = [
     "sha256_json",
     "utc_now",
     "validate_input_bundle",
+    "validate_offline_accounting",
     "validate_plan",
     "validate_sha256",
 ]

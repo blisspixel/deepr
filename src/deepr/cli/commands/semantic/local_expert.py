@@ -53,6 +53,9 @@ def build_command(
     discover: bool = True,
     max_minutes: int = 45,
     max_corpus_chars: int = 120_000,
+    min_sources: int = 0,
+    min_work_roots: int = 0,
+    require_cross_source: bool = False,
 ) -> str:
     """Render a retry with the same local model and operator bounds."""
     args = ["deepr", "expert", "build"]
@@ -64,6 +67,12 @@ def build_command(
         args.extend(["--max-minutes", str(max_minutes)])
     if max_corpus_chars != 120_000:
         args.extend(["--max-corpus-chars", str(max_corpus_chars)])
+    if min_sources:
+        args.extend(["--min-sources", str(min_sources)])
+    if min_work_roots:
+        args.extend(["--min-work-roots", str(min_work_roots)])
+    if require_cross_source:
+        args.append("--require-cross-source")
     args.extend(["--", name])
     return subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
 

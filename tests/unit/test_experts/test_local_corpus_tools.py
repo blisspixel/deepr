@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,7 +41,9 @@ class _FakeLocalCorpusClient:
 
     async def complete(self, request: ExpertChatRequest) -> ExpertChatResult:
         self.requests.append(request)
-        payload = self._responses.pop(0) if self._responses else {"action": "final", "summary": "done", "cited_sha256": []}
+        payload = (
+            self._responses.pop(0) if self._responses else {"action": "final", "summary": "done", "cited_sha256": []}
+        )
         return ExpertChatResult(
             message=SimpleNamespace(content=json.dumps(payload)),
             usage=None,
@@ -127,7 +130,11 @@ async def test_local_corpus_tool_loop_enforces_zero_dollar_and_bounds(tmp_path: 
         _FakeLocalCorpusClient(
             [
                 {"action": "call_tool", "tool": "search_retained_corpus", "arguments": {"query": "quorum"}},
-                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": new_sha, "max_chars": 200}},
+                {
+                    "action": "call_tool",
+                    "tool": "read_retained_source",
+                    "arguments": {"sha256": new_sha, "max_chars": 200},
+                },
                 {"action": "final", "summary": "Minimum quorum is 3 nodes.", "cited_sha256": [new_sha]},
             ]
         ),
@@ -153,10 +160,26 @@ async def test_local_corpus_tool_loop_enforces_zero_dollar_and_bounds(tmp_path: 
     looping_client = _mark_zero_dollar_client(
         _FakeLocalCorpusClient(
             [
-                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": new_sha, "max_chars": 500}},
-                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": new_sha, "max_chars": 500}},
-                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": new_sha, "max_chars": 500}},
-                {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": new_sha, "max_chars": 500}},
+                {
+                    "action": "call_tool",
+                    "tool": "read_retained_source",
+                    "arguments": {"sha256": new_sha, "max_chars": 500},
+                },
+                {
+                    "action": "call_tool",
+                    "tool": "read_retained_source",
+                    "arguments": {"sha256": new_sha, "max_chars": 500},
+                },
+                {
+                    "action": "call_tool",
+                    "tool": "read_retained_source",
+                    "arguments": {"sha256": new_sha, "max_chars": 500},
+                },
+                {
+                    "action": "call_tool",
+                    "tool": "read_retained_source",
+                    "arguments": {"sha256": new_sha, "max_chars": 500},
+                },
             ]
         ),
         capacity_source="local",
@@ -208,17 +231,16 @@ def test_cli_allow_corpus_tools_refusals_and_json_execution(tmp_path: Path, monk
     # Local consult executes corpus tool loop and attaches corpus_tools metadata
     from deepr.cli.commands.semantic import expert_consult as consult_cmd
 
-    fake_client = _mark_zero_dollar_client(
-        _FakeLocalCorpusClient(
-            [
-                {"action": "call_tool", "tool": "search_retained_corpus", "arguments": {"query": "quorum"}},
-                {"action": "final", "summary": "Verified quorum is 3.", "cited_sha256": [new_sha]},
-            ]
-        ),
-        capacity_source="local",
-    )
-
     async def fake_backend_factory() -> Any:
+        fake_client = _mark_zero_dollar_client(
+            _FakeLocalCorpusClient(
+                [
+                    _search("quorum"),
+                    {"action": "final", "summary": "Verified quorum is 3.", "cited_sha256": [new_sha]},
+                ]
+            ),
+            capacity_source="local",
+        )
         return SimpleNamespace(
             client=fake_client,
             model="qwen3.6:27b",
@@ -229,8 +251,13 @@ def test_cli_allow_corpus_tools_refusals_and_json_execution(tmp_path: Path, monk
             tos_note="",
         )
 
-    async def fake_run_consult(question: str, experts: list[str], max_experts: int, budget: float, **kwargs: Any) -> dict[str, Any]:
+    async def fake_run_consult(
+        question: str, experts: list[str], max_experts: int, budget: float, **kwargs: Any
+    ) -> dict[str, Any]:
         assert "Verified quorum is 3." in question
+        assert "Unverified inspection summary" in question
+        assert "Verified local corpus inspection" not in question
+        assert "Trial C consensus" not in question
         return {
             "question": question,
             "perspectives": [
@@ -264,6 +291,13 @@ def test_cli_allow_corpus_tools_refusals_and_json_execution(tmp_path: Path, monk
     assert parsed["corpus_tools"]["schema_version"] == CORPUS_TOOLS_SCHEMA_VERSION
     assert parsed["corpus_tools"]["cost_usd"] == 0.0
     assert parsed["corpus_tools"]["cited_sha256"] == [new_sha]
+    assert parsed["corpus_tools"]["deliveries"][0]["in_supplement"] is False
+    rendered = runner.invoke(
+        expert_cli, ["consult", "What is quorum?", "-e", "Storage Expert", "--local", "--allow-corpus-tools"]
+    )
+    assert rendered.exit_code == 0, rendered.output
+    assert "explicitly selected 1 (selected)" in rendered.output
+    assert "Selection does not verify a claim" in rendered.output
 
 
 @pytest.mark.asyncio
@@ -323,3 +357,206 @@ async def test_bm25_length_normalization_proximity_and_duplicate_guard(tmp_path:
     assert res.tool_trace[0]["ok"] is True
     assert res.tool_trace[1]["ok"] is False
     assert res.tool_trace[1]["error"] == "duplicate_tool_call"
+    assert len(res.deliveries) == 1
+
+
+def _search(query: str) -> dict[str, Any]:
+    return {"action": "call_tool", "tool": "search_retained_corpus", "arguments": {"query": query}}
+
+
+def _read(sha: str, **options: int) -> dict[str, Any]:
+    return {"action": "call_tool", "tool": "read_retained_source", "arguments": {"sha256": sha, **options}}
+
+
+def _digest(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("final", "status"),
+    [
+        ({"action": "final"}, "missing"),
+        ({"action": "final", "cited_sha256": []}, "empty"),
+        ({"action": "final", "cited_sha256": None}, "malformed"),
+        ({"action": "final", "cited_sha256": "a" * 64}, "malformed"),
+        ({"action": "final", "cited_sha256": [False, "bad", "f" * 64]}, "no_valid_selection"),
+        ({"action": []}, "missing_final"),
+        (_search("another"), "missing_final"),
+    ],
+)
+async def test_search_is_not_implicit_selection(tmp_path: Path, final: dict[str, Any], status: str) -> None:
+    base, _, _, sha = _setup_expert_with_corpus(tmp_path)
+    client = _mark_zero_dollar_client(_FakeLocalCorpusClient([_search("quorum"), final]), capacity_source="local")
+    result = await run_local_corpus_tool_loop(
+        client, model=client.model, question="quorum", expert_name="Storage Expert", base_path=base, max_rounds=1
+    )
+    assert result.selection_status == status
+    assert result.retrieved_sha256 == (sha,)
+    assert result.to_dict()["delivered_sha256"] == [sha]
+    assert result.cited_sha256 == () and result.supplemental_context == ""
+    assert len(client.requests) == 2 and len(client.requests[0].messages) == 2
+    observed = json.loads(client.requests[1].messages[-1]["content"].split("\n", 1)[1])
+    assert result.deliveries[0]["text_sha256"] == _digest(observed["hits"][0]["snippet"])
+
+
+@pytest.mark.asyncio
+async def test_distinct_namesakes_follow_up_discovery_and_explicit_order(tmp_path: Path) -> None:
+    base, corpus, _, unseen = _setup_expert_with_corpus(tmp_path)
+    # Synthetic index entries exercise ambiguity, without asserting historical accuracy.
+    targets = []
+    for generation in ("earlier", "later"):
+        entry, _ = corpus.add(
+            f"The {generation} generation lists Monogenes under its own identifier.", origin_key=f"fixture:{generation}"
+        )
+        targets.append(entry.sha256)
+    for n in range(6):
+        corpus.add(f"Index {n} with genealogical labels and titles.", origin_key=f"noise:{n}")
+    broad = search_retained_corpus("Storage Expert", "genealogical titles", base_path=base)
+    narrow = search_retained_corpus("Storage Expert", "Monogenes", base_path=base)
+    assert len(broad["hits"]) == 5 and not set(targets).intersection(h["sha256"] for h in broad["hits"])
+    assert {h["sha256"] for h in narrow["hits"]} == set(targets)
+    actions = [
+        _search("genealogical titles"),
+        _search("Monogenes"),
+        _read(targets[0]),
+        {"action": "final", "cited_sha256": [targets[1].upper(), unseen, None, targets[0], targets[1]]},
+    ]
+    client = _mark_zero_dollar_client(_FakeLocalCorpusClient(actions), capacity_source="local")
+    result = await run_local_corpus_tool_loop(
+        client, model=client.model, question="which generation?", expert_name="Storage Expert", base_path=base
+    )
+    assert result.cited_sha256 == tuple(reversed(targets)) and result.selection_status == "partial"
+    assert len(result.deliveries) == 8 and len(result.retrieved_sha256) == 7
+    assert "earlier generation" in result.supplemental_context
+    assert "later generation" not in result.supplemental_context
+
+
+@pytest.mark.asyncio
+async def test_empty_failed_and_overflow_reads_never_supply_hidden_evidence(tmp_path: Path) -> None:
+    base, corpus, old, sha = _setup_expert_with_corpus(tmp_path)
+    entry, _ = corpus.add("hidden sentinel text", origin_key="fixture:large", title="Large " * 600)
+    client = _mark_zero_dollar_client(
+        _FakeLocalCorpusClient(
+            [
+                _read(old),
+                _read(sha, offset=999),
+                _read(entry.sha256),
+                {"action": "final", "cited_sha256": [old, sha, entry.sha256]},
+            ]
+        ),
+        capacity_source="local",
+    )
+    result = await run_local_corpus_tool_loop(
+        client,
+        model=client.model,
+        question="hidden?",
+        expert_name="Storage Expert",
+        base_path=base,
+        max_tool_chars=1300,
+    )
+    assert result.retrieved_sha256 == (sha, entry.sha256)
+    assert result.deliveries == result.cited_sha256 == result.verified_passages == ()
+    assert result.tool_trace[0]["error"] == "source_replaced"
+    assert result.tool_trace[-1]["error"] == "tool_char_budget_exhausted"
+    assert result.supplemental_context == ""
+
+
+@pytest.mark.parametrize(
+    "case", ["summary", "snippet", "overflow", "unselected", "unicode", "whitespace", "long_summary"]
+)
+def test_cli_corpus_exact_synthesis_scope(case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import jsonschema
+
+    from deepr.cli.commands.semantic import expert_consult
+    from deepr.experts.council import ExpertCouncil, ExpertPerspective
+
+    base, corpus, _, sha = _setup_expert_with_corpus(tmp_path)
+    monkeypatch.setenv("DEEPR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("DEEPR_EXPERTS_PATH", str(base))
+    text = "ALPHA retained fixture passage   "
+    summary = "SYNTHETIC_UNVERIFIED"
+    if case == "long_summary":
+        text = "A" * 7997 + "   "
+        summary += "語" * 1350
+    if case == "unicode":
+        text = "ALPHA" + '日"\\\n\U00020000' * 700 + "EXCLUDED"
+    entry, _ = corpus.add(text, origin_key="fixture:trial", title="Evidence" * 1800 if case == "overflow" else "record")
+    selected = entry.sha256
+    actions = []
+    if case == "snippet":
+        selected = sha
+        actions.append(_search("quorum"))
+    elif case == "overflow":
+        actions.append(_search("ALPHA"))
+    elif case != "summary":
+        actions.append(_read(selected, max_chars=8000))
+    actions.extend(
+        [
+            {
+                "action": "final",
+                "summary": summary,
+                "cited_sha256": [] if case == "unselected" else [selected],
+            },
+            {"answer": "Scripted answer"},
+        ]
+    )
+    client = _mark_zero_dollar_client(_FakeLocalCorpusClient(actions), capacity_source="local")
+
+    async def factory() -> Any:
+        return SimpleNamespace(
+            client=client,
+            model=client.model,
+            provider="local",
+            allow_live_fallback=False,
+            model_selection="fixture",
+            note="fixture",
+            tos_note="",
+        )
+
+    monkeypatch.setattr(expert_consult, "_make_backend_factory", lambda **kwargs: factory)
+    monkeypatch.setattr(
+        ExpertCouncil,
+        "_load_stored_perspective",
+        lambda *args, **kwargs: ExpertPerspective(
+            "Storage Expert", "fixture", "Fixed perspective", context={"source": "belief_store"}
+        ),
+    )
+    result = CliRunner().invoke(
+        expert_cli, ["consult", "Resolve the test", "-e", "Storage Expert", "--local", "--allow-corpus-tools", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    output = json.loads(result.output)
+    schema = Path(__file__).resolve().parents[3] / "docs" / "schemas" / "consult-v1.json"
+    jsonschema.validate(output, json.loads(schema.read_bytes()))
+    receipt = output["corpus_tools"]
+    assert len(client.requests) == len(actions)
+    prompt = client.requests[-1].messages[-1]["content"]
+    assert "Unverified inspection summary" in prompt and summary in prompt
+    assert "Verified local corpus" not in prompt and receipt["summary_verified"] is False
+    assert receipt["cited_sha256"] == ([] if case in {"summary", "overflow", "unselected"} else [selected])
+    if case == "summary":
+        assert receipt["retrieved_sha256"] == receipt["deliveries"] == []
+        assert "Retained passages" not in prompt
+        return
+    wire = client.requests[1].messages[-1]["content"].split("\n", 1)[1]
+    observed = json.loads(wire)
+    assert len(wire) == receipt["total_tool_chars"] <= 12000
+    assert _digest(wire) == receipt["tool_trace"][0]["observation_sha256"]
+    assert receipt["retrieved_sha256"] == [selected]
+    if case == "overflow":
+        assert observed["error"] == "tool_char_budget_exhausted"
+        assert receipt["delivered_sha256"] == [] and "ALPHA" not in prompt
+        return
+    delivery = receipt["deliveries"][0]
+    if case == "snippet":
+        assert not delivery["in_supplement"] and observed["hits"][0]["snippet"] not in prompt
+        return
+    prefix = observed["content"]
+    assert prefix and text.startswith(prefix) and prefix in prompt
+    assert len(prefix) == delivery["characters"] == observed["returned_chars"]
+    assert _digest(prefix) == delivery["text_sha256"] and delivery["in_supplement"]
+    if case == "unicode":
+        assert observed["truncated"] and "EXCLUDED" not in prompt and text[: len(prefix) + 1] not in prompt
+    else:
+        assert prefix == text and prefix.endswith("   ")

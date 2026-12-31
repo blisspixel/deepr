@@ -14,9 +14,11 @@ from deepr.experts.investigation.models import (
     Phase,
     RunState,
     canonical_json,
+    sha256_json,
+    validate_offline_accounting,
 )
 from deepr.experts.investigation.protocol import PromptPacket
-from deepr.experts.investigation.store import InvestigationStorageError, InvestigationStore
+from deepr.experts.investigation.store import InvestigationStorageError, InvestigationStore, require_run_binding
 
 _REVIEW_OPERATIONS = frozenset({"checker", "synthesis", "learning_claim_verifier"})
 
@@ -67,6 +69,9 @@ class InvestigationRuntime:
         self.run_id = run_id
         self.plan = store.load_plan(run_id)
         self.state = store.load_state(run_id)
+        require_run_binding(run_id, self.plan, self.state)
+        if self.plan["retrieval"].get("explicit_web_opt_in") is False:
+            validate_offline_accounting(self.state)
         self.bounds = InvestigationBounds.from_dict(self.plan["bounds"])
         self.backend = backend
         self._started = time.monotonic()
@@ -182,6 +187,7 @@ class InvestigationRuntime:
         """Make one bounded local call after conservatively reserving it."""
         model = self._model_for(packet)
         context_window_tokens = self._context_window_for(packet)
+        prompt_sha256 = sha256_json(packet.messages)
         _prompt_bytes, estimated_input = self._reserve_prompt(
             packet,
             model=model,
@@ -245,6 +251,8 @@ class InvestigationRuntime:
                 "expert_name": packet.expert_name,
                 "model": model,
                 "context_window_tokens": context_window_tokens,
+                "prompt_sha256": prompt_sha256,
+                "generation_call": usage["generation_calls"],
                 "input_tokens": max(measured_input, estimated_input),
                 "output_tokens": charged_output,
                 "provider_request_id": result.provider_request_id,

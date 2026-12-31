@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import mimetypes
 import os
+import re
 import stat
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -24,6 +25,7 @@ from deepr.experts.investigation.models import (
     utc_now,
     validate_input_bundle,
 )
+from deepr.utils.prompt_security import sanitize_untrusted_content
 
 DEFAULT_MAX_FILES = 256
 DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -622,7 +624,7 @@ def _parse_docx_xml(document_xml: bytes, *, display_path: str) -> Any:
         raise InvestigationContractError(f"DOCX document XML is invalid: {display_path}") from exc
 
 
-def _bounded_docx_text(root: Any, *, max_text_bytes: int) -> str:
+def _bounded_docx_text(root: Any, *, max_text_bytes: int, require_complete: bool = False) -> str:
     """Extract text nodes under one aggregate UTF-8 byte ceiling."""
     parts: list[str] = []
     used = 0
@@ -635,16 +637,18 @@ def _bounded_docx_text(root: Any, *, max_text_bytes: int) -> str:
         prefix = " " if parts else ""
         encoded = (prefix + value).encode("utf-8")
         available = max_text_bytes - used
+        if require_complete and len(encoded) > available:
+            raise InvestigationContractError("offline DOCX excerpt exceeds complete extracted-byte bound")
         if available <= 0:
             break
-        excerpt = encoded[:available].decode("utf-8", errors="ignore")
+        excerpt = encoded[:available].decode("utf-8", errors="strict" if require_complete else "ignore")
         if excerpt:
             parts.append(excerpt)
             used += len(excerpt.encode("utf-8"))
     return "".join(parts)
 
 
-def _extract_docx(raw: bytes, *, display_path: str, max_text_bytes: int) -> str:
+def _extract_docx(raw: bytes, *, display_path: str, max_text_bytes: int, require_complete: bool = False) -> str:
     """Extract DOCX text through bounded ZIP and XML envelopes."""
     try:
         archive = ZipFile(BytesIO(raw))
@@ -655,48 +659,117 @@ def _extract_docx(raw: bytes, *, display_path: str, max_text_bytes: int) -> str:
         _validate_docx_archive(entries)
         xml_limit = min(MAX_DOCX_XML_BYTES, max(256 * 1024, max_text_bytes * 16))
         document_xml = _read_zip_member_bounded(archive, "word/document.xml", maximum=xml_limit)
-    return _bounded_docx_text(_parse_docx_xml(document_xml, display_path=display_path), max_text_bytes=max_text_bytes)
+    return _bounded_docx_text(
+        _parse_docx_xml(document_xml, display_path=display_path),
+        max_text_bytes=max_text_bytes,
+        require_complete=require_complete,
+    )
 
 
-def materialize_input_context(bundle: dict[str, Any]) -> list[dict[str, str]]:
-    """Verify frozen inputs and return bounded untrusted text for model packets."""
+def _validated_frozen_limits(validated: dict[str, Any]) -> InputLimits:
+    """Recheck all descriptor and aggregate limits before opening any file."""
+    try:
+        limits = InputLimits(**validated["limits"]).validated()
+    except (KeyError, TypeError) as exc:
+        raise InvestigationContractError("frozen input limits are invalid") from exc
+    file_count = 0
+    total_bytes = 0
+    for item in validated["items"]:
+        kind = item["input_type"]
+        if kind == "inline_text":
+            if (
+                (item.get("source_class"), item.get("media_type"), item.get("extraction_status"))
+                != ("caller_supplied", "text/plain; charset=utf-8", "ready")
+                or not isinstance(item.get("label"), str)
+                or not item["label"]
+            ):
+                raise InvestigationContractError("frozen inline descriptor is invalid")
+            if item["byte_size"] > limits.max_inline_bytes:
+                raise InvestigationContractError("frozen inline input exceeds its byte limit")
+        elif kind == "url":
+            if (item.get("source_class"), item.get("media_type"), item.get("extraction_status")) != (
+                "requested_external_source",
+                "application/octet-stream",
+                "pending_fetch",
+            ) or _normalize_url(item["url"]) != item["url"]:
+                raise InvestigationContractError("frozen requested URL descriptor is invalid")
+        else:
+            file_count += 1
+            if item["byte_size"] > limits.max_file_bytes or file_count > limits.max_files:
+                raise InvestigationContractError("frozen file inputs exceed their limits")
+        total_bytes += item["byte_size"]
+    if total_bytes > limits.max_total_bytes:
+        raise InvestigationContractError("frozen inputs exceed total byte limit")
+    return limits
+
+
+def _verified_file_bytes(item: dict[str, Any], display_path: str, root: Path) -> bytes:
+    """Re-admit the path, descriptor and exact file contents at read time."""
+    path, confirmed_display = _resolve_candidate(display_path, root=root)
+    if confirmed_display != display_path or not path.is_file():
+        raise InvestigationContractError(f"frozen input path changed: {display_path}")
+    descriptor, _excluded = _file_descriptor(path, root=root, origin=str(item.get("origin", "")))
+    if descriptor is not None and descriptor["byte_size"] != item["byte_size"]:
+        raise InvestigationContractError(f"frozen input content changed: {display_path}")
+    fields = ("input_type", "source_class", "display_path", "media_type", "extraction_status", "extractor")
+    if descriptor is None or any(descriptor[field] != item.get(field) for field in fields):
+        raise InvestigationContractError(f"frozen input descriptor is not admitted: {display_path}")
+    expected_size = item["byte_size"]
+    try:
+        raw = _read_bounded_regular_file(path, expected_size=expected_size)
+    except InvestigationContractError as exc:
+        raise InvestigationContractError(f"frozen input content changed: {display_path}") from exc
+    if sha256_bytes(raw) != item["content_sha256"]:
+        raise InvestigationContractError(f"frozen input content changed: {display_path}")
+    return raw
+
+
+def materialize_input_context(
+    bundle: dict[str, Any], *, require_complete_excerpts: bool = False
+) -> list[dict[str, str]]:
+    """Verify frozen inputs; offline callers refuse any extraction-budget clipping."""
+    if type(require_complete_excerpts) is not bool:
+        raise InvestigationContractError("complete excerpt option must be boolean")
     validated = validate_input_bundle(bundle)
-    root = Path(validated["root"])
-    max_extracted = int(validated["limits"]["max_extracted_bytes"])
+    root: Path | None = None
+    limits = _validated_frozen_limits(validated)
+    max_extracted = limits.max_extracted_bytes
     remaining = max_extracted
     context: list[dict[str, str]] = []
     for item in validated["items"]:
         input_type = item["input_type"]
         if input_type == "url":
             continue
+        if require_complete_excerpts and remaining <= 0:
+            raise InvestigationContractError("offline caller inputs exceed complete extracted-byte bound")
         if input_type == "inline_text":
             text = str(item["content"])
             label = str(item["label"])
             source_class = "caller_supplied"
         else:
             display_path = str(item["display_path"])
-            path, confirmed_display = _resolve_candidate(display_path, root=root)
-            if confirmed_display != display_path or not path.is_file():
-                raise InvestigationContractError(f"frozen input path changed: {display_path}")
-            expected_size = int(item["byte_size"])
-            try:
-                raw = _read_bounded_regular_file(path, expected_size=expected_size)
-            except InvestigationContractError as exc:
-                raise InvestigationContractError(f"frozen input content changed: {display_path}") from exc
-            if sha256_bytes(raw) != item["content_sha256"]:
-                raise InvestigationContractError(f"frozen input content changed: {display_path}")
+            if root is None:
+                root = _resolve_input_root(validated["root"])
+            raw = _verified_file_bytes(item, display_path, root)
             extractor = item["extractor"]
             text = (
                 _decode_text(raw, display_path=display_path)
                 if extractor == "utf8-text-v1"
-                else _extract_docx(raw, display_path=display_path, max_text_bytes=remaining)
+                else _extract_docx(
+                    raw,
+                    display_path=display_path,
+                    max_text_bytes=remaining,
+                    require_complete=require_complete_excerpts,
+                )
             )
             label = display_path
             source_class = "caller_supplied_file"
         encoded = text.encode("utf-8")
+        if require_complete_excerpts and len(encoded) > remaining:
+            raise InvestigationContractError("offline caller input exceeds complete extracted-byte bound")
         if remaining <= 0:
             break
-        excerpt = encoded[:remaining].decode("utf-8", errors="ignore")
+        excerpt = encoded[:remaining].decode("utf-8", errors="strict" if require_complete_excerpts else "ignore")
         remaining -= len(excerpt.encode("utf-8"))
         context.append(
             {
@@ -707,6 +780,48 @@ def materialize_input_context(bundle: dict[str, Any]) -> list[dict[str, str]]:
             }
         )
     return context
+
+
+_OFFLINE_RESERVED_SOURCE_MARKERS = ("deepr_untrusted_content_begin", "deepr_untrusted_content_end")
+_OFFLINE_RESERVED_SOURCE_HEADER = re.compile(
+    r"^\s*(input ref|label|source class|allowed refs|allowed evidence refs):", re.IGNORECASE
+)
+
+
+def validate_local_input_excerpt(item: dict[str, str]) -> str:
+    """Fail closed when source text cannot be faithfully delimited and delivered.
+
+    This intentionally rejects, rather than silently rewrites, source material
+    that conflicts with the prompt boundary or sanitizer. Select a safe excerpt.
+    No contents from that source appear in the refusal error.
+    """
+    text = item.get("text", "").strip()
+    label = item.get("label", "")
+    ref = item.get("ref", "")
+    if (
+        not text
+        or not label
+        or label != label.strip()
+        or any(ord(char) < 32 or ord(char) == 127 for char in label)
+        or label.splitlines() != [label]
+        or not re.fullmatch(r"input-[0-9]{4,}", ref)
+        or item.get("source_class") not in ("caller_supplied", "caller_supplied_file")
+    ):
+        raise InvestigationContractError("offline caller input descriptor cannot be delivered faithfully")
+    source = text + "\n" + label
+    if any(marker in source.casefold() for marker in _OFFLINE_RESERVED_SOURCE_MARKERS) or any(
+        _OFFLINE_RESERVED_SOURCE_HEADER.match(line) for line in source.splitlines()
+    ):
+        raise InvestigationContractError("offline caller input contains a reserved evidence boundary marker")
+    sanitized = sanitize_untrusted_content(text, source_label=label)
+    if sanitized.sanitized != text or sanitized.was_modified:
+        raise InvestigationContractError("offline caller input sanitizer would alter evidence; select a safe excerpt")
+    if (
+        sanitized.source_label != label
+        or sanitize_untrusted_content(label, source_label="caller input label").sanitized != label
+    ):
+        raise InvestigationContractError("offline caller input sanitizer would alter a source label")
+    return text
 
 
 def requested_urls(bundle: dict[str, Any]) -> tuple[str, ...]:
@@ -732,4 +847,5 @@ __all__ = [
     "included_paths",
     "materialize_input_context",
     "requested_urls",
+    "validate_local_input_excerpt",
 ]
