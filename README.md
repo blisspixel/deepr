@@ -5,68 +5,69 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Version](https://img.shields.io/badge/version-2.51.38-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.38)
 
-**Deepr is a research suite and a workspace for persistent domain specialists.**
+**Deepr is an open-source toolkit for deep research and a workspace for teams of persistent expert agents.**
 
-Use the CLI, dashboard or MCP to compare sources, check which edition supports
-a claim and trace what changed when an earlier source was replaced. A returning
-specialist can keep its questions, methods, working positions and reasons for
-revision across sessions. Owned local inference can run at $0 in API fees when
-the backend passes admission.
+Investigate a question with specialists who can pick up where you left
+off. Each can develop a distinct perspective, propose a question you missed
+and explain what would change its mind. Follow the reasoning back to the
+original sources. If a recommendation fails, bring back the outcome and
+review what the team should do differently next time.
 
-The [expert guide](docs/EXPERTS.md#work-with-a-returning-specialist) explains
-how to inspect a specialist's work. Bounded inquiry and blinded discussion
-are experimental. Voluntary peer collaboration and level 5 autonomy remain
-[research goals](ROADMAP.md#persistent-expert-agent-delivery). Their test is
-whether revised judgment helps on unfamiliar decisions after a restart.
+[Start locally](#start-locally) · [Work with a specialist](docs/EXPERTS.md#work-with-a-returning-specialist) · [Explore the dashboard](#3-local-web-dashboard) · [Connect an agent](mcp/README.md)
 
-<p align="center">
-  <img src="assets/expert-hub.png" width="100%" alt="Deepr Expert Hub showing three isolated $0 demo domain specialists (Ledger, Meridian, and Keel), each displaying grounded positions, studied findings, retained sources, and recorded perspective shifts" />
-</p>
+## One decision, two specialists
 
-The pictured roster shows the isolated `$0` demo fleet (`3` seeded experts:
-`Ledger` in Behavioral Economics, `Meridian` in Climate Science, and `Keel` in
-Rust Systems Programming), displaying grounded positions, studied findings,
-retained sources, and recorded perspective shifts while portraits stay absent
-until explicitly confirmed. It is synthetic demo state rather than proof of
-improved judgment; `deepr expert health` grades thin state honestly, and reports,
-digests, and linked wikis remain regenerable views of structured expert state.
-See the [validation record](docs/validation/local-workflows-2026-09-05.md) and
-[living-expertise criteria](docs/plans/living-expertise.md).
+**A parcel kiosk times out. Can a guest try sending a 16 kg parcel at the
+next kiosk without being charged twice?** Here is how two specialists
+could approach this example from a synthetic trial.
 
----
+- **Parcel policy** asks which rule applied on the day of service. An
+  amendment that lowered the guest limit from 32 kg to 8 kg arrived
+  on October 10 but took effect on October 5. Which limit applies when
+  reviewing an October 7 decision?
+- **Kiosk reliability** asks what the retry test actually covered. A test
+  at the same kiosk tells you little about switching machines. A
+  cross-kiosk test produced two labels for one operation. What would establish
+  whether the customer was charged twice?
 
-## Why Deepr vs. RAG & Chat Memory
+In the [local trial](docs/validation/returning-specialists-2026-12-17.md#could-the-reader-apply-the-correction),
+the reader cited the amendment and still missed its effect on the earlier
+decision. Clarifying the dates and interpretation rule corrected the replay.
+A useful method to carry forward is to ask two questions separately.
+When did the rule take effect? When did the operator learn about it?
 
-| Dimension | Standard RAG / Chat Memory | Deepr |
-| --- | --- | --- |
-| **Source integrity** | Top-k text chunks without byte provenance or replacement lineage | Retained bytes hashed with SHA-256, observation time, `[valid_from, valid_until)` windows, and explicit `--replaces` chains |
-| **When evidence changes** | Silent staleness or expensive full re-indexing | Deterministic ATMS `retraction-impact` blast radius, `--incremental` study cache, and `--delta` per-position re-briefing |
-| **Multi-expert sanity** | Blind parallel agents easily echo the same blog post or video | `independence-check` traces canonical source origins and flags echo corroboration while preserving reasoned dissent |
-| **Grounded answers** | Uncited summaries or best-effort inline links | Opt-in `--cite-sentences` `[P*]` / `[F*]` / `[S*]` footnotes, BM25 SHA-256 corpus reads, and advisory grounding checks |
-| **Spend safety** | Open-ended agent loops and surprise API bills | `$0` local Ollama first, fail-closed `$5` default monthly ceiling, zero automatic metered fallback, append-only cost ledger |
-| **Portability & lock-in** | Proprietary vector SaaS or opaque prompt blobs | Regenerable Obsidian-linked Markdown wikis, JSON Canvas 1.0 exports, 56 MCP tools (`2026-07-28`), and Agent Plugins `1.1.0` |
+## How the team works
 
----
+**Available today.** Study sources from different angles, including how a
+mechanism works, where it fails and what evidence is missing. Compare
+specialists' saved positions in a consult. Trace a disagreement to the
+passages behind it or check whether two experts relied on the same source.
+You review corrections and reusable methods. A temporal knowledge graph
+tracks how claims and their relationships change across sessions.
 
-## How the Evidence Loop Works
+**Experimental.** In a [bounded investigation](docs/EXPERTS.md#experimental-evidence-first-investigations),
+specialists propose their own questions and take independent positions.
+Discussion adds a blinded peer challenge. Deep mode allows each specialist
+to revise its position privately before checking and synthesis. The default
+uses supplied inputs and frozen expert snapshots, with public retrieval
+and learning off. Agreement alone changes no expert's memory.
 
-```mermaid
-flowchart LR
-    R["1. Retain Sources (SHA-256 + --replaces)"] --> S["2. Incremental Study (chunk cache v2)"]
-    S --> B["3. Delta Brief (per-position freshness)"]
-    B --> C["4. Consult (--cite-sentences + BM25 reads)"]
-    C --> A["5. Audit (retraction-impact, independence, crux)"]
-    A -->|Revise affected positions| B
-    B --> Out["CLI / Web Dashboard / 56 MCP Tools / Wiki"]
-```
+**Research goals.** We want specialists to choose when to ask a colleague
+for help and when to challenge a premise or decline. Deepr's
+[maturity goals](docs/design/level-5-6-expert-maturity.md#deepr-definitions)
+distinguish two further steps. At **Level 5**, a specialist identifies a
+gap, pursues a lead and revises its approach under review. At **Level 6**,
+recurring failures across the team inform changes to how experts are built
+and evaluated. Both remain unproven. The [proposed test](https://github.com/blisspixel/deepr/issues/522)
+asks whether a returning team catches the same trap in a new case after a
+restart and how it compares with a focused reader given the same evidence.
 
-**Honest boundary:**
-- **Available today (`$0` local):** Full retain, incremental study, delta re-brief, sentence-cited consult, corpus-tool BM25 lookup, ATMS retraction audit, cross-expert independence audit, EVPI crux audit, counterfactual replay, linked wikis, web dashboard, and dual-era MCP (`2026-07-28` + Tasks).
-- **Still in research / gated:** Whether returning specialist teams reliably outperform a focused single-context reader, unattended S5 self-modification, and production plan-quota CLI execution (currently blocked pending containment proof). See [Supported Surface](docs/SUPPORTED_SURFACE.md) and [Approach](docs/APPROACH.md).
+## Start locally
 
----
-
-## Install & 30-Second `$0` Quick Start
+Owned local inference can run at **$0 in API fees**. Deepr checks the
+backend before generation and has no automatic paid fallback. Public source
+discovery can still send queries over the network. The walkthrough below
+uses files you choose.
 
 ### Install
 
@@ -89,87 +90,79 @@ SHA-256 before making changes, and preserve an existing `uv` or `pipx` setup
 See [Install](docs/INSTALL.md) for source builds, Agent Plugins host setup, and
 local container builds.
 
-### Build and consult your first `$0` local expert
+### Study a source and ask for a judgment
 
-Before local generation, disable Ollama cloud forwarding in the **Ollama daemon
-user's** `.ollama/server.json` (preserving other settings) and restart Ollama:
-
-```json
-{"disable_ollama_cloud": true}
-```
-
-See [local Ollama setup](docs/QUICK_START.md#local-ollama-setup) for Linux
-service paths, desktop apps, and SSH-forwarded local hardware. Then initialize,
-verify `$0` local readiness, create an expert, build its wiki, and ask a
-sentence-cited question:
+Follow the [local Ollama setup](docs/QUICK_START.md#local-ollama-setup) to
+verify ownership and disable cloud forwarding in the daemon's configuration.
+Check the installation and inspect available capacity.
 
 ```bash
 deepr init
 deepr doctor --skip-connectivity
 deepr capacity
-deepr expert make "Deployment Policy" --local -d "Release rollbacks, canary gates, and incident thresholds"
-deepr expert knowledge "Deployment Policy"
-deepr expert consult "Should we retry the failed US-West deploy?" --expert "Deployment Policy" --local --cite-sentences
 ```
 
-Illustrative output shape with `--cite-sentences` and epistemic audits:
+Save a policy you have permission to study as `parcel-policy.md`. Start with
+an empty profile, retain that file and build from it without web discovery.
+Open the linked notebook to check which passages support the proposed rule.
 
-```text
-Consult: Deployment Policy (local: qwen3.8:27b | $0.0000)
-
-Hold automatic retries until label state at the US-West worker is checked [P1].
-Prior runs showed duplicate webhook dispatches when queue depth exceeded 50 [S2].
-
-Citations:
-  [P1] position:idempotency-gate-v2 | source sha256:8f31c9.. | observed 2026-12-20
-  [S2] source:incident-2026-12-19.md   | chunk #3 | sha256:4a9b02..
-
-Audit (optional $0 checks):
-  deepr expert retraction-impact "Deployment Policy" --source incident-2026-12-19.md
-  -> Affected: 1 position, 2 claims (14 unchanged assertions left intact)
+```bash
+deepr expert make "Parcel policy" --local --profile-only
+deepr expert retain "Parcel policy" ./parcel-policy.md --title "Parcel policy"
+deepr expert build "Parcel policy" --no-discovery
+deepr expert knowledge "Parcel policy"
+deepr expert consult "Which weight limit applies, and what would change your answer?" --expert "Parcel policy" --local --cite-sentences
 ```
 
-- Start clean or offline: pass `--profile-only` for an empty profile or
-  `--no-discovery` to study only explicitly retained files (`deepr expert retain --kind ... --replaces ...`).
-- Missing expert names exit with code `2`, print recovery steps on stderr, and
-  point you to `deepr expert list`.
+Check the citations against the original text. If the policy leaves out
+the service date or location, ask what is missing before acting. For a
+public research topic, the [discovery workflow](docs/QUICK_START.md#1-build-the-research-foundation)
+can find sources, study them and form an initial perspective in one run.
 
-### Epistemic & Maintenance Toolkit
+### Bring in a second specialist
 
-| Command / Flag | What it does (`$0` local / offline) |
-| --- | --- |
-| `deepr expert build NAME` / `status NAME` | Resume checkpointed study chunks (`deepr-study-chunk-cache-v2`), pass `--retry-resumable`, and inspect progress |
-| `deepr expert memory-status NAME` | Inspect retained corpus vs study/brief/evidence-graph vs canonical TKG memory without mutation |
-| `deepr expert retain-nemalo NAME --unit N` / `--from-json FILE` | Retain a bounded excerpt (`$0`). Live reads require `--unit`. Captures stay `not_revalidated`. See [JSON receipts and refusals](docs/SUPPORTED_SURFACE.md#nemalo-retention). |
-| `deepr expert sync-nemalo NAME --library DIR` | Watch a local Nemalo library by `operations_sequence`, detect stale refs, and retain bounded excerpts with `--apply` (`$0`) |
-| `deepr expert discover-nemalo NAME QUERY` | Read-only `nemalo search` across `openalex`/`europepmc`/`archive`/`openlibrary` flagging works already in corpus (zero downloads) |
-| `deepr expert promote-beliefs NAME [--apply]` | Preview or commit strictly grounded, falsifiable brief positions and `contradicts`/`supports` edges into canonical TKG (`$0`) |
-| `deepr expert reflect-outcomes NAME [--stage-playbooks]` | Link active failed/mixed operator outcomes to belief alerts and stage non-executable `draft` playbooks (`$0`) |
-| `deepr expert profile NAME --preview` / `--milestone` | Preview or reflect optional specialist identity once usable research exists (`--decline` to opt out) |
-| `deepr expert portrait NAME --preview` / `--provider local_cli` | Preview or render `$0` self-described portraits without hidden auto-render side effects |
-| `deepr expert discover QUERY` | Search local specialists by declared domain, scope, evidence, and deliverable count at `$0` (read-only) |
-| `deepr expert brief-handoff NAME --project-id ID` | Deliver origin-scoped durable base expertise across projects with zero leakage of private markers (`$0`) |
-| `deepr expert scholarly-lookup IDENTIFIER` | Resolve exact DOI, arXiv, PubMed, or Semantic Scholar identifiers across Crossref, arXiv, and Europe PMC (`$0`) |
-| `deepr capacity readiness` / `pin-llama-cpp` / `smoke-text` | Separate local text/image readiness, pin native single-model `llama-server` SHA-256 receipts, and run `$0` smoke probes |
-| `deepr fleet campaign-status --manifest FILE` | Fold multi-wave specialist lanes into one read-only `deepr-campaign-receipt-v1` handoff |
-| `deepr expert study --incremental` / `--repack` | Study only new/changed source chunks (`append_stable` packing + slot pinning) |
-| `deepr expert brief --delta` | Update only positions whose underlying retained sources changed, recording `REASON_RETIRED` history |
-| `deepr expert knowledge NAME` | Regenerate linked Markdown notebooks without model calls while preserving `authored_notes.md` |
-| `deepr expert export-positions NAME` | Export capped session-start positions with source hashes and replacement warnings |
-| `deepr expert export-brief NAME` | Export portable Markdown or JSON Canvas 1.0 briefs with scope filtering |
-| `--allow-corpus-tools` | Let single-expert `--local` consults run bounded Okapi BM25 search and SHA-256 verified reads |
-| `deepr expert retraction-impact` | Trace deterministic ATMS blast radius if a retained source is retracted or superseded |
-| `deepr expert independence-check` | Detect cross-expert shared source origins and echo corroboration before consensus |
-| `deepr expert crux-audit` | Surface highest-EVPI sensitivity cruxes and `$0` lookup routes before consequential advice |
-| `deepr expert search-conversations` | Search saved expert turns with dates across prior sessions |
-| `deepr eval counterfactual-replay` | Run deterministic 4-probe epistemic regression checks across source worlds |
+Use a separate test report saved as `retry-test.md`. Check for shared
+sources before comparing the two perspectives.
 
-See [Experts](docs/EXPERTS.md) for packed OKF concept ingestion, split-conformal
-abstention bounds, Murphy reliability/resolution regimes, PAVA calibration, and
-returning-specialist shift/provenance workflows (`ShiftProposal`, W3C PROV map,
-and S1-S4 reviewed learning helpers).
+```bash
+deepr expert make "Kiosk reliability" --local --profile-only
+deepr expert retain "Kiosk reliability" ./retry-test.md --title "Retry test"
+deepr expert build "Kiosk reliability" --no-discovery
+deepr expert independence-check "Parcel policy" "Kiosk reliability"
+deepr expert consult "Can we retry at another kiosk? Separate the policy and duplicate-label risks." --expert "Parcel policy" --expert "Kiosk reliability" --local
+```
 
----
+A consult synthesizes saved perspectives in one answer. To request
+independent positions and a peer challenge, see [investigations](docs/EXPERTS.md#experimental-evidence-first-investigations).
+Public retrieval there requires `--allow-web-retrieval` at planning and
+again at execution or resume. Review the question, expert domains and
+requested URLs for disclosure before opting in.
+
+### Revisit a decision
+
+If a retry fails, [record the outcome](docs/EXPERTS.md#record-decision-outcomes)
+and the evidence for it. If a policy changes, retain the new edition with
+`--replaces` and the prior source hash. Review the affected positions before
+updating them. Substitute two dates from your own history below.
+
+```bash
+deepr expert outcomes "Kiosk reliability"
+deepr expert history-diff "Parcel policy" --from 2026-10-04 --to 2026-10-11 --json
+```
+
+The history comparison shows what the specialist recorded by each cutoff.
+Check the source itself for the date a rule took effect. Study normally
+reuses unchanged work. For a fresh reading of the retained reports, the
+following command runs the default lenses again and replaces the current
+study. Keep a copy of the previous study if you want to compare them.
+
+```bash
+deepr expert study "Kiosk reliability" --local --full-restudy
+```
+
+Compare the failure analysis with the strongest case against your
+explanation. What test could distinguish the two? Recording an outcome
+alone leaves the expert's beliefs and procedures unchanged.
 
 ## Three Ways to Use Deepr
 
@@ -187,19 +180,30 @@ preserved. Configuration and keys default to `~/.deepr/.env` (override via
 Deepr exposes 56 MCP tools over dual-era `2026-07-28` stdio and Streamable HTTP
 transports, plus the portable Agent Plugins `1.1.0` package:
 
-- **No 60s host timeouts:** Long local `deepr_consult_experts` runs support
+- Long-running local `deepr_consult_experts` calls support
   MCP Tasks (`tasks/get`, `tasks/cancel`), `notifications/progress` heartbeats,
   synchronous `idempotency_key` deduplication, and `notifications/cancelled`.
-- **`$0` read-only default:** `deepr_query_expert` defaults to `backend="local"`;
-  explicit `backend="api"` fails closed before provider dispatch.
-- **Scoped delegation without spend authority:** Generate a least-privilege
-  fleet or host configuration via `deepr mcp seat-profile` or
+- `deepr_query_expert` defaults to `backend="local"`. An explicit `backend="api"` fails closed before provider dispatch.
+- Generate a scoped fleet or host configuration via `deepr mcp seat-profile` or
   `deepr mcp host-profile openclaw`, and verify offline conformance anytime
   with `deepr mcp conformance --json`.
 
 See [MCP Integration Guide](mcp/README.md) and [MCP Agent Guide](docs/MCP_AGENT_TEST_GUIDE.md).
 
 ### 3. Local Web Dashboard
+
+<details>
+<summary>Expert Hub demo with three seeded profiles</summary>
+
+![Expert Hub in demo mode with Ledger, Meridian and Keel, three placeholder icons and zero presentation-ready experts](assets/expert-hub.png)
+
+This [demo](scripts/create_demo_experts.py) uses synthetic records and
+preset names. The icons are placeholders. A specialist can choose a
+display name and describe a portrait after studying its subject,
+or decline. A local render needs separate approval. See the
+[identity and portrait checks](docs/EXPERTS.md#qualifying-a-self-portrait-for-the-expert-hub).
+
+</details>
 
 <details>
 <summary>Visual tour: Expert Profile, Knowledge Audit, Cost Intelligence, Cited Results, Settings, and CLI</summary>
@@ -220,10 +224,49 @@ See [MCP Integration Guide](mcp/README.md) and [MCP Agent Guide](docs/MCP_AGENT_
 
 ---
 
+## Research and maintenance reference
+
+Use `deepr expert status NAME` to see where work stopped. Use
+`deepr expert memory-status NAME` to distinguish retained documents, study
+coverage, working positions and the temporal knowledge graph. Rebuilding
+the wiki leaves the underlying evidence and reviewed history intact.
+
+<details>
+<summary>Commands for sources, revisions, identity and handoff</summary>
+
+Replace capitalized arguments with your own values. Local generation still
+requires an admitted model. Public catalog searches disclose the supplied
+query or identifier.
+
+| Task | Command and scope |
+| --- | --- |
+| Find an existing specialist | `deepr expert discover QUERY` searches local work and declared domains. |
+| Look up metadata | `deepr expert scholarly-lookup --doi DOI` or `--pmid PMID` sends public identifiers to Europe PMC. |
+| Find a work | `deepr expert discover-nemalo NAME QUERY` searches a public catalog without downloading files. |
+| Retain a passage | `deepr expert retain-nemalo NAME --library DIR --asset ID --unit N` reads a local unit. `--from-json FILE` imports a capture without rechecking the bytes. See [receipts](docs/SUPPORTED_SURFACE.md#nemalo-retention). |
+| Check a local library | `deepr expert sync-nemalo NAME --library DIR` previews new excerpts. Add `--apply` to retain them. |
+| Study a changed source | `deepr expert study NAME --local --incremental` reuses unchanged chunks. `deepr expert brief NAME --local --delta` reconciles positions. |
+| Read the evidence during a consult | Add `--allow-corpus-tools` to a single named local consult for bounded search and verified passage reads. |
+| Trace a retraction | `deepr expert retraction-impact NAME --source SHA256` lists affected beliefs and positions. |
+| Identify a deciding assumption | `deepr expert crux-audit NAME --from-file SPEC.json` ranks checks by their potential decision impact. |
+| Review a proposed change | `deepr expert promote-beliefs NAME` previews eligible positions and relationships. Add `--apply` only after review. |
+| Reconsider a failed decision | `deepr expert reflect-outcomes NAME --stage-playbooks` stages draft procedures for review. |
+| Check identity readiness | `deepr expert profile NAME --preview` shows whether the specialist can reflect on its identity. `deepr expert portrait NAME --preview` checks a separate image step. |
+| Check local capacity | `deepr capacity readiness` reports text and image readiness without generation. |
+| Find an earlier exchange | `deepr expert search-conversations NAME QUERY` searches saved turns. |
+| Share selected work | `deepr expert export-positions NAME` exports current positions. `deepr expert export-brief NAME --out DIR --canvas` writes a Markdown brief and JSON Canvas. |
+| Reuse work across projects | Follow the [scoped handoff example](docs/EXPERTS.md#work-with-a-returning-specialist) to authorize a specific question and source scope. |
+| Inspect a campaign | `deepr fleet campaign-status --manifest FILE` reads progress across specialists. |
+| Check behavior under changed evidence | `deepr eval counterfactual-replay` runs four offline checks. |
+
+</details>
+
+---
+
 ## Capacity & Spend Boundary
 
-Deepr enforces bounded *authorized* spend: zero surprise bills, zero automatic
-metered fallback, and a total non-renewing ceiling rather than an open check.
+Deepr enforces a non-renewing ceiling for authorized provider spend.
+Local runs have no automatic metered fallback.
 
 | Class | Current posture |
 | --- | --- |

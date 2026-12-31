@@ -308,7 +308,7 @@ The host creates a persistent `PLUGIN_DATA` directory and supplies its absolute
 path to the server. This package stores Deepr state under `PLUGIN_DATA/deepr`.
 A fresh installation therefore has an empty expert inventory, even if the
 ordinary CLI already has experts elsewhere. To populate a selected workspace,
-run the [local expert workflow](../README.md#install--30-second-0-quick-start) in a separate CLI
+run the [local expert workflow](../README.md#start-locally) in a separate CLI
 process with the explicit storage variables from `mcp.json` pointed at that
 host data directory. This is a deliberate CLI operation; the plugin itself
 only inspects the resulting state. Keep the data directory when updating the

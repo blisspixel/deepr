@@ -56,10 +56,20 @@ The research suite and persistent expert harness share an evidence trail
 ([#527](https://github.com/blisspixel/deepr/issues/527)). Qualify the
 [local identity and screenshot workflow](docs/EXPERTS.md#qualifying-a-self-portrait-for-the-expert-hub)
 separately from sustained learning. Require owned backend and resource proofs
-(#526, #517), edition-specific original-language checks (#516), then
-independent questions and voluntary addressed replies (#515). Compare
+([#526](https://github.com/blisspixel/deepr/issues/526),
+[#517](https://github.com/blisspixel/deepr/issues/517)), edition-specific
+original-language checks ([#516](https://github.com/blisspixel/deepr/issues/516)),
+then independent questions and voluntary addressed replies
+([#515](https://github.com/blisspixel/deepr/issues/515)). Compare
 retained judgment and reusable methods on delayed blinded cases after a
-restart (#522). Level 5 autonomy remains a goal.
+restart ([#522](https://github.com/blisspixel/deepr/issues/522)). The
+[Level 5 and 6 goals](docs/design/level-5-6-expert-maturity.md#deepr-definitions)
+cover reviewed learning within a specialist and improvements to how teams
+are built and evaluated. Require [evidence of transfer](docs/plans/living-expertise.md)
+before expanding autonomy.
+Track optional introductions and identity choices in
+[#532](https://github.com/blisspixel/deepr/issues/532) separately from
+how specialists perform on research tasks.
 
 ### Living expertise and evolving perspective
 
