@@ -115,7 +115,167 @@ def _make_expert(tmp_path: Path, monkeypatch, name: str = "Nemalo Scholar") -> P
     return canonical_expert_dir(name)
 
 
+class TestNemaloReceiptIdentity:
+    def test_same_excerpt_keeps_each_replay_without_inflating_origins(self, tmp_path, monkeypatch):
+        root = _make_expert(tmp_path, monkeypatch) / "corpus"
+        files = root / "nemalo"
+
+        def replay(limit):
+            text = "A short observation from a controlled study."
+            payload = _sample_evidence_payload(
+                quotation=text, start=9, end=9 + len(text), reference=f"nemaloevidence2:sample:{limit}"
+            )
+            evidence = payload["evidence"]
+            evidence["selection"].update(text_offset=9, max_bytes=limit)
+            evidence["retrieval_sha256"] = hashlib.sha256(str(limit).encode()).hexdigest()
+            return retain_nemalo_evidence("Nemalo Scholar", payload, provenance_mode="live_replay")
+
+        first = replay(112)
+        second = replay(224)
+        assert first["corpus_sha256"] == second["corpus_sha256"]
+        assert len(list(files.glob("*.json"))) == 2
+        assert len(CorpusStore("Nemalo Scholar", storage_dir=root).active_entries()) == 1
+        for saved in (first, second):
+            name = saved["receipt_file"]
+            assert Path(name).name == name
+            assert json.loads((files / name).read_text(encoding="utf-8")) == saved
+            retry = replay(saved["max_bytes"])
+            assert retry["receipt_file"] == name
+            assert retry["independent_corroboration_count_increment"] == 0
+            assert json.loads((files / name).read_text(encoding="utf-8")) == saved
+        assert len(list(files.glob("*.json"))) == 2
+
+    @pytest.mark.parametrize("field", ["mode", "limit", "reference", "library", "locator"])
+    def test_distinct_binding_or_verification_never_replaces_first(self, tmp_path, monkeypatch, field):
+        files = _make_expert(tmp_path, monkeypatch) / "corpus" / "nemalo"
+        payload = _sample_evidence_payload()
+        first = retain_nemalo_evidence("Nemalo Scholar", payload)
+        evidence = payload["evidence"]
+        if field == "limit":
+            evidence["selection"]["max_bytes"] = 512
+        if field == "reference":
+            evidence["reference"] = "nemaloevidence2:other:binding"
+        if field == "library":
+            evidence["metadata"]["library_id"] = "lib-002"
+        if field == "locator":
+            evidence["locator"]["start"] = 9
+        mode = "live_replay" if field == "mode" else "from_json"
+        second = retain_nemalo_evidence("Nemalo Scholar", payload, provenance_mode=mode)
+        assert first["receipt_file"] != second["receipt_file"]
+        assert json.loads((files / first["receipt_file"]).read_text(encoding="utf-8")) == first
+        assert json.loads((files / second["receipt_file"]).read_text(encoding="utf-8")) == second
+
+    def test_legacy_and_damaged_receipts_are_never_replaced(self, tmp_path, monkeypatch):
+        files = _make_expert(tmp_path, monkeypatch) / "corpus" / "nemalo"
+        payload = _sample_evidence_payload()
+        initial = retain_nemalo_evidence("Nemalo Scholar", payload)
+        original = files / f"{initial['corpus_sha256'][:16]}.json"
+        legacy = {k: v for k, v in initial.items() if k not in ("max_bytes", "receipt_file")}
+        original.write_text(json.dumps(legacy), encoding="utf-8")
+        second = retain_nemalo_evidence("Nemalo Scholar", payload)
+        assert json.loads(original.read_text(encoding="utf-8")) == legacy
+        target = files / second["receipt_file"]
+        assert target != original
+        for bad in ("{", "[]", json.dumps(dict(second, max_bytes=123))):
+            target.write_text(bad, encoding="utf-8")
+            with pytest.raises(OSError):
+                retain_nemalo_evidence("Nemalo Scholar", payload)
+            assert target.read_text(encoding="utf-8") == bad
+
+    def test_competing_first_writes_keep_each_selection(self, tmp_path, monkeypatch):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        files = _make_expert(tmp_path, monkeypatch) / "corpus" / "nemalo"
+        ready = Barrier(2)
+
+        def retain(unit):
+            payload = _sample_evidence_payload(unit=unit, reference=f"nemaloevidence2:sample:{unit}")
+            ready.wait(timeout=10)
+            return retain_nemalo_evidence("Nemalo Scholar", payload)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            saved = list(pool.map(retain, [1, 2]))
+        assert len(list(files.glob("*.json"))) == 2
+        assert sum(r["independent_corroboration_count_increment"] for r in saved) == 1
+        for row in saved:
+            assert json.loads((files / row["receipt_file"]).read_text(encoding="utf-8")) == row
+
+
 class TestNemaloPositiveAndSameWorkDedup:
+    def test_preopened_stores_count_one_work_across_different_excerpts(self, tmp_path, monkeypatch):
+        root = _make_expert(tmp_path, monkeypatch) / "corpus"
+        stores = [CorpusStore("Nemalo Scholar", storage_dir=root) for _ in range(2)]
+        for index, store in enumerate(stores):
+            payload = _sample_evidence_payload(
+                unit=index,
+                quotation=f"Separate passage {index} in the same edition.",
+                reference=f"nemaloevidence2:sample:{index}",
+            )
+            receipt = retain_nemalo_evidence("Nemalo Scholar", payload, corpus=store)
+            assert receipt["was_new_entry"]
+            assert receipt["prior_excerpts_from_same_work"] == index
+            assert receipt["independent_corroboration_count_increment"] == 1 - index
+
+    @pytest.mark.parametrize("echo", [None, True, 64.0, "64", [], {}, 64])
+    def test_live_bounds_checked_in_bytes_before_writes(self, tmp_path, monkeypatch, echo):
+        from types import SimpleNamespace
+
+        root = _make_expert(tmp_path, monkeypatch)
+        # A correct integer echo still cannot authorize 72 UTF-8 bytes under a cap of 64.
+        text = "Résumé " * 8 if type(echo) is int else "Evidence from the cited edition."
+        payload = _sample_evidence_payload(quotation=text, end=len(text))
+        selection = payload["evidence"]["selection"]
+        if echo is None:
+            selection.pop("max_bytes")
+        else:
+            selection["max_bytes"] = echo
+        monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/nemalo")
+        monkeypatch.setattr(
+            "subprocess.run", lambda *_a, **_k: SimpleNamespace(returncode=0, stdout=json.dumps(payload), stderr="")
+        )
+        args = [
+            "expert",
+            "retain-nemalo",
+            "Nemalo Scholar",
+            "--library",
+            str(tmp_path),
+            "--asset",
+            _ASSET,
+            "--unit",
+            "1",
+            "--max-bytes",
+            "64",
+            "--json",
+        ]
+        result = CliRunner().invoke(cli, args)
+        assert result.exit_code == 1, result.output
+        assert json.loads(result.output)["reason"] == "response_bounds_mismatch"
+        with pytest.raises(NemaloHandoffError, match="Invalid live byte bound"):
+            retain_nemalo_evidence("Nemalo Scholar", payload, provenance_mode="live_replay")
+        assert not (root / "corpus/index.jsonl").exists()
+        assert not list((root / "corpus/nemalo").glob("*.json"))
+
+    @pytest.mark.parametrize("limit", [112, 224])
+    def test_retained_receipt_keeps_requested_limit_for_short_reads(self, tmp_path, monkeypatch, limit):
+        root = _make_expert(tmp_path, monkeypatch)
+        payload = _sample_evidence_payload(quotation="A short observation from a controlled study.", start=9, end=53)
+        payload["evidence"]["selection"].update(text_offset=9, max_bytes=limit)
+        receipt = retain_nemalo_evidence("Nemalo Scholar", payload, provenance_mode="live_replay")
+        saved = root / "corpus" / "nemalo" / f"{receipt['corpus_sha256'][:16]}.json"
+        assert receipt["max_bytes"] == json.loads(saved.read_text(encoding="utf-8"))["max_bytes"] == limit
+        assert receipt["locator"]["start"] == 9
+
+    @pytest.mark.parametrize("value", [None, True, 3, 65537, "112", {"private": "untrusted"}])
+    def test_captured_limit_is_never_inferred_or_coerced(self, tmp_path, monkeypatch, value):
+        _make_expert(tmp_path, monkeypatch)
+        payload = _sample_evidence_payload()
+        payload["evidence"]["selection"] = {} if value is None else {"max_bytes": value}
+        receipt = retain_nemalo_evidence("Nemalo Scholar", payload, provenance_mode="from_json")
+        assert receipt["max_bytes"] is None
+        assert receipt["live_bytes_verified"] is False
+        assert "untrusted" not in json.dumps(receipt)
+
     def test_retains_two_excerpts_from_same_work_without_inflating_origins(self, tmp_path: Path, monkeypatch):
         exp_dir = _make_expert(tmp_path, monkeypatch)
         payload1 = _sample_evidence_payload(unit=1)
@@ -148,6 +308,7 @@ class TestNemaloPositiveAndSameWorkDedup:
         assert res.exit_code == 0, res.output
         receipt = json.loads(res.output)
         assert receipt["asset_id"] == _ASSET
+        assert receipt["max_bytes"] == 4096
 
         checked = parse_nemalo_evidence_check(
             {
@@ -421,6 +582,7 @@ class TestNemaloExactReplayAndBinding:
                 "response_representation_mismatch",
             ),
             (_pdf_payload(max_bytes=256), 0, "response_bounds_mismatch"),
+            (_pdf_payload(sel_unit={}), 0, "response_unit_mismatch"),
             (_pdf_payload(reference="nemaloevidence2:lib123:other"), 0, "response_reference_mismatch"),
             (_pdf_payload(status="stale_reference", stale_binding="selection"), 1, "stale_reference"),
             (

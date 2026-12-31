@@ -17,8 +17,10 @@ Determinism boundary:
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
@@ -118,6 +120,7 @@ class BriefFreshnessReceipt:
     position_sources: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cited_belief_ids: tuple[str, ...] = ()
     schema_version: str = BRIEF_FRESHNESS_SCHEMA_VERSION
+    synthesis_sha256: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -129,6 +132,8 @@ class BriefFreshnessReceipt:
             "in_scope_source_shas": list(self.in_scope_source_shas),
             "cited_belief_revisions": dict(sorted(self.cited_belief_revisions.items())),
         }
+        if self.synthesis_sha256:
+            payload["synthesis_sha256"] = self.synthesis_sha256
         if self.position_sources:
             payload["position_sources"] = {str(tid): list(shas) for tid, shas in sorted(self.position_sources.items())}
         if self.cited_belief_ids:
@@ -159,6 +164,7 @@ class BriefFreshnessReceipt:
         return cls(
             study_fingerprint=str(data.get("study_fingerprint") or ""),
             generated_at=generated_at,
+            synthesis_sha256=str(data.get("synthesis_sha256") or ""),
             resolved_scope=BriefScope.from_dict(data.get("resolved_scope")),
             cited_source_shas=tuple(sorted({str(s) for s in (data.get("cited_source_shas") or ()) if str(s)})),
             in_scope_source_shas=tuple(sorted({str(s) for s in (data.get("in_scope_source_shas") or ()) if str(s)})),
@@ -244,6 +250,22 @@ def _belief_event_count_by_id(belief_store: BeliefStore, cutoff: datetime | None
     return counts, isolated
 
 
+def _synthesis_digest(brief: ExpertBrief, generated_at: str) -> str:
+    """Bind completion to one synthesis, excluding the receipt and transient accounting."""
+    snapshot = asdict(replace(brief, freshness_receipt={}, cost_usd=0.0))
+    encoded = json.dumps([generated_at, snapshot], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _completed_at(value: str) -> datetime | None:
+    """Require an explicit zone on a synthesis clock."""
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return instant if instant.tzinfo is not None else None
+
+
 def build_freshness_receipt(
     brief: ExpertBrief,
     *,
@@ -253,7 +275,7 @@ def build_freshness_receipt(
     scope: BriefScope | None = None,
     generated_at: str | None = None,
 ) -> BriefFreshnessReceipt:
-    """Build a deterministic dependency receipt for a synthesized brief."""
+    """Stamp the completed synthesis. Explicit times are for replay of known completions."""
     resolved_scope = scope or BriefScope(mode="whole_corpus")
     findings_by_id = {f.finding_id: f for f in (study.findings if study is not None else ()) if f.finding_id}
     cited_shas: set[str] = set()
@@ -278,9 +300,15 @@ def build_freshness_receipt(
             refs = {str(r).removeprefix("sha256:") for r in (getattr(belief, "evidence_refs", ()) or ())}
             if refs & cited_shas:
                 cited_belief_ids.append(bid)
+    completed_at = utc_now() if generated_at is None else generated_at
+    # A later study can reuse the same findings. Check chronology against this run only.
+    completed = _completed_at(completed_at)
+    started = parse_iso(study.started_at) if study is not None else None
+    available = completed is not None and (study is None or (started is not None and completed >= started))
     return BriefFreshnessReceipt(
         study_fingerprint=brief.study_fingerprint,
-        generated_at=generated_at or (study.started_at if study and study.started_at else utc_now()),
+        generated_at=completed_at,
+        synthesis_sha256=_synthesis_digest(brief, completed_at) if available else "",
         resolved_scope=resolved_scope,
         cited_source_shas=tuple(sorted(cited_shas)),
         in_scope_source_shas=tuple(in_scope_shas),
@@ -451,6 +479,37 @@ def _classify_positions_freshness(
     return statuses
 
 
+def _historical_hold(brief: ExpertBrief, receipt: BriefFreshnessReceipt, as_of: str) -> BriefFreshnessVerdict | None:
+    """Old receipts may date synthesis to the study start. Never infer availability from that clock."""
+    cutoff = parse_iso(as_of)
+    if cutoff is None:
+        raise ValueError("Invalid historical cutoff. Supply an ISO 8601 timestamp.")
+    completed = _completed_at(receipt.generated_at)
+    if (
+        completed is None
+        or not receipt.synthesis_sha256
+        or receipt.synthesis_sha256 != _synthesis_digest(brief, receipt.generated_at)
+    ):
+        status = "unverified_brief_availability"
+        reason = "No verified completion time for this version of the brief. Use cutoff-eligible sources."
+    elif cutoff < completed:
+        status = "brief_postdates_cutoff"
+        reason = "Brief was generated after the requested as-of cutoff; refusing future leakage."
+    else:
+        return None
+    return BriefFreshnessVerdict(
+        expert_name=brief.expert_name,
+        status=status,
+        usable_for_current=False,
+        usable_for_as_of=False,
+        historical_only=False,
+        fallback_to_sources=True,
+        as_of=as_of,
+        generated_at=receipt.generated_at,
+        reasons=(reason,),
+    )
+
+
 def evaluate_brief_freshness(
     brief: ExpertBrief,
     *,
@@ -473,18 +532,10 @@ def evaluate_brief_freshness(
             reasons=("Brief carries no freshness receipt; cannot verify whether evidence changed.",),
         )
 
-    if as_of is not None and parse_iso(as_of) < parse_iso(receipt.generated_at):
-        return BriefFreshnessVerdict(
-            expert_name=brief.expert_name,
-            status="brief_postdates_cutoff",
-            usable_for_current=False,
-            usable_for_as_of=False,
-            historical_only=False,
-            fallback_to_sources=True,
-            as_of=as_of,
-            generated_at=receipt.generated_at,
-            reasons=("Brief was generated after the requested as-of cutoff; refusing future leakage.",),
-        )
+    if as_of is not None:
+        hold = _historical_hold(brief, receipt, as_of)
+        if hold is not None:
+            return hold
 
     if as_of is None and study is not None and bind_study(brief, study) != "matched":
         return BriefFreshnessVerdict(

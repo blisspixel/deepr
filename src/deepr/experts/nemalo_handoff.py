@@ -456,6 +456,14 @@ def _check_subprocess_result(completed: subprocess.CompletedProcess[str]) -> dic
     return data
 
 
+def _selection_limit(parsed: ParsedNemaloEvidence) -> int | None:
+    """A short read cannot reveal the requested byte limit."""
+    limit = parsed.selection.get("max_bytes")
+    if not isinstance(limit, int) or not 4 <= limit <= MAX_NEMALO_QUOTATION_BYTES:
+        return None
+    return limit if len(parsed.quotation.encode("utf-8")) <= limit else None
+
+
 def _verify_response_matches_request(
     parsed: ParsedNemaloEvidence,
     *,
@@ -474,7 +482,11 @@ def _verify_response_matches_request(
         raise NemaloHandoffError(
             "Nemalo returned locator unit did not match requested unit", reason="response_unit_mismatch"
         )
-    if "unit" in parsed.selection and int(parsed.selection["unit"]) != unit:
+    if (
+        "unit" in parsed.selection
+        and _require_non_negative_int(parsed.selection["unit"], field="selection unit", reason="response_unit_mismatch")
+        != unit
+    ):
         raise NemaloHandoffError(
             "Nemalo returned selection unit did not match requested unit", reason="response_unit_mismatch"
         )
@@ -489,7 +501,7 @@ def _verify_response_matches_request(
                 "Nemalo returned representation did not match requested representation",
                 reason="response_representation_mismatch",
             )
-    if parsed.selection.get("max_bytes") is not None and int(parsed.selection["max_bytes"]) != max_bytes:
+    if _selection_limit(parsed) != max_bytes:
         raise NemaloHandoffError(
             "Nemalo returned max_bytes did not match requested bound", reason="response_bounds_mismatch"
         )
@@ -595,6 +607,44 @@ def parse_nemalo_evidence_check(payload: Mapping[str, Any]) -> dict[str, Any]:
     )
 
 
+def _receipt_identity(receipt: Mapping[str, Any]) -> str:
+    """Bind the complete sanitized evidence and verification context, excluding per-call bookkeeping."""
+    volatile = {
+        "receipt_file",
+        "was_new_entry",
+        "prior_excerpts_from_same_work",
+        "independent_corroboration_count_increment",
+    }
+    stable = {key: value for key, value in receipt.items() if key not in volatile}
+    encoded = json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _save_nemalo_receipt(directory: Path, receipt: dict[str, Any]) -> dict[str, Any]:
+    """Reserve the original slot once. A distinct binding gets its own exact, repeatable name."""
+    prefix = receipt["corpus_sha256"][:16]
+    identity = _receipt_identity(receipt)
+    for name in (f"{prefix}.json", f"{prefix}.{identity}.json"):
+        path = directory / name
+        current = {**receipt, "receipt_file": name}
+        try:
+            atomic_write_json(path, current, fsync=True, fsync_parent=True, overwrite=False)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file():
+                raise OSError("Invalid Nemalo receipt file") from None
+            try:
+                saved = json.loads(path.read_bytes())
+            except ValueError as exc:
+                raise OSError("Unreadable Nemalo receipt") from exc
+            if not isinstance(saved, dict):
+                raise OSError("Invalid Nemalo receipt") from None
+            # Never infer an old receipt's missing selectors or replace its original counters.
+            if saved.get("receipt_file") != name or _receipt_identity(saved) != identity:
+                continue
+        return current
+    raise OSError("Conflicting Nemalo receipt at exact selection path")
+
+
 def retain_nemalo_evidence(
     expert_name: str,
     payload: Mapping[str, Any],
@@ -618,12 +668,11 @@ def retain_nemalo_evidence(
         allow_v1_reference=allow_v1_reference,
         byte_revalidated=effective_byte_revalidated,
     )
+    limit = _selection_limit(parsed)
+    if live_bytes_verified and limit is None:
+        raise NemaloHandoffError("Invalid live byte bound", reason="response_bounds_mismatch")
     expert_dir = canonical_expert_dir(expert_name)
     store = corpus or CorpusStore(expert_name, storage_dir=expert_dir / "corpus")
-
-    existing_same_work = [
-        entry.sha256 for entry in store.active_entries() if entry.origin_key == parsed.same_work_dedup_key
-    ]
     entry, was_new = store.add(
         parsed.quotation,
         origin_key=parsed.same_work_dedup_key,
@@ -635,6 +684,11 @@ def retain_nemalo_evidence(
         fetched_at=datetime.now(UTC).isoformat(),
     )
 
+    # add() reloads the index under its lock. The pre-opened store can be out of date.
+    prior_count = sum(
+        item.origin_key == parsed.same_work_dedup_key and not (was_new and item.sha256 == entry.sha256)
+        for item in store.active_entries()
+    )
     note_by_mode = {
         "from_json": "Imported from caller-supplied JSON envelope only; live source bytes were not re-verified during retention.",
         "live_read": "Verified via live nemalo content read --evidence against the selected asset range; metadata byte_status reflects journal status separately.",
@@ -651,13 +705,14 @@ def retain_nemalo_evidence(
         "was_new_entry": was_new,
         "corpus_sha256": entry.sha256,
         "same_work_dedup_key": parsed.same_work_dedup_key,
-        "prior_excerpts_from_same_work": len(existing_same_work),
-        "independent_corroboration_count_increment": 1 if (was_new and not existing_same_work) else 0,
+        "prior_excerpts_from_same_work": prior_count,
+        "independent_corroboration_count_increment": 1 if (was_new and not prior_count) else 0,
         "asset_id": parsed.asset_id,
         "library_id": parsed.library_id,
         "representation": parsed.representation,
         "extractor": parsed.extractor,
         "locator": parsed.locator,
+        "max_bytes": limit,
         "range_digest": parsed.retrieval_sha256,
         "delivered_sha256": parsed.delivered_sha256,
         "reference": parsed.reference,
@@ -669,10 +724,7 @@ def retain_nemalo_evidence(
         "declared_licenses": list(parsed.declared_licenses),
         "rights_note": "Recorded declarations only; retention grants no redistribution or publication right.",
     }
-    sanitized = sanitize_host_facing_payload(receipt)
-    receipt_path = store.root / "nemalo" / f"{entry.sha256[:16]}.json"
-    atomic_write_json(receipt_path, sanitized, fsync=True, fsync_parent=True)
-    return sanitized
+    return _save_nemalo_receipt(store.root / "nemalo", sanitize_host_facing_payload(receipt))
 
 
 def retain_nemalo_from_sequences(
