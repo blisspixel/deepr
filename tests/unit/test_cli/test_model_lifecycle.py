@@ -94,7 +94,8 @@ def test_local_setup_does_not_assume_fit(monkeypatch, vram, expected, offers_pul
     module = import_module("deepr.cli.commands.init")
     monkeypatch.setattr("deepr.backends.local_fit.detect_vram_bytes", lambda: vram)
     output = StringIO()
-    monkeypatch.setattr(module, "console", Console(file=output, width=160, color_system=None))
+    # Pass height too: Rich's size property ignores width-only when TERM=dumb.
+    monkeypatch.setattr(module, "console", Console(file=output, width=160, height=40, color_system=None))
     module._print_local_setup()
     rendered = output.getvalue()
     assert "18 GB download" in rendered

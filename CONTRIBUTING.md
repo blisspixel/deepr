@@ -86,7 +86,7 @@ A change is done when all of these hold - not "the code works":
 
 - [ ] Tests added/updated; a bug fix ships with a regression test that fails
       without the fix.
-- [ ] `python -m pytest tests/unit/ --ignore=tests/data -q --cov=deepr --cov-report=term` is
+- [ ] `python -m pytest tests/unit/ --ignore=tests/data -q --tb=short -n auto --cov=deepr --cov-report=term` is
       green (this is what CI runs). Do **not** run bare `pytest`:
       `tests/integration/` needs API keys and one test can hang without them.
       The unit gate blocks outbound sockets by default and only allows
@@ -230,7 +230,7 @@ strict flags. No imported types are ignored to bypass the syntax difference.
 ## Testing
 
 ```bash
-python -m pytest tests/unit/ --ignore=tests/data -q --cov=deepr --cov-report=term
+python -m pytest tests/unit/ --ignore=tests/data -q --tb=short -n auto --cov=deepr --cov-report=term
 python -m coverage report                                                 # independent coverage gate
 python -m pytest tests/unit/test_config -v                                  # one area
 ```

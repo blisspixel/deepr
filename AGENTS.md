@@ -56,7 +56,7 @@ Install from the lockfile and activate `.venv` before running commands (on Windo
 
 ```bash
 uv sync --frozen --extra dev --extra full
-python -m pytest tests/unit/ --ignore=tests/data -q --tb=short --cov=deepr --cov-report=term-missing
+python -m pytest tests/unit/ --ignore=tests/data -q --tb=short -n auto --cov=deepr --cov-report=term-missing
 python -m coverage report
 python -m ruff check src/deepr/
 python -m ruff format --check src/deepr/
