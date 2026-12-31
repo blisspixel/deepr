@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Local corpus inspection separates search results, delivered text and
+  explicit citations. Bounded observations preserve Unicode and complete
+  JSON. Search uses Unicode lexical keys with original offsets (#511, #513).
+- Formation checks the records selected for reading and retains coverage
+  requirements on retry (#519). Pinned llama.cpp studies avoid Ollama
+  status probes and cleanup (#517).
+- Investigations default to local inputs. Online plans need explicit
+  `--allow-web-retrieval` again on run and resume. Replan older investigations
+  before execution. Local preparation and completed requests are distinct.
+- Team reports label duration projections and leave unmeasured wall time
+  unknown (#510).
+
 - Blinded rehearsal review now refuses duplicate or misassigned records
   before writing a packet or key. Answered cells require the original question
   digest and the expected worker and answer path. Missing and blocked cells

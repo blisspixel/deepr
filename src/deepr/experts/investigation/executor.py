@@ -13,13 +13,14 @@ from deepr.backends.fresh_context import (
     make_free_deep_context_builder,
 )
 from deepr.experts.chat_backends import ExpertChatBackend
-from deepr.experts.investigation.inputs import materialize_input_context, requested_urls
+from deepr.experts.investigation.inputs import materialize_input_context, requested_urls, validate_local_input_excerpt
 from deepr.experts.investigation.learning import stage_expert_learning
 from deepr.experts.investigation.models import (
     DEFAULT_LOCAL_CONTEXT_WINDOW_TOKENS,
     LEARNING_MANIFEST_KIND,
     LEARNING_MANIFEST_SCHEMA_VERSION,
     TERMINAL_STATES,
+    InvestigationContractError,
     LearningMode,
     Phase,
     ProtocolMode,
@@ -28,6 +29,7 @@ from deepr.experts.investigation.models import (
     sha256_bytes,
     sha256_json,
     utc_now,
+    validate_execution_retrieval,
     validate_plan,
 )
 from deepr.experts.investigation.perspective_learning import build_perspective_graph_commit_envelope
@@ -40,7 +42,9 @@ from deepr.experts.investigation.protocol import (
     compile_position,
     compile_result,
     discussion_prompt,
+    local_input_delivery_packets,
     position_prompt,
+    render_complete_local_input_context,
     render_input_context,
     render_source_pack,
     synthesis_prompt,
@@ -68,6 +72,8 @@ def _input_refs(plan: dict[str, Any]) -> set[str]:
 
 def _retrieval_query(plan: dict[str, Any], expert: dict[str, Any]) -> str:
     """Build a diverse query only from hash-bound operator-visible material."""
+    if plan["retrieval"].get("explicit_web_opt_in") is not True:
+        raise InvestigationContractError("external retrieval query is forbidden by the local plan")
     approved_urls = requested_urls(plan["input_bundle"])
     domain = str(expert.get("domain", "") or "").strip()
     lens = f"Research lens: {domain}" if domain else ""
@@ -102,8 +108,38 @@ def _empty_source_pack(query: str, error: str) -> dict[str, Any]:
     }
 
 
+def _local_input_source_pack(expert_name: str, expert_key: str) -> dict[str, Any]:
+    """A deterministic audit artifact, not retrieved evidence or failed retrieval."""
+    return {
+        "schema_version": "deepr.source_pack.v1",
+        "query": "",
+        "mode": "local_inputs_only",
+        "search_backend": "none",
+        "browser_backend": "none",
+        "search_queries": [],
+        "source_count": 0,
+        "content_addressed_source_count": 0,
+        "retrieved_source_count": 0,
+        "generation_readiness": {
+            "ready": False,
+            "mode": "local_inputs_only",
+            "ready_source_count": 0,
+            "required_source_count": 0,
+            "retrieved_source_count": 0,
+            "explicit_url_count": 0,
+        },
+        "errors": [],
+        "sources": [],
+        "retrieval_candidates": [],
+        "expert_name": expert_name,
+        "expert_key": expert_key,
+    }
+
+
 def _default_context_builder(plan: dict[str, Any]) -> ContextBuilder:
     """Bind free retrieval limits to the hash-bound per-expert envelope."""
+    if plan["retrieval"].get("explicit_web_opt_in") is not True:
+        raise InvestigationContractError("external context builder is forbidden by the local plan")
     base = deep_fresh_context_config()
     retrieval = plan["retrieval"]
     config = FreshContextConfig(
@@ -217,13 +253,16 @@ class InvestigationExecutor:
         store: InvestigationStore,
         backend: ExpertChatBackend,
         context_builder: ContextBuilder | None = None,
+        allow_web_retrieval: bool = False,
     ) -> None:
         self.store = store
         self.backend = backend
         self.context_builder = context_builder
+        self.allow_web_retrieval = allow_web_retrieval
 
     async def run_plan(self, plan: dict[str, Any]) -> dict[str, Any]:
         validated = validate_plan(plan)
+        validate_execution_retrieval(validated, allow_web_retrieval=self.allow_web_retrieval)
         self.store.create(validated)
         return await self.execute(str(validated["run_id"]))
 
@@ -236,6 +275,7 @@ class InvestigationExecutor:
                 current_state = RunState.FAILED
             if current_state in TERMINAL_STATES:
                 return current
+            validate_execution_retrieval(self.store.load_plan(run_id), allow_web_retrieval=self.allow_web_retrieval)
             runtime = InvestigationRuntime(self.store, run_id, self.backend)
             try:
                 return await self._execute(runtime)
@@ -258,10 +298,50 @@ class InvestigationExecutor:
         experts = list(plan["experts"])
         protocol = ProtocolMode(str(plan["protocol"]))
         learning = LearningMode(str(plan["learning"]))
-        input_context_items = materialize_input_context(plan["input_bundle"])
+        # Check policy before materializing files, building retrieval clients, or dispatch.
+        online = validate_execution_retrieval(plan, allow_web_retrieval=self.allow_web_retrieval)
+        input_context_items = materialize_input_context(plan["input_bundle"], require_complete_excerpts=not online)
         input_context = render_input_context(input_context_items)
         caller_refs = _input_refs(plan)
-        context_builder = self.context_builder or _default_context_builder(plan)
+        if not online:
+            input_context = render_complete_local_input_context(input_context_items, caller_refs)
+            captured = {
+                "schema_version": "deepr-investigation-local-input-delivery-v1",
+                "scope": "prepared_packets_only",
+                "plan_sha256": plan["plan_sha256"],
+                "input_bundle_sha256": plan["input_bundle"]["bundle_sha256"],
+                "rendered_sha256": sha256_bytes(input_context.encode("utf-8")),
+                "rendered_chars": len(input_context),
+                "complete_extracted_excerpts": True,
+                "raw_excerpt_utf8_bytes": {
+                    item["ref"]: len(item["text"].encode("utf-8")) for item in input_context_items
+                },
+                "delivered_excerpt_utf8_bytes": {
+                    item["ref"]: len(validate_local_input_excerpt(item).encode("utf-8")) for item in input_context_items
+                },
+                "phase_packet_sha256": {
+                    phase: sha256_bytes(packet.encode("utf-8"))
+                    for phase, packet in local_input_delivery_packets(input_context).items()
+                },
+                "refs": sorted(caller_refs),
+                "raw_excerpt_sha256": {
+                    item["ref"]: sha256_bytes(item["text"].encode("utf-8")) for item in input_context_items
+                },
+                "delivered_excerpt_sha256": {
+                    item["ref"]: sha256_bytes(validate_local_input_excerpt(item).encode("utf-8"))
+                    for item in input_context_items
+                },
+            }
+            # Compare JSON identities because Python equates True, 1 and 1.0.
+            previous = runtime.artifact("local-input-delivery")
+            if previous is None:
+                # Runtime admission verified pristine accounting before materialization.
+                runtime.put_artifact(
+                    "local-input-delivery", phase=Phase.PREFLIGHT, key="local-input-delivery", payload=captured
+                )
+            elif sha256_json(previous) != sha256_json(captured):
+                raise InvestigationContractError("stored offline input delivery does not match current evidence")
+        context_builder = (self.context_builder or _default_context_builder(plan)) if online else None
         self._write_preflight(runtime, experts)
         charters, expert_keys = await self._run_charters(runtime, experts, input_context)
         source_packs = await self._run_research(runtime, experts, expert_keys, charters, context_builder)
@@ -271,8 +351,8 @@ class InvestigationExecutor:
             source_packs,
         )
         all_refs = caller_refs | external_refs
-        checker_input_context = render_input_context(input_context_items, maximum=20_000)
-        synthesis_input_context = render_input_context(input_context_items, maximum=12_000)
+        checker_input_context = render_input_context(input_context_items, maximum=20_000) if online else input_context
+        synthesis_input_context = render_input_context(input_context_items, maximum=12_000) if online else input_context
         positions = await self._run_positions(
             runtime,
             experts,
@@ -282,7 +362,15 @@ class InvestigationExecutor:
             input_context,
             caller_refs,
         )
-        discussions = await self._run_discussions(runtime, experts, expert_keys, positions, all_refs, protocol)
+        discussions = await self._run_discussions(
+            runtime,
+            experts,
+            expert_keys,
+            positions,
+            all_refs,
+            protocol,
+            caller_input_context=None if online else input_context,
+        )
         final_positions = await self._run_revisions(
             runtime,
             experts,
@@ -378,6 +466,7 @@ class InvestigationExecutor:
                         expert=expert,
                         input_context=input_context,
                         requested_urls=requested_urls(plan["input_bundle"]),
+                        local_inputs_only=plan["retrieval"]["explicit_web_opt_in"] is False,
                     )
                 )
                 charter = compile_charter(raw, expert_name=expert_name, question=str(plan["question"]))
@@ -396,7 +485,7 @@ class InvestigationExecutor:
         experts: list[dict[str, Any]],
         expert_keys: dict[str, str],
         _charters: dict[str, dict[str, Any]],
-        context_builder: ContextBuilder,
+        context_builder: ContextBuilder | None,
     ) -> dict[str, dict[str, Any]]:
         plan = runtime.plan
         runtime.transition(Phase.RESEARCH)
@@ -406,6 +495,26 @@ class InvestigationExecutor:
             expert_key = expert_keys[expert_name]
             logical_key = f"source-pack:{expert_key}"
             source_pack = runtime.artifact(logical_key)
+            if plan["retrieval"]["explicit_web_opt_in"] is False:
+                # Offline means no retrieval request, not an attempted request
+                # that happened to fail. Caller files remain caller evidence.
+                expected = _local_input_source_pack(expert_name, expert_key)
+                if source_pack is None:
+                    source_pack = expected
+                    runtime.put_artifact(
+                        logical_key,
+                        phase=Phase.RESEARCH,
+                        key=f"source-pack-{expert_key}",
+                        payload=source_pack,
+                    )
+                elif sha256_json(source_pack) != sha256_json(expected):
+                    raise InvestigationContractError(
+                        "stored offline source pack disagrees with the no-retrieval policy"
+                    )
+                source_packs[expert_key] = source_pack
+                continue
+            if context_builder is None:
+                raise InvestigationContractError("explicit online investigation has no context builder")
             if source_pack is None:
                 query = _retrieval_query(plan, expert)
                 reservation = runtime.reserve_retrieval(
@@ -503,6 +612,7 @@ class InvestigationExecutor:
         positions: dict[str, dict[str, Any]],
         all_refs: set[str],
         protocol: ProtocolMode,
+        caller_input_context: str | None = None,
     ) -> dict[str, dict[str, Any]]:
         if protocol is ProtocolMode.INDEPENDENT:
             return {}
@@ -540,6 +650,7 @@ class InvestigationExecutor:
                         own_position=positions[expert_name],
                         blinded_peers=peer_packets,
                         allowed_refs=all_refs,
+                        caller_input_context=caller_input_context,
                     )
                 )
                 discussion = compile_discussion(
@@ -833,6 +944,10 @@ class InvestigationExecutor:
                 "protocol": protocol.value,
                 "experts": [str(expert["name"]) for expert in experts],
                 "source_catalog": source_catalog,
+                "retrieval_policy": {
+                    "mode": plan["retrieval"]["mode"],
+                    "public_retrieval_authorized": plan["retrieval"]["explicit_web_opt_in"],
+                },
                 "artifact_refs": {
                     "check": runtime.artifact_reference("check"),
                     "synthesis": runtime.artifact_reference("synthesis"),

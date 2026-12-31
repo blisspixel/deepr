@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from deepr.experts.corpus_content_quality import assess_acquired_content
-from deepr.experts.corpus_store import CorpusEntry, CorpusStore
+from deepr.experts.corpus_store import CorpusEntry, CorpusStore, content_hash
 from deepr.experts.expert_layout import part_in
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.scholarly_identifiers import summarize_work_editions
@@ -94,6 +94,19 @@ def preflight_formation(
 
     selected = corpus.load_study_material(max_chars=max_corpus_chars, packing="append_stable")
     selected_shas = {entry.sha256 for entry, _ in selected}
+    # A selected prefix is not a complete retained record. Compare normalized
+    # content identity rather than stored byte length (newline representation).
+    complete_entries = [
+        entry for entry, text in selected if entry.sha256 not in unreadable_shas and content_hash(text) == entry.sha256
+    ]
+    complete_shas = {entry.sha256 for entry in complete_entries}
+    partial_selected = [entry for entry, text in selected if content_hash(text) != entry.sha256]
+    selected_work_summary = summarize_work_editions(
+        [{"sha256": e.sha256, "url": e.url, "title": e.title} for e in complete_entries]
+    )
+    selected_known_roots = max(
+        0, selected_work_summary["distinct_work_roots"] - selected_work_summary["unknown_work_root_count"]
+    )
     chunks = corpus.iter_study_chunks(chunk_chars=chunk_chars, max_chars=max_corpus_chars, packing="append_stable")
 
     total_bytes = sum(entry.byte_len for entry in active_entries)
@@ -114,15 +127,19 @@ def preflight_formation(
     refusal_reasons: list[str] = []
     if readable_count == 0:
         refusal_reasons.append("zero_eligible_readable_sources")
-    if req.min_sources > 0 and len(selected_shas) < req.min_sources:
-        refusal_reasons.append(f"selected_sources ({len(selected_shas)}) below min_sources ({req.min_sources})")
-    known_roots = max(0, work_summary["distinct_work_roots"] - work_summary["unknown_work_root_count"])
-    if req.min_work_roots > 0 and work_summary["distinct_work_roots"] < req.min_work_roots:
+    if req.min_sources > 0 and len(complete_shas) < req.min_sources:
         refusal_reasons.append(
-            f"distinct_work_roots ({work_summary['distinct_work_roots']}) below min_work_roots ({req.min_work_roots})"
+            f"complete_selected_readable_sources ({len(complete_shas)}) below min_sources ({req.min_sources})"
         )
-    if req.require_cross_source and len(selected_shas) < 2:
-        refusal_reasons.append("require_cross_source requested but fewer than 2 selected sources are available")
+    known_roots = max(0, work_summary["distinct_work_roots"] - work_summary["unknown_work_root_count"])
+    if req.min_work_roots > 0 and selected_known_roots < req.min_work_roots:
+        refusal_reasons.append(
+            f"complete_selected_known_work_roots ({selected_known_roots}) below min_work_roots ({req.min_work_roots})"
+        )
+    if req.require_cross_source and len(complete_shas) < 2:
+        refusal_reasons.append(
+            "require_cross_source requested but fewer than 2 complete readable selected sources are available"
+        )
 
     return {
         "schema_version": FORMATION_PREFLIGHT_SCHEMA_VERSION,
@@ -133,6 +150,15 @@ def preflight_formation(
         "readable_records": readable_count,
         "unreadable_records": len(unreadable_shas),
         "selected_records": len(selected_shas),
+        "complete_selected_readable_records": len(complete_shas),
+        "partial_selected_records": len(partial_selected),
+        "partial_selected_scope": [
+            {"sha256": e.sha256[:12], "title": e.title, "origin": e.origin_key} for e in partial_selected[:20]
+        ],
+        "selected_work_roots_known": selected_known_roots,
+        "selected_work_roots_unknown": selected_work_summary["unknown_work_root_count"],
+        "selected_work_roots_total": selected_work_summary["distinct_work_roots"],
+        "coverage_basis": "planned_complete_readable_retained_records_not_reviewed_or_complete_publications",
         "omitted_records": len(omitted_entries),
         "total_bytes": total_bytes,
         "selected_bytes": selected_bytes,

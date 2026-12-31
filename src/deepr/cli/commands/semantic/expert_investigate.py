@@ -27,6 +27,7 @@ from deepr.experts.investigation.models import (
     InvestigationContractError,
     RunState,
     remaining_capacity,
+    validate_execution_retrieval,
     validate_plan,
 )
 from deepr.experts.investigation.ollama_backend import (
@@ -139,7 +140,14 @@ def _render_plan(plan: dict[str, Any]) -> None:
     for exclusion in summary["exclusions"]:
         click.echo(f"  excluded {exclusion['path']}: {exclusion['reason']}")
     click.echo("Preview activity: 0 model calls, 0 network requests, 0 expert-state writes, $0.00")
-    print_warning("Execution performs public web retrieval. The zero-network guarantee applies only to this preview.")
+    if summary["retrieval"].get("explicit_web_opt_in") is True:
+        print_warning(
+            "Online execution sends the question, expert domains and requested URLs to public retrieval; explicit run opt-in required."
+        )
+    else:
+        click.echo(
+            "Local inputs only: no public search or page fetch. Local model calls still require owned endpoint admission."
+        )
     print_warning(
         "Ollama readiness was not probed during preview. Execution fails closed if the pinned model is unavailable."
     )
@@ -180,6 +188,7 @@ def _inspection_payload(store: InvestigationStore, run_id: str) -> dict[str, Any
     return {
         "status": _status_payload(store, run_id),
         "plan": _plan_summary(store.load_plan(run_id)),
+        "prepared_local_inputs": read("local-input-delivery"),
         "result": read("result"),
         "check": read("check"),
         "learning_manifest": read("learning:manifest"),
@@ -298,16 +307,24 @@ def _confirmed(plan: dict[str, Any], yes: bool) -> bool:
         return False
     calls = int(plan["bounds"]["max_generation_calls"])
     pages = int(plan["bounds"]["max_page_fetches"])
+    warning = (
+        f" and {pages} public page fetches (question, expert domains and requested URLs may be sent)"
+        if plan["retrieval"].get("explicit_web_opt_in") is True
+        else " with no public web retrieval"
+    )
     return click.confirm(
-        f"Run up to {calls} local model calls and {pages} public page fetches with $0 maximum provider spend?",
+        f"Run up to {calls} local model calls{warning} with $0 maximum provider spend?",
         default=False,
     )
 
 
-def _execute_run(store: InvestigationStore, plan: dict[str, Any]) -> dict[str, Any]:
+def _execute_run(
+    store: InvestigationStore, plan: dict[str, Any], *, allow_web_retrieval: bool = False
+) -> dict[str, Any]:
+    validate_execution_retrieval(plan, allow_web_retrieval=allow_web_retrieval)
     model = str(plan["capacity"]["model"])
     backend = NativeOllamaInvestigationBackend(model=model)
-    executor = InvestigationExecutor(store=store, backend=backend)
+    executor = InvestigationExecutor(store=store, backend=backend, allow_web_retrieval=allow_web_retrieval)
     return asyncio.run(executor.run_plan(plan))
 
 
@@ -345,6 +362,11 @@ def expert_investigate() -> None:
 )
 @click.option("--capacity", type=click.Choice(["local"]), default="local", show_default=True)
 @click.option("--budget-usd", type=float, default=0.0, show_default=True, help="V1 local plans require exactly 0.")
+@click.option(
+    "--allow-web-retrieval",
+    is_flag=True,
+    help="Explicitly allow public retrieval of the question, expert domains and requested URLs. Default: local inputs only.",
+)
 @click.option("--local-model", help="Exact Ollama model. Required when expert profile models differ.")
 @click.option(
     "--review-model",
@@ -382,6 +404,7 @@ def investigate_plan(
     input_root: Path,
     capacity: str,
     budget_usd: float,
+    allow_web_retrieval: bool,
     local_model: str | None,
     review_model: str | None,
     context_window_tokens: int,
@@ -415,6 +438,7 @@ def investigate_plan(
             protocol=protocol,
             learning=learning,
             max_elapsed_seconds=max_elapsed_seconds,
+            allow_web_retrieval=allow_web_retrieval,
         )
     except InvestigationContractError as exc:
         raise click.ClickException(str(exc)) from exc
@@ -433,19 +457,21 @@ def investigate_plan(
 
 @expert_investigate.command(name="run")
 @click.argument("plan_path", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--yes", "-y", is_flag=True, help="Confirm local calls and public retrieval noninteractively.")
+@click.option("--allow-web-retrieval", is_flag=True, help="Confirm online egress for this explicitly online plan.")
+@click.option("--yes", "-y", is_flag=True, help="Confirm bounded execution noninteractively.")
 @click.option("--json", "json_output", is_flag=True, help="Emit the inspection payload as JSON.")
-def investigate_run(plan_path: Path, yes: bool, json_output: bool) -> None:
+def investigate_run(plan_path: Path, allow_web_retrieval: bool, yes: bool, json_output: bool) -> None:
     """Execute a hash-bound local plan with no provider fallback."""
     try:
         plan = validate_plan(_load_json(plan_path))
+        validate_execution_retrieval(plan, allow_web_retrieval=allow_web_retrieval)
     except InvestigationContractError as exc:
         raise click.ClickException(str(exc)) from exc
     if not _confirmed(plan, yes):
         raise click.UsageError("Execution requires interactive confirmation or --yes.")
     store = InvestigationStore()
     try:
-        state = _execute_run(store, plan)
+        state = _execute_run(store, plan, allow_web_retrieval=allow_web_retrieval)
         payload = _inspection_payload(store, str(plan["run_id"]))
     except (InvestigationBusyError, InvestigationStorageError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -592,9 +618,12 @@ def investigate_cancel(run_id: str, json_output: bool) -> None:
 
 @expert_investigate.command(name="resume")
 @click.argument("run_id")
-@click.option("--yes", "-y", is_flag=True, help="Confirm continued local calls and public retrieval.")
+@click.option(
+    "--allow-web-retrieval", is_flag=True, help="Confirm continued online egress for this explicitly online plan."
+)
+@click.option("--yes", "-y", is_flag=True, help="Confirm continued bounded execution.")
 @click.option("--json", "json_output", is_flag=True)
-def investigate_resume(run_id: str, yes: bool, json_output: bool) -> None:
+def investigate_resume(run_id: str, allow_web_retrieval: bool, yes: bool, json_output: bool) -> None:
     """Resume a paused run from verified phase artifacts."""
     store = InvestigationStore()
     try:
@@ -602,13 +631,17 @@ def investigate_resume(run_id: str, yes: bool, json_output: bool) -> None:
         state = store.load_state(run_id)
     except (InvestigationNotFoundError, InvestigationStorageError) as exc:
         raise click.ClickException(str(exc)) from exc
+    try:
+        validate_execution_retrieval(plan, allow_web_retrieval=allow_web_retrieval)
+    except InvestigationContractError as exc:
+        raise click.ClickException(str(exc)) from exc
     if state["state"] != RunState.PAUSED.value:
         raise click.UsageError(f"Only paused investigations can resume; current state is {state['state']}.")
     if not _confirmed(plan, yes):
         raise click.UsageError("Resume requires interactive confirmation or --yes.")
     store.request_control(run_id, "run")
     try:
-        resumed = _execute_run(store, plan)
+        resumed = _execute_run(store, plan, allow_web_retrieval=allow_web_retrieval)
         payload = _inspection_payload(store, run_id)
     except (InvestigationBusyError, InvestigationStorageError) as exc:
         raise click.ClickException(str(exc)) from exc

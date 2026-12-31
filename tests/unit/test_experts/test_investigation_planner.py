@@ -14,6 +14,7 @@ from deepr.experts.investigation.models import (
     ProtocolMode,
     maximum_generation_calls,
     sha256_json,
+    validate_execution_retrieval,
     validate_plan,
 )
 from deepr.experts.investigation.planner import build_investigation_plan
@@ -91,6 +92,7 @@ def test_plan_is_zero_call_complete_and_hash_bound(tmp_path: Path, snapshot_comp
         input_root=tmp_path,
         inline_texts=["Prefer reversible designs."],
         urls=["https://example.com/spec"],
+        allow_web_retrieval=True,
         protocol="deep",
         learning="stage",
         profile_store=FakeStore(profiles),
@@ -248,3 +250,41 @@ def test_plan_rejects_retrieval_bounds_that_escape_parent_envelope(
 
     with pytest.raises(InvestigationContractError, match="retrieval page bounds"):
         validate_plan(plan)
+
+
+def test_local_inputs_is_default_and_legacy_is_inspectable_not_executable(
+    tmp_path: Path, snapshot_compiler: None
+) -> None:
+    plan = build_investigation_plan(
+        question="PRIVATE exact research question with https://example.invalid/private",
+        expert_names=["TKG"],
+        input_root=tmp_path,
+        inline_texts=["PRIVATE local evidence"],
+        profile_store=FakeStore([_profile("TKG")]),
+        blueprint_reader=FakeBlueprints(),
+        created_at=NOW,
+    )
+    assert plan["retrieval"]["mode"] == "local_inputs_only"
+    assert plan["retrieval"]["explicit_web_opt_in"] is False
+    assert plan["bounds"]["max_search_queries"] == plan["bounds"]["max_page_fetches"] == 0
+    assert plan["data_egress"][1]["enabled"] is False
+    assert not validate_execution_retrieval(plan)
+    with pytest.raises(InvestigationContractError, match="cannot be enabled"):
+        validate_execution_retrieval(plan, allow_web_retrieval=True)
+    legacy = copy.deepcopy(plan)
+    legacy["retrieval"].pop("explicit_web_opt_in")
+    legacy["plan_sha256"] = sha256_json({k: v for k, v in legacy.items() if k != "plan_sha256"})
+    validate_plan(legacy)
+    with pytest.raises(InvestigationContractError, match="read-only"):
+        validate_execution_retrieval(legacy)
+    changed = copy.deepcopy(plan)
+    changed["data_egress"][1]["enabled"] = True
+    changed["plan_sha256"] = sha256_json({k: v for k, v in changed.items() if k != "plan_sha256"})
+    with pytest.raises(InvestigationContractError, match="data egress"):
+        validate_plan(changed)
+
+
+@pytest.mark.parametrize("kwargs", [{"urls": ["https://example.invalid/private"]}, {"learning": "stage"}])
+def test_local_inputs_refuse_unqualified_url_or_learning(kwargs: dict[str, Any], tmp_path: Path) -> None:
+    with pytest.raises(InvestigationContractError, match=r"URL fetch inputs|learning off"):
+        build_investigation_plan(question="Question", expert_names=["TKG"], input_root=tmp_path, **kwargs)

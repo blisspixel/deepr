@@ -47,6 +47,7 @@ def test_plan_passes_explicit_inputs_to_zero_call_builder(monkeypatch, tmp_path:
             "Constraint",
             "--url",
             "https://example.com/spec",
+            "--allow-web-retrieval",
             "--local-model",
             "qwen:32b",
             "--review-model",
@@ -78,6 +79,7 @@ def test_plan_passes_explicit_inputs_to_zero_call_builder(monkeypatch, tmp_path:
     assert captured["review_context_window_tokens"] == 16_384
     assert captured["protocol"] == "deep"
     assert captured["learning"] == "stage"
+    assert captured["allow_web_retrieval"] is True
 
 
 def test_plan_rejects_nonzero_local_budget_before_build(monkeypatch) -> None:
@@ -127,6 +129,9 @@ def test_run_requires_confirmation_before_backend_construction(monkeypatch, tmp_
     }
     execute = Mock()
     monkeypatch.setattr("deepr.cli.commands.semantic.expert_investigate.validate_plan", lambda payload: plan)
+    monkeypatch.setattr(
+        "deepr.cli.commands.semantic.expert_investigate.validate_execution_retrieval", lambda *a, **kw: False
+    )
     monkeypatch.setattr("deepr.cli.commands.semantic.expert_investigate._execute_run", execute)
 
     result = CliRunner().invoke(cli, ["expert", "investigate", "run", str(path)])

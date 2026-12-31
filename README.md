@@ -5,16 +5,19 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Version](https://img.shields.io/badge/version-2.51.37-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.37)
 
-**Persistent domain experts backed by verifiable evidence, change history, and `$0` local inference.**
+**Deepr is a research suite and a workspace for persistent domain specialists.**
 
-Most AI tools forget why they believed something five minutes ago. Deepr builds
-named domain specialists whose beliefs, reasoned positions, open questions, and
-stance shifts stay anchored to **retained source SHA-256 hashes, observation
-timestamps, validity windows, and replacement chains**. Query them from the
-CLI, local web dashboard, or MCP - trace which claims broke when a source
-changes, check whether two experts are echoing the same origin, and run the
-entire loop at **`$0` marginal cost on owned local models** with hard fail-closed
-spend ceilings.
+Use the CLI, dashboard or MCP to compare sources, check which edition supports
+a claim and trace what changed when an earlier source was replaced. A returning
+specialist can keep its questions, methods, working positions and reasons for
+revision across sessions. Owned local inference can run at $0 in API fees when
+the backend passes admission.
+
+The [expert guide](docs/EXPERTS.md#work-with-a-returning-specialist) explains
+how to inspect a specialist's work. Bounded inquiry and blinded discussion
+are experimental. Voluntary peer collaboration and level 5 autonomy remain
+[research goals](ROADMAP.md#persistent-expert-agent-delivery). Their test is
+whether revised judgment helps on unfamiliar decisions after a restart.
 
 <p align="center">
   <img src="assets/expert-hub.png" width="100%" alt="Deepr Expert Hub showing three isolated $0 demo domain specialists (Ledger, Meridian, and Keel), each displaying grounded positions, studied findings, retained sources, and recorded perspective shifts" />

@@ -891,9 +891,13 @@ async def _prepare_local_chunk_run(
     *,
     reuse_incremental: bool = True,
 ) -> tuple[Any, Any]:
+    from deepr.backends.local import snapshot_ollama_cleanup_model
+
+    initial = backend.capacity_source
     if backend.preflight:
         await backend.preflight()
-    await _warn_if_cpu_bound(backend.model, quiet=quiet)
+    if model := snapshot_ollama_cleanup_model(backend, initial):
+        await _warn_if_cpu_bound(model, quiet=quiet)
     return (
         _study_chunk_run(name, backend.model_contract(), rebuild, reuse_incremental=reuse_incremental)
         if backend.model_contract
@@ -915,8 +919,10 @@ async def _run_study_with_capacity(
     repack: bool = False,
     card_pass: bool = False,
 ) -> Any:
-    local_model = backend.capacity_source.removeprefix("local:") if backend.capacity_source.startswith("local:") else ""
+    initial_capacity_source = backend.capacity_source
+    local_model = initial_capacity_source.removeprefix("local:") if initial_capacity_source.startswith("local:") else ""
     cleanup_eligible = False
+    cleanup_model = None
     packing = "sorted_greedy" if (repack or not incremental) else "append_stable"
     try:
         with expert_verb_lock(profile.name, "study") as acquired:
@@ -929,6 +935,9 @@ async def _run_study_with_capacity(
                     profile.name, backend, rebuild, as_json, reuse_incremental=incremental and not rebuild
                 )
                 cleanup_eligible = True
+                from deepr.backends.local import snapshot_ollama_cleanup_model
+
+                cleanup_model = snapshot_ollama_cleanup_model(backend, initial_capacity_source)
             with companion_work("Study retained sources", console=console, enabled=not as_json) as status:
                 result = await run_study(
                     expert_name=profile.name,
@@ -976,7 +985,8 @@ async def _run_study_with_capacity(
         # Pin weights during the run, release at the end. Leaving a large
         # model resident for the rest of the keep-alive window blocks every
         # other GPU user on the machine for work that is already finished.
-        if local_model and cleanup_eligible and not keep_warm:
-            from deepr.backends.local import release_local_model
+        if cleanup_eligible and not keep_warm and cleanup_model:
+            from deepr.backends.local import release_local_model, snapshot_ollama_cleanup_model
 
-            await release_local_model(local_model)
+            if snapshot_ollama_cleanup_model(backend, initial_capacity_source) == cleanup_model:
+                await release_local_model(cleanup_model)

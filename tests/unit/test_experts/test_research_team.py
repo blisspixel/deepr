@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 from deepr.evals.research_team_eval import (
     RESEARCH_TEAM_EVAL_SCHEMA_VERSION,
@@ -62,6 +65,17 @@ def test_offline_research_team_study_covers_all_four_fixtures_and_invariants(tmp
     assert partial["expert_updated"] is False
     assert report["resumed_handle_id"] == partial["handle_id"]
     assert report["resumed_state"] == "final"
+    for row in report["cases"]:
+        focused = row["focused"]
+        team = row["isolated_team"]
+        assert focused["projection_basis"] == "sum_of_lanes"
+        assert team["projection_basis"] == "sum_of_batch_maxima"
+        assert focused["elapsed_ms"] == focused["projected_elapsed_ms"] == focused["summed_lane_ms"]
+        assert team["projected_elapsed_ms"] == team["elapsed_ms"] <= team["summed_lane_ms"]
+        assert focused["observed_wall_ms"] is team["observed_wall_ms"] is None
+        if row["case_id"] == "interrupted_lane_resume":
+            assert team["projected_elapsed_ms"] == max(290, 110) + 300
+            assert team["summed_lane_ms"] == 290 + 110 + 300
 
     by_case = {row["case_id"]: row for row in report["cases"]}
     assert set(by_case) == {
@@ -207,6 +221,33 @@ def test_reread_on_synthesis_rejects_fabricated_or_missing_passages_and_tracks_i
     assert final.mcp_task_status == "completed"
     assert final.take_state == "ready_for_review"
     assert final.expert_updated is False
+
+
+def test_identical_lane_packets_cannot_establish_wall_time(tmp_path: Path):
+    corpus = CorpusStore("Synthetic timing", storage_dir=tmp_path / "corpus")
+    timing = []
+    for start, finish in [(0, 100), (100, 200), (200, 300)]:
+        result = synthesize_research_handle(
+            handle_id="take_timing",
+            mode="isolated_team",
+            question="Measure?",
+            corpus=corpus,
+            packets=[
+                ResearchLanePacket("a", "confirming", "completed", elapsed_ms=100),
+                ResearchLanePacket("b", "contrary", "completed", elapsed_ms=finish - start),
+            ],
+        )
+        assert result.metrics["projected_elapsed_ms"] == 100
+        assert result.metrics["summed_lane_ms"] == 200
+        assert result.metrics["observed_wall_ms"] is None
+        legacy = replace(result, metrics={"elapsed_ms": 100})
+        assert legacy.to_dict()["metrics"] == result.timing
+        assert replace(legacy, lane_packets=()).timing["summed_lane_ms"] is None
+        timing.append(result.timing)
+        for invalid in (True, -1, 100.0):
+            with pytest.raises(ValueError, match="Invalid projected"):
+                replace(result, metrics={"elapsed_ms": invalid}).to_dict()
+    assert timing[0] == timing[1] == timing[2]
 
 
 def _claim_on(entry, passage: str) -> LaneEvidenceClaim:

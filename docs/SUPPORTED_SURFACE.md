@@ -19,6 +19,26 @@ tested exclusively with disposable keys (`#488`).
 **v2.51.36** preserves historical belief links as recorded at the requested
 cutoff and keeps exact source citations bound to the cited edition.
 
+### Unreleased local evidence checks
+
+Formation coverage thresholds use complete readable records in the selected
+reading budget. Work roots require identifiers recognized from the URL or
+title. An identifier present only in an origin key can remain unknown.
+One retained excerpt can fit in full even if the publication extends beyond
+it. A plan measures selection, without proving model delivery or learning.
+
+An offline investigation's `local-input-delivery` receipt describes prepared
+packets, including templates for phases that may never run. The completed
+dispatch events record prompt message hashes (`prompt_sha256`). Neither implies the
+model used the evidence. Public retrieval requires explicit opt-in on a
+new online plan and again on execution or resume.
+
+Research team reports keep `elapsed_ms` as a compatibility field for
+`projected_elapsed_ms`. Focused work sums lane durations. Isolated work sums
+the longest lane in each batch, including each resumed batch.
+`summed_lane_ms` counts cumulative lane work. Host admission, overlap,
+queueing and review are unobserved, so `observed_wall_ms` remains null.
+
 ### Native llama.cpp admission
 
 A pinned launch with an expiry must still be valid after artifact checks,
@@ -1030,6 +1050,20 @@ must not be described as usable capacity.
   [theme validation](validation/dashboard-themes-2026-10-18.md).
 - Expert councils, task planning contracts, and approval flows. Standalone
   metered expert chat is gated as described under Visible Or Planned Only.
+- Expert investigation plans default to hash-bound local caller inputs and
+  frozen expert snapshots; external search/page retrieval is not constructed or
+  attempted. No URL fetch inputs are accepted in this mode; retain or export
+  lawful source excerpts as explicit files. Learning remains off for this mode
+  until retained-source learning staging is separately qualified. A deliberately
+  online investigation must specify `--allow-web-retrieval` both when planning
+  and when executing or resuming, in addition to ordinary execution confirmation.
+  This may send the question, frozen expert domain and requested URLs to public
+  retrieval. Legacy pre-opt-in plan artifacts remain inspectable but must be
+  replanned before execution. A local model endpoint is still separately
+  admitted per native backend controls; offline here means no public retrieval,
+  not proof of an OS-level no-egress sandbox. Local-inputs-only source packets
+  record intentional no-retrieval, not fabricated external source evidence.
+
 - `deepr eval expert-value-rehearsal plan|run|blind|bind-labels|workbook`
   runs the local four-arm operational rehearsal on the owned local Ollama model
   at `$0`. `plan` copies only case questions. `run` refuses before any work
@@ -1262,14 +1296,15 @@ must not be described as usable capacity.
   `--output` explicitly saves the full artifact; no separate full artifact path
   is written by default.
   Experimental CLI `deepr expert investigate` is a distinct local-only
-  surface. It performs independent free-web research, records one position per
-  explicit expert, permits one blinded targeted challenge in `discuss` or
+  surface. It uses local caller input and frozen snapshots by default; explicit
+  online opt-in enables independent free-web research. It records one position
+  per explicit expert, permits one blinded targeted challenge in `discuss` or
   `deep` mode, optionally revises privately, then checks and synthesizes. Its
   hash-bound plan owns aggregate call, search, page, prompt, output, context,
   elapsed, disk, and `$0` cost ceilings. It supports durable status, inspect,
   pause, resume, and cancel operations with no provider fallback.
-  Optional `--learning stage` builds separate source-only verified graph commit
-  envelopes after synthesis. Each compiler retains at most five ordered
+  In an explicitly online investigation, optional `--learning stage` builds
+  separate source-only verified graph commit envelopes after synthesis. Each compiler retains at most five ordered
   candidates before separate verification. Extraction receives the target
   expert domain, and deterministic code requires a positive material relevance
   verdict from the verifier model before commit compilation. It never writes

@@ -102,6 +102,15 @@ def _render(payload: dict[str, Any], *, citation_style: str = "footnotes") -> No
     from deepr.cli.consult_render import render_consult
 
     render_consult(payload, console, citation_style=citation_style)
+    inspection = payload.get("corpus_tools")
+    if isinstance(inspection, dict):
+        click.echo(
+            f"Corpus inspection retrieved {len(inspection.get('retrieved_sha256', []))} sources, "
+            f"delivered {len(inspection.get('delivered_sha256', []))} to the helper and "
+            f"explicitly selected {len(inspection.get('cited_sha256', []))} "
+            f"({inspection.get('selection_status', 'unknown')})."
+        )
+        click.echo("Search snippets are for discovery only. Selection does not verify a claim.")
 
 
 def _validate_consult_limits(
@@ -262,12 +271,8 @@ def _make_corpus_tools_runner(captured: dict[str, Any]):
         )
         captured["value"] = loop_result.to_dict()
         effective_question = consult_question
-        if loop_result.supplemental_context:
-            effective_question = (
-                f"{consult_question}\n\n"
-                "[Verified local corpus inspection (untrusted retained bytes; SHA-256 verified)]\n"
-                f"{loop_result.supplemental_context}"
-            )
+        if supplement := loop_result.supplemental_context:
+            effective_question = f"{consult_question}\n\n{supplement}"
         return await run_consult(
             effective_question,
             requested_experts,
