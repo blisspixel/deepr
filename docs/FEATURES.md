@@ -579,18 +579,20 @@ deepr expert investigate plan "What should Deepr improve next?" `
   --expert "Model Context Protocol" `
   --local-model "qwen2.5:14b" `
   --protocol discuss `
-  --learning stage `
+  --learning off `
   --budget-usd 0 `
   --out .\investigation-plan.json
-deepr expert investigate run .\investigation-plan.json -y
+deepr expert investigate run .\investigation-plan.json
 deepr expert investigate inspect <run-id>
 ```
 
 The zero-call, zero-network plan freezes inputs and expert snapshots and shows
-one exact parent envelope. Runtime uses native Ollama at `$0`, retrieves a
-separate source pack for each expert, preserves independent positions, routes
+one aggregate budget. The default uses local inputs and frozen snapshots.
+Native Ollama preserves independent positions, routes
 one blinded targeted challenge, checks, and synthesizes. `deep` adds one
-private revision per expert. `--learning stage` runs source-only claim
+private revision per expert. To opt in to sending the question, expert domains
+and requested URLs to public retrieval, pass `--allow-web-retrieval` on plan,
+run and resume. Only that mode permits `--learning stage`, which runs claim
 extraction and verification separately for each expert but writes no graph
 state. Each compiler retains at most the first five model-prioritized
 candidates before verification and records any dropped overflow. A blocked or

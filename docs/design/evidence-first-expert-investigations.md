@@ -65,6 +65,12 @@ The target interaction is:
 
 Example, if admitted after the pilot:
 
+This example opts in to public web retrieval. Use only a public question,
+expert domains and URLs suitable for sharing with retrieval services. For
+local inputs only, omit URL inputs, staged learning and both web opt-ins.
+Keep local excerpts within the common prompt limit. Review the plan before
+running it.
+
 ```powershell
 deepr expert investigate plan `
   "How should temporal knowledge graphs support persistent digital agents over MCP?" `
@@ -78,10 +84,11 @@ deepr expert investigate plan `
   --capacity local `
   --budget-usd 0 `
   --protocol discuss `
+  --allow-web-retrieval `
   --learning stage `
   --out ".\investigation-plan.json"
 
-deepr expert investigate run .\investigation-plan.json -y
+deepr expert investigate run .\investigation-plan.json --allow-web-retrieval
 deepr expert investigate status <run-id>
 deepr expert investigate inspect <run-id>
 deepr expert investigate apply-learning <run-id> --dry-run --json

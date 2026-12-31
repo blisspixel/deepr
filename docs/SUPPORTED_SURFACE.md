@@ -1,6 +1,6 @@
 # Supported Surface
 
-Status: v2.51.37 current main, 2026-12-28. This document defines what users and host
+Status: v2.51.38 current main, 2026-12-31. This document defines what users and host
 agents can rely on today, what is experimental, what is planned only, and what
 data remains portable if development stops. Unattended metered dispatch remains
 frozen until provider account-control adapters land. The narrow attended absorb
@@ -19,7 +19,7 @@ tested exclusively with disposable keys (`#488`).
 **v2.51.36** preserves historical belief links as recorded at the requested
 cutoff and keeps exact source citations bound to the cited edition.
 
-### Unreleased local evidence checks
+### Local evidence checks in v2.51.38
 
 Formation coverage thresholds use complete readable records in the selected
 reading budget. Work roots require identifiers recognized from the URL or
@@ -710,7 +710,7 @@ proofs. [Decision and restoration requirements](design/claude-managed-policy-con
 
 **Current compatibility behavior:** legacy MCP ping is supported;
 modern-era removal remains enforced. Malformed JSON-RPC envelopes fail at the
-shared boundary. Agent Plugins 1.0.0 package validation rejects null optional
+shared boundary. Agent Plugins 1.1.0 package validation rejects null optional
 metadata, and installation checks use single-pass placeholders and contained
 plugin-relative cwd. These fixes preserve the existing read-only package and
 add no tools, provider dispatch, or host-control authority.
@@ -972,7 +972,11 @@ must not be described as usable capacity.
 - `deepr expert consult ... --local --allow-corpus-tools`: opt-in single-expert
   local lookup loop using Okapi BM25 passage search, SHA-256 verified corpus
   reads, directive warnings, and duplicate-tool-call guards within finite
-  round and character caps at `$0`.
+  round and character caps at `$0`. Lexical search normalizes matching keys
+  while preserving accents and original offsets. It does not translate text
+  or segment unspaced scripts. A search hit can supply a snippet. Opening
+  a passage and explicitly citing delivered evidence are separate actions.
+  Citation selection alone cannot establish that a claim is supported.
 - `deepr eval expert-value` template generation and review aggregation. The
   evaluator binds a complete four-arm matrix to the exact operator-attested
   blueprint and frozen source-world hashes, reports separate quality, risk,
@@ -1107,16 +1111,15 @@ must not be described as usable capacity.
   `server/discover`, `subscriptions/listen`, Streamable HTTP header/Origin
   rules) while continuing to serve legacy `initialize`-era clients
   (`2025-06-18`, `2025-03-26`, `2024-11-05`) on both transports.
-  Reviewed 2026-09-23 against the published Agent Plugins 1.0.0 specification
-  and the current MCP revision `2026-07-28`. Both pins still match. Agent
-  Plugins 1.1.0 remains an unpublished draft and is not a conformance target.
+  The plugin manifest uses the Agent Plugins 1.1.0 schema. The package
+  tests validate both manifests against the pinned schemas.
   Local job persistence migrates legacy schemas without replacing parent rows,
   retains nested plans and belief history across partial saves, and marks
   interrupted jobs failed with no active tasks after restart. Terminal job
   state is monotonic against stale provider polling. Dependency dispatch
   rejects unknown references and cycles before execution, and cancellation
   stops tracked running coroutines rather than changing status alone.
-- Published Agent Plugins 1.0.0 package foundation under
+- Agent Plugins 1.1.0 package under
   `packages/deepr-agent-plugin`. The package uses an installed `deepr-mcp`
   stdio executable, a spec-conformant Agent Skill, explicit state roots beneath
   `PLUGIN_DATA`, and zero primary and legacy spend ceilings. Its `read_only`

@@ -9,12 +9,12 @@
 > superseded status notes, and archived phase plans live in
 > [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
-## Current Status (v2.51.37)
+## Current Status (v2.51.38)
 
 | Scope | Qualified state today | Exact source / evidence | Next gate before promotion |
 | --- | --- | --- | --- |
-| **Current release (`v2.51.37`)** | Immutable tagged CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,350+ unit tests`, `80% minimum threshold`). Native llama.cpp refuses expired launches at dispatch. Confirmed text probes report interruptions in JSON without asserting that a server slot is free. | [v2.51.37 changelog](docs/CHANGELOG.md#25137---2026-12-28), [local admission](docs/SUPPORTED_SURFACE.md#native-llamacpp-admission), [dispatch checks](https://github.com/blisspixel/deepr/pull/506), [previous release](docs/CHANGELOG.md#25136---2026-12-28), [history archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`), production PQ key custody (`#488`), and default-on S1 prepared consultation (`v2.52`) stay gated until exit evidence passes. |
-| **Blocked / deferred maintenance (`#335`, `#412`)** | `0` known vulnerabilities (`pip-audit`, `npm audit`). `anthropic 2.25.0` held on `opentelemetry-api`; `typescript 7.x` held on `@typescript-eslint/parser <6.1.0`; optional stdio GHCR image gated behind unset `DEEPR_STDIO_FIRST_TAG`. | [.github/dependabot.yml](.github/dependabot.yml), [Install guide](docs/INSTALL.md#docker-installation-optional) | Upstream dependency compatibility (`#335`) and owner registry visibility/tag decision (`#412`). |
+| **Current release (`v2.51.38`)** | Release targets include the CLI, sdist, wheel, and Agent Plugins `1.1.0` (`56` MCP tools, `7 built-in skills`, `uv 0.14.0`, CPython `3.15.3`, `12,450+ unit tests`, `80% minimum threshold`). Investigations use local inputs by default. Corpus tools separate search hits, delivered evidence and citations. Formation checks the selected reading plan. | [v2.51.38 changelog](docs/CHANGELOG.md#25138---2026-12-31), [local admission](docs/SUPPORTED_SURFACE.md#native-llamacpp-admission), [evidence checks](https://github.com/blisspixel/deepr/pull/529), [previous release](docs/CHANGELOG.md#25137---2026-12-28), [history archive](docs/roadmap/HISTORY.md) | Live Brave execution (`#470`), production PQ key custody (`#488`), and default-on S1 prepared consultation (`v2.52`) stay gated until exit evidence passes. |
+| **Blocked / deferred maintenance (`#335`, `#412`)** | Check the current dependency audits for each revision. The frontend development lock uses `minimatch 11.0.31` (GHSA-p9q2-3w37-w9wr). `anthropic 2.25.0` held on `opentelemetry-api`; `typescript 7.x` held on `@typescript-eslint/parser <6.1.0`; optional stdio GHCR image gated behind unset `DEEPR_STDIO_FIRST_TAG`. | [.github/dependabot.yml](.github/dependabot.yml), [Install guide](docs/INSTALL.md#docker-installation-optional) | Upstream dependency compatibility (`#335`) and owner registry visibility/tag decision (`#412`). |
 
 ## Active Release Plan
 
@@ -148,7 +148,7 @@ docs consistency), and release hygiene.
 
 Completed release history lives in [docs/CHANGELOG.md](docs/CHANGELOG.md), with
 Git tags and GitHub releases as published commit references. Current main is
-v2.51.37. Archival roadmap notes, dated diagnostics, and superseded baselines
+v2.51.38. Archival roadmap notes, dated diagnostics, and superseded baselines
 live in [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
 ---

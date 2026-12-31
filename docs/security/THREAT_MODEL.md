@@ -1,6 +1,6 @@
 # Deepr Threat Model
 
-Status: current with Deepr v2.51.37. Last reviewed: 2026-12-28.
+Status: current with Deepr v2.51.38. Last reviewed: 2026-12-31.
 Attended OpenRouter research rechecks the exact public route before a hold.
 The metadata request receives only the model slug. No prompt or credential
 is sent. The catalog can change after the check, so the hard stop, budget
@@ -143,6 +143,12 @@ The main boundaries are:
   Matching fields establish internal consistency only. They cannot certify
   origin or authorize a live read. Structured retention errors use fixed
   codes to avoid reflecting file content, local paths or native diagnostics.
+- **Investigation inputs and retrieval.** Local plans do not construct a web
+  search or page fetch. Online plans require `--allow-web-retrieval` at
+  planning and again at execution or resume. The question, expert domains
+  and requested URLs can then reach public services. A plan digest cannot
+  grant that permission. Model admission and outbound containment remain
+  separate checks.
 - **Model output to durable writes.** Provider and plan outputs may propose
   claims, edges, gaps, hypotheses, stance, or self-model updates. They cannot
   directly mutate canonical memory without schema, verifier, review, budget,

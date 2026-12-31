@@ -1583,12 +1583,10 @@ its own exact provider-call, token, context, and lifecycle contract.
 
 ### Experimental Evidence-First Investigations
 
-`deepr expert investigate` is the local-only, bounded surface for a question
-that needs actual fresh research and one expert-to-expert exchange. It differs
-from `expert consult`: consult selects stored packets and makes no expert
-generation calls, while investigate freezes expert snapshots, retrieves
-separate source packs, records independent positions, routes one blinded
-targeted challenge, checks the result, and synthesizes all named contributions.
+Use the investigation command for separate positions, a blinded challenge
+and a checked synthesis. By default, specialists work from supplied local
+inputs and frozen expert snapshots. The local model still needs independent
+admission. This example keeps public retrieval and learning off.
 
 ```powershell
 deepr expert investigate plan "What should Deepr improve next?" `
@@ -1598,10 +1596,10 @@ deepr expert investigate plan "What should Deepr improve next?" `
   --local-model "qwen2.5:14b" `
   --review-model "qwen3-coder:30b" `
   --protocol discuss `
-  --learning stage `
+  --learning off `
   --budget-usd 0 `
   --out .\investigation-plan.json
-deepr expert investigate run .\investigation-plan.json -y
+deepr expert investigate run .\investigation-plan.json
 deepr expert investigate status <run-id>
 deepr expert investigate inspect <run-id>
 ```
@@ -1612,7 +1610,9 @@ It owns one aggregate call, search, page, token, context, elapsed, disk, and
 cost envelope across the entire roster. Pause, resume, and cancel operate on
 durable phase artifacts.
 
-`--learning stage` does not mean every expert is forced to mutate. Each expert
+Staged learning requires an online plan. Use `--allow-web-retrieval`
+on plan, run and resume only for a question, expert domains and URLs
+approved for public retrieval. Add `--learning stage` when planning. Each expert
 gets a separate compiler and verifier attempt over retrieved source evidence;
 the result may be ready, blocked, or a no-op. Conversation, agreement, checker
 prose, and synthesis are never evidence. No expert state is written until a

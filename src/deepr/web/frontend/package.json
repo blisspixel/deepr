@@ -88,7 +88,7 @@
       "postcss-selector-parser": "7.2.1"
     },
     "katex": "0.19.1",
-    "minimatch": "11.0.22",
+    "minimatch": "11.0.31",
     "engine.io-client": {
       "ws": "8.23.4"
     }
