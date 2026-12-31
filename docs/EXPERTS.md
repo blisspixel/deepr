@@ -4,13 +4,17 @@
 
 ## Overview
 
-Deepr's expert system creates domain experts from documents that can answer
-questions, recognize knowledge gaps, and propose the next bounded research or
-maintenance step. Explicit local workflows can execute documented updates.
-Plan quota is visible only. Autonomous metered expert work is blocked.
-An expert can keep its own research library, concepts, hypotheses, positions,
-questions, temporal relationships and reviewed methods. Study proposes findings.
-Retaining a source or rendering a wiki does not approve a claim.
+A persistent specialist can help you investigate a recurring question.
+Its research library, hypotheses, open questions, positions and reviewed
+methods carry across sessions. Follow an earlier position back to its sources,
+ask what would overturn it and bring the outcome back for review.
+
+Choose how the team works on a question. A consult synthesizes stored
+perspectives. An [experimental investigation](#experimental-evidence-first-investigations)
+lets specialists frame their own questions and challenge a peer's reasoning
+within a fixed budget. You control what becomes durable knowledge. Local
+execution requires an admitted backend. Plan quota is visible only and
+autonomous metered expert work is blocked.
 
 Those records are infrastructure. The product target is an expert that develops
 through study, judgment, prospective prediction, observed outcomes, and
@@ -180,7 +184,12 @@ acceptance checklist for a future local run.
    revision, image and capture digests. Review visible fields, browser chrome
    and metadata for private content. Keep the capture private until the
    owner approves the exact public version.
-4. Evaluate research separately. Retain the specialist's own question,
+4. For a public roster, qualify **at least four distinct specialists**.
+   Aim for six to eight across different disciplines if enough volunteer.
+   Verify every visible name and image against its own saved card and local
+   receipt after restart. Capture the actual roster in one view without
+   filling gaps with fixtures. A decline stands even if it delays publication.
+5. Evaluate research separately. Retain the specialist's own question,
    evidence, disagreement or abstention, correction and delayed blinded
    transfer result. A portrait establishes presentation continuity only.
 
@@ -943,22 +952,26 @@ deepr expert memory-card "Azure Architect" --json
 
 ### Memory Lifecycle, Nemalo Handoffs, Portraits, and Campaign Receipts
 
-Inspect retained bytes versus study coverage, draft briefs/evidence graphs,
-canonical TKG beliefs, and derived wiki state cleanly at `$0`:
+Inspect progress, retained bytes, study coverage and proposed identity
+steps without generating a profile or rendering a portrait.
 
 ```bash
+deepr expert status "Azure Architect"
 deepr expert memory-status "Azure Architect" --json
-deepr expert retain-nemalo "Azure Architect" --from-json evidence.json --json
 deepr expert profile "Azure Architect" --preview --json
-deepr expert profile "Azure Architect" --local --milestone --json
-deepr expert profile "Azure Architect" --decline --decline-reason "No persona needed"
 deepr expert portrait "Azure Architect" --preview --json
-deepr expert portrait "Azure Architect" --provider local_cli --force --json
-deepr fleet campaign-status --manifest campaign.json --json
-deepr expert build "Azure Architect" --retry-resumable
-deepr expert scholarly-lookup "10.1145/example.doi" --json
-deepr expert consult "What changed and why?" --expert "Azure Architect" --local --cite-sentences --check-citations
+deepr fleet campaign-status --manifest campaign.json
 ```
+
+For a bounded [Nemalo import](SUPPORTED_SURFACE.md#nemalo-retention),
+use `deepr expert retain-nemalo "Azure Architect" --from-json evidence.json --json`.
+This writes a captured excerpt without rechecking the source bytes.
+`deepr expert scholarly-lookup --doi DOI --json` sends the supplied public
+DOI to Europe PMC for metadata only. Use `--pmid` for a PubMed ID.
+
+Follow the [milestone and portrait checks](#qualifying-a-self-portrait-for-the-expert-hub)
+before requesting a local reflection or image. For a single local consultation,
+add `--cite-sentences --check-citations` to request an advisory citation check.
 
 ### Monitor (read-only proposal review)
 Build a derived `deepr-metacognitive-monitor-v1` artifact from the self-model,

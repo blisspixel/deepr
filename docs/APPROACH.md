@@ -38,7 +38,12 @@ have abstained. A name, a prompt, a list of facts, the number of turns or a
 unanimous vote cannot establish expertise. See the
 [living expertise criteria](plans/living-expertise.md) and the
 [persistent agent design](design/persistent-expert-agent.md) for the
-experiments needed before claiming level 5 autonomy.
+experiments behind [bounded learning and team improvement](design/level-5-6-expert-maturity.md#deepr-definitions).
+
+A standard consultation combines saved perspectives. The
+[experimental investigation](EXPERTS.md#experimental-evidence-first-investigations)
+adds bounded peer challenge. Whether the team can choose when to involve a
+peer and improve a later decision remains an open question.
 
 It is:
 
