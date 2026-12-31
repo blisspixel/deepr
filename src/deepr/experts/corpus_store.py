@@ -146,6 +146,40 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+def _unique_index_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("ambiguous corpus index field")
+    return fields
+
+
+def _strict_entries(lines: list[str], expert_name: str) -> dict[str, CorpusEntry]:
+    """Reject partial or ambiguous history before sharing evidence outside one expert."""
+    rows = iter(lines)
+    header = json.loads(next(rows, "null"), object_pairs_hook=_unique_index_fields)
+    if header != {"schema_version": CORPUS_SCHEMA_VERSION, "expert": expert_name}:
+        raise ValueError("corpus index does not identify the requested expert")
+    loaded: dict[str, CorpusEntry] = {}
+    for line in rows:
+        if not line.strip():
+            continue
+        # A torn row could conceal a supersession. Local recovery remains separate.
+        row = json.loads(line, object_pairs_hook=_unique_index_fields)
+        if not isinstance(row, dict) or "schema_version" in row:
+            raise ValueError("invalid corpus index row")
+        entry = CorpusEntry.from_dict(row)
+        if not re.fullmatch("[0-9a-f]{64}", entry.sha256) or entry.sha256 in loaded:
+            raise ValueError("invalid or duplicate corpus source identity")
+        if not isinstance(entry.superseded_by, str) or not isinstance(entry.superseded_at, str):
+            raise ValueError("invalid corpus supersession")
+        if entry.superseded_at and not entry.superseded_by:
+            raise ValueError("missing corpus successor")
+        loaded[entry.sha256] = entry
+    if any(e.superseded_by and (e.superseded_by not in loaded or e.superseded_by == e.sha256) for e in loaded.values()):
+        raise ValueError("unresolved corpus successor")
+    return loaded
+
+
 class CorpusStore:
     """Content-addressed source retention for one expert."""
 
@@ -156,9 +190,11 @@ class CorpusStore:
         storage_dir: Path | None = None,
         prepare_tempfile: Callable[[int, Path], None] | None = None,
         use_index_lock: bool | None = None,
+        strict_index: bool = False,
     ) -> None:
         self.prepare_tempfile = prepare_tempfile
         self.expert_name = expert_name
+        self._strict_index = strict_index
         base = Path(storage_dir) if storage_dir else canonical_expert_dir(expert_name) / "corpus"
         self.root = base
         self.sources_dir = self.root / "sources"
@@ -182,7 +218,11 @@ class CorpusStore:
         if not self.index_path.exists():
             return
         loaded: dict[str, CorpusEntry] = {}
-        for line in self.index_path.read_text(encoding="utf-8").splitlines():
+        lines = self.index_path.read_text(encoding="utf-8").splitlines()
+        if self._strict_index:
+            self.entries = _strict_entries(lines, self.expert_name)
+            return
+        for line in lines:
             line = line.strip()
             if not line:
                 continue

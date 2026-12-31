@@ -64,7 +64,13 @@ def expert_discover(
     is_flag=True,
     help="Explicit operator/caller authorization; project_id alone does not grant access",
 )
-@click.option("--allowed-origin", "allowed_origins", multiple=True, help="Permitted source origin filter")
+@click.option("--allowed-origin", "allowed_origins", multiple=True, help="Exact origin key or HTTP(S) hostname")
+@click.option(
+    "--source-sha256",
+    "source_pins",
+    multiple=True,
+    help="Require this exact active source digest. Repeat for a set. All must verify.",
+)
 @click.option("--private-marker", "private_markers", multiple=True, help="Private marker blocked from disclosure")
 @click.option(
     "--inapplicable-context",
@@ -83,6 +89,7 @@ def expert_brief_handoff(
     host_id: str,
     authorize_scope: bool,
     allowed_origins: tuple[str, ...],
+    source_pins: tuple[str, ...],
     private_markers: tuple[str, ...],
     inapplicable_contexts: tuple[str, ...],
     temporary_context: tuple[str, ...],
@@ -98,6 +105,7 @@ def expert_brief_handoff(
             question=question,
             scope_authorized=authorize_scope,
             allowed_origins=allowed_origins,
+            allowed_source_shas=frozenset(source_pins) if source_pins else None,
             private_markers=private_markers,
             inapplicable_contexts=inapplicable_contexts,
             temporary_context=temporary_context,

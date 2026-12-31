@@ -12,21 +12,22 @@ import hashlib
 import json
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from deepr.experts.brief_contracts import ExpertBrief, Position
 from deepr.experts.consult_context import load_brief, load_study
-from deepr.experts.consult_support import bind_study, study_fingerprint
+from deepr.experts.consult_support import bind_study, bound_findings
 from deepr.experts.corpus_store import CorpusEntry, CorpusStore
 from deepr.experts.edge_temporal import parse_iso_temporal
 from deepr.experts.expert_layout import part_in
-from deepr.experts.memory_lifecycle_status import inspect_memory_lifecycle
+from deepr.experts.memory_lifecycle_status import inspect_canonical_tkg, inspect_memory_lifecycle
 from deepr.experts.paths import expert_slug
-from deepr.experts.position_ledger import LedgerUnreadableError, PositionVersion, load_ledger
+from deepr.experts.position_ledger import LedgerUnreadableError, load_ledger, position_sources
 from deepr.experts.profile import ExpertProfile, ExpertStore
-from deepr.experts.study_contracts import StudyFinding, StudyResult
+from deepr.experts.study_contracts import StudyFinding
 from deepr.security.output_safety import sanitize_host_facing_payload
 from deepr.utils.security import InvalidInputError
 
@@ -35,7 +36,7 @@ CROSS_PROJECT_BRIEF_SCHEMA_VERSION = "deepr-cross-project-brief-v1"
 CROSS_PROJECT_COMPARISON_SCHEMA_VERSION = "deepr-returning-vs-fresh-v1"
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
-_LOCAL_PATH_RE = re.compile(r"(?:^[A-Za-z]:[\\/]|^/(?:Users|home|var|tmp|etc|opt|mnt|Volumes)/|^file://)", re.I)
+_SOURCE_SHA = re.compile(r"[0-9a-f]{64}")
 _STOPWORDS = frozenset(
     "a an and are as at be by for from has have how in is it of on or that the this to was what when which with".split()
 )
@@ -108,13 +109,24 @@ def _contains_marker(text: str, markers: Sequence[str]) -> bool:
     return any(marker and marker.casefold() in lowered for marker in markers)
 
 
+def _http_host(value: str) -> str:
+    if "\\" in value or any(ord(c) < 33 or ord(c) == 127 for c in value):
+        return ""
+    try:
+        parts = urlsplit(value)
+        if parts.scheme not in ("https", "http") or parts.username is not None or parts.port == 0:
+            return ""
+        return parts.hostname or ""
+    except ValueError:
+        return ""
+
+
 def _safe_locator(entry: CorpusEntry) -> str:
-    url = (entry.url or "").strip()
-    origin = (entry.origin_key or "").strip()
-    for candidate in (url, origin):
-        if candidate and not _LOCAL_PATH_RE.search(candidate):
-            return candidate
-    return f"retained:{entry.sha256[:12]}"
+    # Do not publish opaque origin labels, file paths, userinfo, or URL parameters.
+    candidate = entry.url or entry.origin_key
+    if _http_host(candidate) and "?" not in candidate and "#" not in candidate:
+        return candidate
+    return f"retained:{entry.sha256}"
 
 
 def _extract_profile_metadata(profile: ExpertProfile, directory: Path) -> dict[str, Any]:
@@ -264,20 +276,34 @@ def discover_reusable_specialists(
     return cast(dict[str, Any], sanitize_host_facing_payload(payload))
 
 
-def _entry_is_permitted(entry: CorpusEntry, text: str, boundary: ProjectScopeBoundary, cutoff: Any) -> bool:
-    if not entry.sha256:
+def _ordinary_file(path: Path, root: Path) -> bool:
+    """Allow a configured root alias but no redirected or shared files beneath it."""
+    try:
+        expected = root.resolve(strict=True) / path.relative_to(root)
+        return path.resolve(strict=True) == expected and path.is_file() and path.stat().st_nlink == 1
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def _entry_is_permitted(entry: CorpusEntry, boundary: ProjectScopeBoundary, cutoff: Any) -> bool:
+    if not all(isinstance(v, str) for v in (entry.sha256, entry.origin_key, entry.url, entry.title, entry.fetched_at)):
+        return False
+    if not _SOURCE_SHA.fullmatch(entry.sha256) or not entry.origin_key.strip():
         return False
     if boundary.allowed_source_shas is not None and entry.sha256 not in boundary.allowed_source_shas:
         return False
     if boundary.allowed_origins:
-        origin_blob = f"{entry.origin_key} {entry.url}".casefold()
-        if not any(allowed.casefold() in origin_blob for allowed in boundary.allowed_origins if allowed):
+        host = _http_host(entry.url or entry.origin_key)
+        if not any(
+            allowed.strip() and (allowed == entry.origin_key or (host and allowed.lower() == host))
+            for allowed in boundary.allowed_origins
+        ):
             return False
     if cutoff is not None:
         observed = parse_iso_temporal(entry.fetched_at)
         if observed is None or observed > cutoff:
             return False
-    combined = f"{entry.origin_key} {entry.url} {entry.title} {text}"
+    combined = f"{entry.origin_key} {entry.url} {entry.title} {entry.fetched_at}"
     return not _contains_marker(combined, boundary.private_markers)
 
 
@@ -285,23 +311,31 @@ def _index_permitted_corpus(
     directory: Path, expert_name: str, boundary: ProjectScopeBoundary
 ) -> tuple[dict[str, CorpusEntry], dict[str, CorpusEntry], int]:
     corpus_dir = directory / "corpus"
-    if not (corpus_dir / "index.jsonl").is_file():
+    if not _ordinary_file(corpus_dir / "index.jsonl", directory):
         return {}, {}, 0
     cutoff = parse_iso_temporal(boundary.as_of) if boundary.as_of else None
     if boundary.as_of and cutoff is None:
         raise ValueError("boundary.as_of must be a valid ISO 8601 timestamp when supplied")
-    store = CorpusStore(expert_name, storage_dir=corpus_dir, use_index_lock=False)
+    try:
+        store = CorpusStore(expert_name, storage_dir=corpus_dir, use_index_lock=False, strict_index=True)
+    except (OSError, ValueError, TypeError):
+        return {}, {}, 0
     permitted_active: dict[str, CorpusEntry] = {}
     permitted_all: dict[str, CorpusEntry] = {}
     excluded = 0
     for entry in store.entries.values():
-        raw_text = store.read_verified(entry.sha256) or ""
-        if _entry_is_permitted(entry, raw_text, boundary, cutoff):
-            permitted_all[entry.sha256] = entry
-            if not entry.superseded_by:
-                permitted_active[entry.sha256] = entry
-        else:
+        if not _entry_is_permitted(entry, boundary, cutoff):
             excluded += 1
+            continue
+        text = store.read_verified(entry.sha256)
+        if not text or not text.strip() or _contains_marker(text, boundary.private_markers):
+            excluded += 1
+            continue
+        # The corpus hash covers LF-normalized UTF-8, not the original file bytes.
+        verified = replace(entry, byte_len=len(text.encode("utf-8")))
+        permitted_all[entry.sha256] = verified
+        if entry.is_active:
+            permitted_active[entry.sha256] = verified
     return permitted_active, permitted_all, excluded
 
 
@@ -311,27 +345,25 @@ def _safe_position_shas(
     permitted: Mapping[str, CorpusEntry],
     markers: Sequence[str],
 ) -> list[str] | None:
-    text_blob = (
-        f"{position.question} {position.stance} {position.reasoning} "
-        f"{position.unresolved_dissent} {position.would_change_my_mind}"
+    fields = (
+        position.question,
+        position.stance,
+        position.reasoning,
+        position.would_change_my_mind,
+        position.unresolved_dissent,
+        position.likelihood,
+        position.confidence,
     )
-    if _contains_marker(text_blob, markers):
+    if any(not isinstance(value, str) or _contains_marker(value, markers) for value in fields):
         return None
-    shas: list[str] = []
+    shas = position_sources(position.supported_by, findings_by_id)
+    if not shas or any(sha not in permitted for sha in shas):
+        return None
     for fid in position.supported_by:
-        finding = findings_by_id.get(fid)
-        if finding is None:
-            return None
+        finding = findings_by_id[fid]
         if _contains_marker(f"{finding.title} {' '.join(finding.anchors)}", markers):
             return None
-        if not finding.corpus_shas:
-            return None
-        for sha in finding.corpus_shas:
-            if sha not in permitted:
-                return None
-            if sha not in shas:
-                shas.append(sha)
-    return shas if shas else None
+    return shas
 
 
 def _build_claim_record(
@@ -339,23 +371,23 @@ def _build_claim_record(
     shas: Sequence[str],
     permitted: Mapping[str, CorpusEntry],
     review_state: str,
+    *,
+    restricted: bool,
 ) -> dict[str, Any]:
-    entries = [permitted[sha] for sha in shas]
-    primary = entries[0]
-    any_superseded = any(bool(entry.superseded_by) for entry in entries)
-    validity_scope = "historical" if any_superseded else "current"
+    primary = permitted[shas[0]]
     return {
         "question": position.question,
         "claim": position.stance,
-        "reasoning": position.reasoning,
+        "reasoning": "" if restricted else position.reasoning,
         "source_work": primary.title or _safe_locator(primary),
-        "source_version": f"sha256:{primary.sha256[:12]}",
+        "source_version": f"sha256:{primary.sha256}",
+        "source_shas": list(shas),
         "locator": _safe_locator(primary),
         "observed_at": primary.fetched_at,
-        "validity_scope": validity_scope,
-        "current_vs_historical": "historical_superseded_source" if any_superseded else "current_within_scope",
-        "strongest_disagreement": position.unresolved_dissent,
-        "would_change_my_mind": position.would_change_my_mind,
+        "validity_scope": "current",
+        "current_vs_historical": "current_within_scope",
+        "strongest_disagreement": "" if restricted else position.unresolved_dissent,
+        "would_change_my_mind": "" if restricted else position.would_change_my_mind,
         "confidence": position.confidence or "unspecified",
         "likelihood": position.likelihood or "unspecified",
         "review_state": review_state,
@@ -363,39 +395,46 @@ def _build_claim_record(
 
 
 def _collect_revisions(
-    ledger_path: Path,
+    directory: Path,
+    expert_name: str,
     markers: Sequence[str],
     permitted: Mapping[str, CorpusEntry],
-    findings_by_id: Mapping[str, StudyFinding],
+    *,
+    restricted: bool,
 ) -> list[dict[str, Any]]:
+    ledger_path = part_in(directory, "hold_history")
+    if not _ordinary_file(ledger_path, directory):
+        return []
     try:
-        versions: list[PositionVersion] = load_ledger(ledger_path).versions if ledger_path.is_file() else []
+        ledger = load_ledger(ledger_path)
     except LedgerUnreadableError:
-        versions = []
+        return []
+    if ledger.expert_name != expert_name:
+        return []
     revisions: list[dict[str, Any]] = []
-    for ver in versions:
-        blob = f"{ver.question} {ver.stance} {ver.unresolved_dissent} {ver.change_reason}"
-        if _contains_marker(blob, markers):
+    for ver in ledger.versions:
+        # A finding ID can mean something else in today's study. Never rebind history.
+        shas = ver.source_shas
+        if (
+            ver.is_live
+            or not ver.supported_by
+            or not shas
+            or any(not isinstance(sha, str) or sha not in permitted for sha in shas)
+        ):
             continue
-        if ver.supported_by:
-            all_ok = all(
-                (f := findings_by_id.get(fid)) is not None
-                and bool(f.corpus_shas)
-                and all(sha in permitted for sha in f.corpus_shas)
-                for fid in ver.supported_by
-            )
-            if not all_ok:
-                continue
+        if any(_contains_marker(v, markers) for v in asdict(ver).values() if isinstance(v, str)):
+            continue
         revisions.append(
             {
+                "source_shas": shas,
                 "thread_id": ver.thread_id,
                 "version_id": ver.version_id,
                 "question": ver.question,
                 "stance": ver.stance,
                 "recorded_at": ver.recorded_at,
                 "superseded_at": ver.superseded_at,
-                "supersession_reason": ver.supersession_reason,
-                "change_reason": ver.change_reason,
+                "supersession_reason": "" if restricted else ver.supersession_reason,
+                "change_reason": "" if restricted else ver.change_reason,
             }
         )
     return revisions
@@ -428,7 +467,7 @@ def _sanitize_episode_outcomes(outcomes: Sequence[Mapping[str, Any]], markers: S
     for row in outcomes:
         summary = str(row.get("summary") or "")
         project_id = str(row.get("project_id") or "")
-        if _contains_marker(f"{summary} {project_id}", markers):
+        if _contains_marker(f"{summary} {project_id} {row.get('outcome', '')}", markers):
             continue
         cleaned.append(
             {
@@ -483,6 +522,22 @@ def _abstained_brief(
     return cast(dict[str, Any], sanitize_host_facing_payload(payload))
 
 
+def _handoff_study(directory: Path, expert_name: str) -> tuple[ExpertBrief | None, str, dict[str, StudyFinding]]:
+    """Read this expert's synthesis and resolve citations only against its exact study."""
+    brief_path = part_in(directory, "hold_current")
+    study_path = part_in(directory, "noticed")
+    brief = load_brief(brief_path) if _ordinary_file(brief_path, directory) else None
+    study = load_study(study_path) if _ordinary_file(study_path, directory) else None
+    if brief and brief.expert_name != expert_name:
+        brief = None
+    if study and study.expert_name != expert_name:
+        study = None
+    try:
+        return brief, bind_study(brief, study), bound_findings(brief, study, expert_name)
+    except (TypeError, ValueError, AttributeError):
+        return None, "mismatch", {}
+
+
 def build_scoped_project_brief(
     expert_name: str,
     boundary: ProjectScopeBoundary,
@@ -496,28 +551,28 @@ def build_scoped_project_brief(
     except InvalidInputError:
         candidate_slug = ""
 
-    store = _safe_store(experts_root)
-    profile = store.load(expert_name, persist_migration=False) if candidate_slug and store.base_path.is_dir() else None
-    directory = store.find_existing_dir(profile.name) if profile is not None else None
-    stable_id = expert_slug(profile.name) if profile is not None else candidate_slug
-
+    pins = boundary.allowed_source_shas
+    if pins is not None and not all(isinstance(sha, str) and _SOURCE_SHA.fullmatch(sha) for sha in pins):
+        raise ValueError("Each --source-sha256 must be a full lowercase SHA-256 digest")
     request_digest = hashlib.sha256(
         json.dumps(
             {
-                "stable_expert_id": stable_id,
+                "stable_expert_id": candidate_slug,
                 "project_id": boundary.project_id,
                 "question": boundary.question,
-                "scope_authorized": boundary.scope_authorized,
+                "scope_authorized": boundary.scope_authorized is True,
+                "source_shas": sorted(pins) if pins is not None else None,
+                "origins": sorted(set(boundary.allowed_origins)),
                 "as_of": boundary.as_of or "",
             },
             sort_keys=True,
         ).encode("utf-8")
     ).hexdigest()[:16]
 
-    if not boundary.scope_authorized or not boundary.project_id.strip() or not boundary.question.strip():
+    if boundary.scope_authorized is not True or not boundary.project_id.strip() or not boundary.question.strip():
         return _abstained_brief(
-            expert_name=profile.name if profile else expert_name,
-            stable_id=stable_id,
+            expert_name=expert_name,
+            stable_id=candidate_slug,
             boundary=boundary,
             reason=(
                 "Scope authorization, non-empty project_id, and question are required; host project_id alone "
@@ -526,32 +581,35 @@ def build_scoped_project_brief(
             request_digest=request_digest,
         )
 
-    if profile is None or directory is None:
+    store = _safe_store(experts_root)
+    directory = store.base_path / candidate_slug
+    profile = None
+    if candidate_slug and _ordinary_file(directory / "profile.json", store.base_path):
+        profile = store.load(expert_name, persist_migration=False)
+    if profile is None:
         return _abstained_brief(
             expert_name=expert_name,
-            stable_id=stable_id,
+            stable_id=candidate_slug,
             boundary=boundary,
             reason=f"Expert '{expert_name}' not found; auto-creation on handoff is disabled.",
             request_digest=request_digest,
         )
 
     permitted, permitted_all, excluded_count = _index_permitted_corpus(directory, profile.name, boundary)
-    if not permitted:
+    if not permitted or (pins is not None and pins != permitted.keys()):
         return _abstained_brief(
             expert_name=profile.name,
-            stable_id=stable_id,
+            stable_id=candidate_slug,
             boundary=boundary,
-            reason="No retained sources matched the authorized project scope; abstaining without speculative recall.",
+            reason="Could not verify the requested active sources within the authorized project scope.",
             request_digest=request_digest,
         )
 
-    brief: ExpertBrief | None = load_brief(part_in(directory, "hold_current"))
-    study: StudyResult | None = load_study(part_in(directory, "noticed"))
-    self_card = _read_json_contained(part_in(directory, "self"), directory)
-    lifecycle = inspect_memory_lifecycle(profile.name, directory=directory, include_private_paths=False)
-    findings_by_id = {f.finding_id: f for f in study.findings if f.finding_id} if study else {}
-    binding = bind_study(brief, study)
-    tkg_populated = bool((lifecycle.get("canonical_tkg") or {}).get("populated", False))
+    brief, binding, findings_by_id = _handoff_study(directory, profile.name)
+    card_path = part_in(directory, "self")
+    self_card = _read_json_contained(card_path, directory) if _ordinary_file(card_path, directory) else None
+    restricted = bool(pins or boundary.allowed_origins or boundary.as_of or excluded_count or binding == "mismatch")
+    tkg_populated = not restricted and bool(inspect_canonical_tkg(directory).get("populated"))
     review_state = "advisory_and_recorded_brief" if tkg_populated else "advisory_unreviewed_base"
 
     claims: list[dict[str, Any]] = []
@@ -559,10 +617,10 @@ def build_scoped_project_brief(
         for position in brief.positions:
             shas = _safe_position_shas(position, findings_by_id, permitted, boundary.private_markers)
             if shas is not None:
-                claims.append(_build_claim_record(position, shas, permitted, review_state))
+                claims.append(_build_claim_record(position, shas, permitted, review_state, restricted=restricted))
 
     revisions = _collect_revisions(
-        part_in(directory, "hold_history"), boundary.private_markers, permitted_all, findings_by_id
+        directory, profile.name, boundary.private_markers, permitted_all, restricted=restricted
     )
     inapplicable_rules = _detect_inapplicable_rules(claims, boundary.inapplicable_contexts)
     missing_evidence = list(
@@ -570,7 +628,7 @@ def build_scoped_project_brief(
             [
                 *[
                     u
-                    for u in (brief.state.unknown if brief else [])
+                    for u in (brief.state.unknown if brief and not restricted else [])
                     if not _contains_marker(u, boundary.private_markers)
                 ],
                 *(["excluded_out_of_scope_sources"] if excluded_count else []),
@@ -580,14 +638,22 @@ def build_scoped_project_brief(
 
     orientation_text = (
         str(brief.orientation or "")
-        if brief and not _contains_marker(brief.orientation, boundary.private_markers)
+        if brief and not restricted and not _contains_marker(brief.orientation, boundary.private_markers)
         else ""
     )
-    temp_items = [str(item).strip() for item in boundary.temporary_context if str(item).strip()]
+    chosen = (
+        str(self_card.get("chosen_name") or "") if self_card and self_card.get("expert_name") == profile.name else ""
+    )
+    temp_items = [
+        item.strip()
+        for item in boundary.temporary_context
+        if item.strip() and not _contains_marker(item, boundary.private_markers)
+    ]
     digest_material = {
         "base_digest": request_digest,
         "permitted_shas": sorted(permitted.keys()),
-        "study_fingerprint": study_fingerprint(study) if study is not None else "",
+        "claims": claims,
+        "revisions": revisions,
     }
     full_digest = hashlib.sha256(json.dumps(digest_material, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
@@ -602,9 +668,9 @@ def build_scoped_project_brief(
         "handoff_grants_publish_authority": False,
         "replay_safe": True,
         "cost_usd": 0.0,
-        "stable_expert_id": stable_id,
+        "stable_expert_id": candidate_slug,
         "expert_name": profile.name,
-        "chosen_name": str((self_card or {}).get("chosen_name") or ""),
+        "chosen_name": "" if _contains_marker(chosen, boundary.private_markers) else chosen,
         "project_id": boundary.project_id,
         "host_id": boundary.host_id,
         "question": boundary.question,
@@ -615,18 +681,22 @@ def build_scoped_project_brief(
             "permitted_source_count": len(permitted),
             "excluded_out_of_scope_or_private": excluded_count,
             "study_binding": binding,
+            "unattributed_context_withheld": restricted,
             "advisory_only_recall": not tkg_populated,
         },
         "durable_base_expertise": {
             "orientation": orientation_text,
             "settled": [
-                s for s in (brief.state.settled if brief else []) if not _contains_marker(s, boundary.private_markers)
+                s
+                for s in (brief.state.settled if brief and not restricted else [])
+                if not _contains_marker(s, boundary.private_markers)
             ],
             "claims": claims,
             "historical_revisions": revisions,
             "permitted_sources": [
                 {
                     "sha256": entry.sha256,
+                    "utf8_bytes": entry.byte_len,
                     "title": entry.title,
                     "locator": _safe_locator(entry),
                     "observed_at": entry.fetched_at,

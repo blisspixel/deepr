@@ -44,6 +44,13 @@ Historical brief reuse requires a completion timestamp bound to the exact
 synthesis. A later study cannot establish when an earlier brief existed.
 The binding checks version and time, leaving interpretation to review.
 
+Cross-project handoff checks explicit authorization before opening a profile.
+Code enforces exact origin and source selection, verifies retained text and
+withholds positions with missing or ambiguous links. New position versions
+keep their own source digests. Later studies cannot supply missing history.
+Reviewers decide whether
+the evidence supports the position and whether it transfers to the new project.
+
 For stale briefs, recorded supersession and scoped additions order the
 fallback sources. Token overlap locates a bounded literal window, and its
 hash enters the delivery manifest only if the window fits. Neither signal

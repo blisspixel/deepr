@@ -10,6 +10,7 @@ import pytest
 from deepr.experts import formation
 from deepr.experts.acquisition_plan import AcquisitionPlan, AcquisitionQuery
 from deepr.experts.brief_contracts import ExpertBrief, Position
+from deepr.experts.consult_support import study_fingerprint
 from deepr.experts.corpus_search import SearchHit, SearchResult
 from deepr.experts.study_contracts import LensOutcome, StudyFinding, StudyResult
 
@@ -76,6 +77,7 @@ def environment(tmp_path, monkeypatch):
         await kwargs["completion"]("Form a position")
         return ExpertBrief(
             expert_name="Example",
+            study_fingerprint=study_fingerprint(kwargs["result"]),
             positions=[
                 Position(
                     question="Can these operations interleave?",
@@ -121,6 +123,9 @@ async def test_formation_connects_acquisition_understanding_graph_and_markdown(e
     assert (directory / result["knowledge_index"]).is_file()
     assert json.loads((directory / "graph/evidence.json").read_text())["stats"]["is_formed"]
     assert (directory / "hold/current.md").is_file()
+    study = StudyResult.from_dict(json.loads((directory / "noticed/current.json").read_text()))
+    history = json.loads((directory / "hold/history.json").read_text())
+    assert history["versions"][0]["source_shas"] == study.findings[0].corpus_shas
     assert (directory / "formation/runs" / result["operation_id"] / "review.md").is_file()
     from deepr.backends.local import release_local_model
 

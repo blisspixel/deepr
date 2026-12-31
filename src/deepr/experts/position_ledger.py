@@ -46,6 +46,7 @@ from typing import Any
 
 from deepr.experts.record_identity import normalize_text, position_thread_id, version_id
 from deepr.experts.record_time import END_OF_TIME, contains, is_open, parse_iso, utc_now
+from deepr.experts.study_contracts import StudyFinding
 
 POSITION_LEDGER_SCHEMA_VERSION = "deepr-position-ledger-v1"
 
@@ -122,6 +123,8 @@ class PositionVersion:
     the timestamp forward a microsecond and makes it a lie."""
     falsifier_resolution_criterion: str = ""
     falsifier_resolution_date: str = ""
+    source_shas: list[str] = field(default_factory=list)
+    """Original source identities. Never infer these from a subsequent study."""
 
     @property
     def is_live(self) -> bool:
@@ -136,6 +139,8 @@ class PositionVersion:
             data.pop("unattributed_legacy_corroborations", None)
         if not self.change_reason:
             data.pop("change_reason", None)
+        if not self.source_shas:
+            data.pop("source_shas", None)
         return data
 
     @classmethod
@@ -177,6 +182,7 @@ class PositionVersion:
             corroboration_events=events,
             unattributed_legacy_corroborations=[str(f) for f in (data.get("unattributed_legacy_corroborations") or [])],
             seq=int(data.get("seq", 0) or 0),
+            source_shas=list(data["source_shas"]) if isinstance(data.get("source_shas"), list) else [],
         )
 
 
@@ -264,6 +270,7 @@ def _project_version_as_of(
         falsifier_resolution_date=version.falsifier_resolution_date,
         unresolved_dissent=version.unresolved_dissent,
         supported_by=list(version.supported_by),
+        source_shas=list(version.source_shas),
         recorded_at=version.recorded_at,
         superseded_at=END_OF_TIME,
         superseded_by="",
@@ -382,12 +389,20 @@ class PositionLedger:
         return ledger
 
 
+def position_sources(ids: list[str], findings: Mapping[str, StudyFinding]) -> list[str]:
+    """Return every linked source in citation order, or none if any link is missing."""
+    if not ids or any(not isinstance(fid, str) or fid not in findings for fid in ids):
+        return []
+    return list(dict.fromkeys(sha for fid in ids for sha in findings[fid].corpus_shas))
+
+
 def record_brief(
     ledger: PositionLedger,
     positions: list[Any],
     *,
     at: str = "",
     corpus_fingerprint: str = "",
+    findings: Mapping[str, StudyFinding] | None = None,
     retired_reasons: Mapping[str, str] | None = None,
     revision_reasons: Mapping[str, str] | None = None,
     corroboration_mode: str = "independent",
@@ -416,6 +431,7 @@ def record_brief(
             continue
         seq += 1
         fresh = version_from_position(position, at=stamp, corpus_fingerprint=corpus_fingerprint, seq=seq)
+        fresh.source_shas = position_sources(fresh.supported_by, findings or {})
         seen_threads.add(fresh.thread_id)
         prior = live_by_thread.get(fresh.thread_id)
 

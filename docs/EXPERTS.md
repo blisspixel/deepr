@@ -147,12 +147,42 @@ deepr expert brief-handoff "Archive Specialist" --project-id proj-b --host-id cl
 declared domain, description, brief orientation, settled/live claims, open
 questions, limitations, and study findings, never by chosen name or portrait,
 and abstains with `no_relevant_specialist` rather than auto-creating a placeholder.
-`deepr expert brief-handoff` fails closed unless `--authorize-scope` is supplied
-(a host `project_id` never grants authority by itself), filters sources by
-origin, private markers, and `--as-of`, flags `--inapplicable-context` rules,
-keeps `--temp-context` ephemeral (`persisted=false`), surfaces superseded prior
-versions alongside live claims, computes replay-stable `request_digest` values
-across harnesses, and leaves canonical expert memory unchanged. Use
+`deepr expert brief-handoff` requires `--authorize-scope`. The project ID
+alone grants no access. An origin must match a complete, case-sensitive
+origin key or the exact HTTP(S) hostname. A parent domain, path fragment
+or search parameter cannot authorize another host. Choose the smallest
+source set you want the other project to see.
+
+For a repeat visit, take the full lowercase `sha256` from a previously
+authorized `durable_base_expertise.permitted_sources` record. Repeat
+`--source-sha256` for each required source.
+
+```bash
+deepr expert brief-handoff "Archive Specialist" --project-id proj-b --authorize-scope --source-sha256 "$SOURCE_SHA256" --question "Which retry assumptions changed?" --json
+```
+
+Every requested version must still be active, readable, hash-verified and
+within the origin, private marker and observation cutoff (`--as-of`) filters.
+Otherwise the command returns `abstained=true` without a partial handoff.
+`utf8_bytes` and the digest describe retained text with LF line endings.
+An original PDF or other acquired file has its own identity.
+
+Check `source_shas` for all sources linked to a claim or revision. Current
+positions require a matching brief and study. When a new position is
+recorded, Deepr saves the original source digests with it. Handoffs omit
+older revisions that lack these links. A later study can reuse the same
+finding ID for different evidence.
+
+A narrower scope omits general orientation, settled statements, open gaps
+and commentary such as dissent and revision reasons. Those fields lack
+individual source links. Check `scope_audit.unattributed_context_withheld`
+before interpreting a blank field. A brief can list verified sources
+without any transferable claims. A valid hash establishes text identity
+alone. Review the original evidence and disagreements before acting.
+
+Use `--inapplicable-context` to flag exceptions and `--temp-context` for
+ephemeral notes. The command leaves canonical memory unchanged and grants
+no permission to execute tools or publish the result. Use
 `evaluate_returning_vs_fresh_study` in `deepr.experts.cross_project_reuse` to
 compare returning specialists against fresh investigators on valid claims,
 duplication, decision-changing misses, and negative-outcome recall without
