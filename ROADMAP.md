@@ -9,6 +9,25 @@
 > superseded status notes, and archived phase plans live in
 > [docs/roadmap/HISTORY.md](docs/roadmap/HISTORY.md).
 
+## Product direction
+
+Deepr's primary architectural unit is a persistent domain expert agent, not
+a research response or an isolated knowledge graph. The integrated research
+toolkit is one part of a specialist's ability to investigate, reason, develop
+methods, make useful contributions, and learn from experience. The native
+harness, identity and perspective, temporal memory, conversation continuity,
+team collaboration, and host integrations are complementary parts of that
+product.
+
+Sequence work toward a continuing relationship with a capable specialist:
+formation and optional identity, independent inquiry and bounded episodes,
+practical contributions with attributed outcomes, reviewed learning,
+collaboration, and evidence of improvement and transfer. Use the
+[agent maturity definitions](docs/design/level-5-6-expert-maturity.md) as
+capability goals, not attained levels or claims of consciousness. Distinguish
+what is implemented from what is qualified through repeated use; the host
+continues to own general task orchestration and external action authority.
+
 ## Current Status (v2.51.38)
 
 | Scope | Qualified state today | Exact source / evidence | Next gate before promotion |
