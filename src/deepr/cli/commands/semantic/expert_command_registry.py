@@ -37,6 +37,7 @@ from deepr.cli.commands.semantic import expert_memory_card as _expert_memory_car
 from deepr.cli.commands.semantic import expert_memory_status_cmd as _expert_memory_status_cmd  # noqa: F401
 from deepr.cli.commands.semantic import expert_migrate as _expert_migrate  # noqa: F401
 from deepr.cli.commands.semantic import expert_nemalo_cmd as _expert_nemalo_cmd  # noqa: F401
+from deepr.cli.commands.semantic import expert_nemalo_v3_cmd as _expert_nemalo_v3_cmd  # noqa: F401
 from deepr.cli.commands.semantic import expert_okf as _expert_okf  # noqa: F401
 from deepr.cli.commands.semantic import expert_outcomes as _expert_outcomes  # noqa: F401
 from deepr.cli.commands.semantic import expert_perspective as _expert_perspective  # noqa: F401
