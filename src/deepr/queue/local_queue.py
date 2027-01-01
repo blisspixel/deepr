@@ -343,12 +343,62 @@ class SQLiteQueue(QueueBackend):
 
             job_dict = self._job_to_dict(job)
 
-            columns = ", ".join(job_dict.keys())
-            placeholders = ", ".join("?" * len(job_dict))
-
+            # Keep both SQL identifiers and value binding explicitly fixed to
+            # the storage schema. Unknown fields must not become identifiers.
+            values = (
+                job_dict["id"],
+                job_dict["prompt"],
+                job_dict["model"],
+                job_dict["provider"],
+                job_dict["status"],
+                job_dict["priority"],
+                job_dict["submitted_at"],
+                job_dict["started_at"],
+                job_dict["completed_at"],
+                job_dict["documents"],
+                job_dict["enable_web_search"],
+                job_dict["enable_code_interpreter"],
+                job_dict["cost_limit"],
+                job_dict["provider_job_id"],
+                job_dict["worker_id"],
+                job_dict["attempts"],
+                job_dict["last_error"],
+                job_dict["report_paths"],
+                job_dict["cost"],
+                job_dict["tokens_used"],
+                job_dict["tenant_id"],
+                job_dict["workspace_id"],
+                job_dict["submitted_by"],
+                job_dict["tags"],
+                job_dict["callback_url"],
+                job_dict["metadata"],
+                job_dict["auto_routed"],
+                job_dict["routing_decision"],
+                job_dict["batch_id"],
+            )
+            if len(job_dict) != len(values):
+                raise ValueError("Queue storage fields do not match the insert schema")
             cursor.execute(
-                f"INSERT INTO research_queue ({columns}) VALUES ({placeholders})",  # columns from internal _job_to_dict (fixed schema keys); values fully parameterized
-                tuple(job_dict.values()),
+                """
+                INSERT INTO research_queue (
+                    id, prompt, model, provider, status, priority,
+                    submitted_at, started_at, completed_at,
+                    documents, enable_web_search, enable_code_interpreter, cost_limit,
+                    provider_job_id, worker_id, attempts, last_error,
+                    report_paths, cost, tokens_used,
+                    tenant_id, workspace_id, submitted_by, tags, callback_url, metadata,
+                    auto_routed, routing_decision, batch_id
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?, ?,
+                    ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?
+                )
+                """,
+                values,
             )
 
             conn.commit()
