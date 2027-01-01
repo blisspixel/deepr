@@ -154,3 +154,49 @@ class TestDeterminism:
         text = build_notebook(StudyResult(expert_name="Empty"))
         assert "# Empty" in text
         assert "0 finding(s)" in text
+
+
+class TestLexicalPresentation:
+    def test_mixed_lexical_metadata_and_legacy_unknown(self):
+        first = _finding()
+        first.anchor_diagnostics = [
+            {"status": "matched", "matches": [{"kind": "legacy_prefix_only"}, {"kind": "literal"}]},
+            {"status": "matched", "matches": [{"kind": "nfc_equivalent"}]},
+            {"status": "matched", "matches": [{"kind": "normalized"}]},
+            {"status": "matched", "matches": [{"kind": "nfc_normalized"}]},
+            {"status": "matched", "matches": [{"kind": "legacy_prefix_only"}]},
+            {"status": "absent", "matches": []},
+            {"status": "too_short", "matches": []},
+            {"status": "matched", "matches": [{"kind": "unknown"}]},
+        ]
+        text = build_notebook(_result([first, _finding()]))
+        assert "literal: 1, NFC equivalent: 1, normalized: 1, NFC + normalized: 1, prefix only: 1" in text
+        assert "absent: 1, too short: 1, unclassified: 1" in text
+        assert "diagnostics unavailable for 1/2 finding(s)" in text
+        assert "Semantic status: unknown" in text
+        assert "Legacy lexical excerpt matches" in text
+        assert "unavailable for 1/1 finding(s); no detailed lexical record" in text
+
+    def test_nfc_only_does_not_become_no_quote_claim(self):
+        finding = _finding(grounded=False)
+        finding.anchor_diagnostics = [{"status": "matched", "matches": [{"kind": "nfc_equivalent"}]}]
+        text = build_notebook(_result([finding]))
+        assert "NFC equivalent: 1" in text
+        assert "0 with at least one legacy lexical hit" in text
+        assert "no legacy lexical hit" in text
+        assert "Semantic status: unknown" in text
+
+    def test_cli_summary_keeps_legacy_count_and_unknown(self, monkeypatch):
+        from deepr.cli.commands.semantic import expert_study_render
+
+        finding = _finding()
+        finding.anchor_diagnostics = [{"status": "matched", "matches": [{"kind": "legacy_prefix_only"}]}]
+        seen = {}
+        monkeypatch.setattr(expert_study_render, "print_key_value", lambda label, value: seen.update({label: value}))
+        monkeypatch.setattr(expert_study_render, "print_companion", lambda *args, **kwargs: None)
+        expert_study_render._render_study_summary(_result([finding, _finding()]))
+        assert seen["Findings with legacy lexical hits"] == "2"
+        assert "prefix only: 1" in seen["Recorded lexical diagnostics"]
+        assert "diagnostics unavailable for 1/2 finding(s)" in seen["Recorded lexical diagnostics"]
+        assert seen["Semantic status"].startswith("Unknown")
+        assert seen["Legacy lexical hits in 2+ sources"] == "0"

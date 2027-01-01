@@ -452,7 +452,31 @@ class TestRunStudy:
             ),
             lens_keys=["failure"],
         )
-        assert any("not found in the retained corpus" in limit for limit in result.limitations)
+        assert any("no legacy lexical hit" in limit for limit in result.limitations)
+        assert any("existing v1 acceptance gate" in limit for limit in result.limitations)
+        assert result.exit_code == 2
+
+    @pytest.mark.asyncio
+    async def test_nfc_only_observation_does_not_change_legacy_acceptance_gate(self, tmp_path):
+        import unicodedata
+
+        phrase = "κατὰ παντὸς κατηγορεῖσθαι"
+        corpus = CorpusStore("Greek test", storage_dir=tmp_path / "greek")
+        corpus.add(unicodedata.normalize("NFD", phrase), origin_key="test:greek")
+        progress = []
+        result = await run_study(
+            expert_name="E",
+            corpus=corpus,
+            completion=_completion_returning({"concepts": [{"mechanism": "example", "anchors": [phrase]}]}),
+            lens_keys=["mechanism"],
+            on_progress=progress.append,
+        )
+        finding = result.findings[0]
+        assert finding.anchor_diagnostics[0]["matches"][0]["kind"] == "nfc_equivalent"
+        assert not finding.is_grounded
+        assert result.exit_code == 2
+        assert any("legacy lexical hit" in limit for limit in result.limitations)
+        assert any("0 with legacy lexical hits" in line for line in progress)
 
     @pytest.mark.asyncio
     async def test_study_never_reads_the_belief_store(self, corpus):
