@@ -24,8 +24,12 @@ $0. One model call on local or prepaid plan.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import os
+import stat
 import sys
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -39,14 +43,18 @@ from deepr.cli.validation import ExpertNotFound
 from deepr.experts.expert_layout import attend_path, evidence_graph_in, hold_current_path, part_in, self_path
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.research_practice import (
+    PracticeHeld,
     ResearchPractice,
     apply_practice_update,
     build_practice_prompt,
     open_pursuits,
+    practice_sha,
     render_practice,
+    strict_practice_snapshot,
     update_watches,
+    validate_practice_reply,
 )
-from deepr.utils.atomic_io import atomic_write_json
+from deepr.utils.atomic_io import atomic_write_bytes, atomic_write_text
 
 _MAX_MATERIAL_CHARS = 40_000
 
@@ -59,83 +67,372 @@ def canonical_practice_path(expert_name: str) -> Path:
 def _load_profile(name: str) -> Any:
     from deepr.experts.profile import ExpertStore
 
-    profile = ExpertStore().load(name)
+    profile = ExpertStore(create=False).load(name, persist_migration=False)
     if not profile:
         raise ExpertNotFound(name)
     return profile
 
 
-def _read_json(path: Path) -> dict[str, Any]:
+_MAX_SNAPSHOT_BYTES = 8 << 20
+# Bound the support-path expansion independently of input size: a compact
+# bipartite graph can otherwise expand into millions of path triples.
+_MAX_WATCH_SUPPORT_PATHS = 100_000
+
+
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise PracticeHeld("duplicate_snapshot_key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(value: str) -> Any:
+    raise PracticeHeld("nonfinite_snapshot")
+
+
+def _snapshot(path: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """Bounded exact byte snapshot. Missing is distinct from unreadable/corrupt."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, TypeError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        initial = path.lstat()
+    except FileNotFoundError:
+        return None, None
+    except OSError as exc:
+        raise PracticeHeld("unreadable_snapshot") from exc
+    try:
+        if not stat.S_ISREG(initial.st_mode) or initial.st_size > _MAX_SNAPSHOT_BYTES:
+            raise PracticeHeld("unsafe_snapshot_file")
+        fd = os.open(
+            path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+        )
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+
+            def identity(st: os.stat_result) -> tuple[int, ...]:
+                return st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+            if identity(before) != identity(initial):
+                raise PracticeHeld("snapshot_changed")
+            raw = stream.read(_MAX_SNAPSHOT_BYTES + 1)
+            if (
+                len(raw) != before.st_size
+                or len(raw) > _MAX_SNAPSHOT_BYTES
+                or (
+                    identity(os.fstat(stream.fileno())) != identity(before)
+                    or identity(path.lstat()) != identity(before)
+                )
+            ):
+                raise PracticeHeld("snapshot_changed")
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_pairs, parse_constant=_reject_constant)
+        if type(data) is not dict:
+            raise PracticeHeld("snapshot_not_object")
+        practice_sha(data)
+        return data, hashlib.sha256(raw).hexdigest()
+    except (OSError, ValueError, RecursionError) as exc:
+        raise PracticeHeld("unreadable_or_changed_snapshot") from exc
 
 
-def _load_practice(expert_name: str) -> ResearchPractice:
-    stored = _read_json(canonical_practice_path(expert_name))
-    if not stored:
-        return ResearchPractice(expert_name=expert_name)
-    return ResearchPractice.from_dict(stored)
+def _load_practice(expert_name: str) -> tuple[ResearchPractice, str | None]:
+    stored, digest = _snapshot(canonical_practice_path(expert_name))
+    if stored is None:
+        return ResearchPractice(expert_name=expert_name), digest
+    return strict_practice_snapshot(stored, expert_name), digest
 
 
-def _seed_from_artifacts(practice: ResearchPractice, expert_name: str, *, at: str) -> None:
-    """Fold in the questions and sources the expert has already produced.
+def _profile_from_snapshot(data: dict[str, Any]) -> Any:
+    from deepr.experts.profile import ExpertProfile
+    from deepr.experts.profile_store import migrate_profile_data
 
-    Both halves already exist and neither fed anything: a viva names exactly
-    what the expert could not answer but material exists to answer, and the
-    evidence graph knows which publishers the positions rest on. Until now the
-    first was a list in a file and the second was recomputed for a report.
-    """
+    return ExpertProfile.from_dict(migrate_profile_data(dict(data)))
+
+
+def _capture_inputs(
+    expert_name: str,
+) -> tuple[dict[str, dict[str, Any] | None], dict[str, str | None], str, str, str | None]:
+    from deepr.experts.brief import render_brief
+    from deepr.experts.brief_contracts import ExpertBrief
+    from deepr.experts.evidence_graph import EVIDENCE_GRAPH_SCHEMA_VERSION
+    from deepr.experts.expert_profile_card import PROFILE_SCHEMA_VERSION
+    from deepr.experts.viva import VIVA_SCHEMA_VERSION
+
     directory = canonical_expert_dir(expert_name)
+    paths = {
+        "profile": directory / "profile.json",
+        "viva": part_in(directory, "met_examination"),
+        "card": self_path(expert_name),
+        "graph": evidence_graph_in(directory),
+        "brief": hold_current_path(expert_name),
+    }
+    captured = {key: _snapshot(path) for key, path in paths.items()}
+    data = {key: value[0] for key, value in captured.items()}
+    hashes = {key: value[1] for key, value in captured.items()}
+    if data["brief"] is None:
+        _refuse_if_practice_blocked(expert_name, None)
+        raise PracticeHeld("brief_unavailable")
+    if data["profile"] is None or data["profile"].get("name") != expert_name:
+        raise PracticeHeld("profile_unavailable_or_identity_mismatch")
+    positions = data["brief"].get("positions", [])
+    if type(positions) is not list or any(
+        type(row) is not dict
+        or type(row.get("question")) is not str
+        or type(row.get("supported_by")) is not list
+        or any(type(ref) is not str or not ref.strip() for ref in row["supported_by"])
+        for row in positions
+    ):
+        raise PracticeHeld("invalid_brief_positions")
+    _refuse_if_practice_blocked(expert_name, data["brief"])
+    brief = ExpertBrief.from_dict(data["brief"])
+    if brief.expert_name != expert_name:
+        raise PracticeHeld("brief_identity_mismatch")
+    material = render_brief(brief)[:_MAX_MATERIAL_CHARS]
+    material_sha = hashlib.sha256(material.encode("utf-8")).hexdigest()
+    card = data["card"] or {}
+    graph = data["graph"] or {}
+    viva = data["viva"] or {}
+    # A present artifact must identify this expert and its relevant fields.
+    # Earlier schema-less artifacts are recognized only with those same fields.
+    for key, identity, schema, required in (
+        ("card", "expert_name", PROFILE_SCHEMA_VERSION, ("open_questions",)),
+        ("viva", "expert", VIVA_SCHEMA_VERSION, ("reading_queue",)),
+        ("graph", "expert", EVIDENCE_GRAPH_SCHEMA_VERSION, ("load_bearing_sources", "nodes", "edges")),
+    ):
+        blob = data[key]
+        if blob is not None and (
+            blob.get(identity) != expert_name
+            or blob.get("schema_version", schema) != schema
+            or any(field not in blob for field in required)
+        ):
+            raise PracticeHeld("optional_artifact_identity_or_schema")
+    # Stable delivered material and relevant evidence, not graph timestamps.
+    graph_rows = graph.get("load_bearing_sources", [])
+    if type(graph_rows) is not list or any(
+        type(row) is not dict
+        or type(row.get("source")) is not str
+        or not row["source"].strip()
+        or type(row.get("positions")) is not int
+        or row["positions"] <= 0
+        for row in graph_rows
+    ):
+        raise PracticeHeld("invalid_graph_watch_rows")
+    for value in (viva.get("reading_queue", []), card.get("open_questions", [])):
+        if type(value) is not list or any(type(question) is not str for question in value):
+            raise PracticeHeld("invalid_agenda_source")
+    for key in ("chosen_name", "standpoint"):
+        if key in card and type(card[key]) is not str:
+            raise PracticeHeld("invalid_identity_card")
+    nodes = graph.get("nodes", [])
+    edges = graph.get("edges", [])
+    if (
+        type(nodes) is not list
+        or type(edges) is not list
+        or any(
+            type(row) is not dict or any(type(row.get(k)) is not str or not row[k] for k in ("id", "kind", "label"))
+            for row in nodes
+        )
+        or any(
+            type(row) is not dict or any(type(row.get(k)) is not str or not row[k] for k in ("from", "to", "kind"))
+            for row in edges
+        )
+    ):
+        raise PracticeHeld("invalid_graph_structure")
+    node_ids = {row["id"] for row in nodes}
+    if len(node_ids) != len(nodes) or any(row["from"] not in node_ids or row["to"] not in node_ids for row in edges):
+        raise PracticeHeld("ambiguous_graph_structure")
+    watch_sha, watch_rows = (
+        _qualified_watch_projection(graph, data["brief"]) if data["graph"] is not None else (None, [])
+    )
+    # The selected derived watch rows are transient, never part of the raw receipt.
+    data["watch_projection"] = {"rows": watch_rows} if watch_sha is not None else None
+    graph_revision = practice_sha(
+        [
+            data["graph"] is not None,
+            sorted(practice_sha({k: v for k, v in row.items() if k != "first_seen"}) for row in nodes),
+            sorted(practice_sha(row) for row in edges),
+        ]
+    )
+    input_sha = practice_sha(
+        [
+            material_sha,
+            graph_revision,
+            watch_sha,
+            viva.get("reading_queue", []),
+            card.get("open_questions", []),
+            card.get("chosen_name", ""),
+            card.get("standpoint", ""),
+            data["viva"] is not None,
+            data["card"] is not None,
+        ]
+    )
+    return data, hashes, material, input_sha, watch_sha
 
-    viva = _read_json(part_in(directory, "met_examination"))
+
+def _qualified_watch_projection(
+    graph: dict[str, Any],
+    brief: dict[str, Any],
+) -> tuple[str | None, list[tuple[str, int]]]:
+    """Measure only current position-to-source paths, not a cached top-five tie order.
+
+    A stale projection or ambiguous source labels defer watch updates while the
+    captured brief may still inform a draft practice episode. No additional
+    quiet round is credited to a prose-only rewrite, a timestamp or a replay.
+    """
+    from collections import Counter
+
+    from deepr.experts.record_identity import position_thread_id
+
+    def bounded_id(value: Any) -> bool:
+        # Canonical thread/position IDs, historical lens-ordinal IDs and
+        # corpus SHA-256 all fit; exclude control/Unicode and huge repeats.
+        # Printable ASCII has a bounded JSON representation (max 2x).
+        return type(value) is str and 0 < len(value) <= 128 and all("!" <= char <= "~" for char in value)
+
+    if any(not bounded_id(row["id"]) for row in graph["nodes"]) or any(
+        not bounded_id(row["from"]) or not bounded_id(row["to"]) for row in graph["edges"]
+    ):
+        raise PracticeHeld("invalid_graph_id")
+    by_id = {row["id"]: row for row in graph["nodes"]}
+    kinds = {"position", "finding", "source"}
+    if any(row["kind"] not in kinds for row in by_id.values()):
+        raise PracticeHeld("invalid_graph_node_kind")
+    edge_keys = {(row["from"], row["to"], row["kind"]) for row in graph["edges"]}
+    if len(edge_keys) != len(graph["edges"]) or any(
+        (by_id[src]["kind"], by_id[dst]["kind"], kind)
+        not in {("position", "finding", "rests_on"), ("finding", "source", "anchored_in")}
+        for src, dst, kind in edge_keys
+    ):
+        raise PracticeHeld("invalid_graph_edges")
+    positions = {key: row for key, row in by_id.items() if row["kind"] == "position"}
+    findings = {key for key, row in by_id.items() if row["kind"] == "finding"}
+    sources = {key: row for key, row in by_id.items() if row["kind"] == "source"}
+
+    reaches: dict[str, set[str]] = {key: set() for key in positions}
+    anchored: dict[str, set[str]] = {key: set() for key in findings}
+    for src, dst, kind in edge_keys:
+        (reaches if kind == "rests_on" else anchored)[src].add(dst)
+    path_count = 0
+    for refs in reaches.values():
+        for ref in refs:
+            path_count += len(anchored[ref])
+            if path_count > _MAX_WATCH_SUPPORT_PATHS:
+                raise PracticeHeld("watch_support_path_limit")
+    counts: Counter[str] = Counter()
+    paths: list[tuple[str, str, str]] = []
+    for pos, refs in reaches.items():
+        touched: set[str] = set()
+        for ref in refs:
+            for source in anchored[ref]:
+                paths.append((pos, ref, source))
+                touched.add(source)
+        counts.update(touched)
+
+    # Validate membership/counts and the top-five count boundary, not the
+    # producer's arbitrary order among equal counts (Counter.most_common).
+    cached = Counter((row["source"], row["positions"]) for row in graph["load_bearing_sources"])
+    possible = Counter((sources[key]["label"], count) for key, count in counts.items())
+    expected_counts = sorted(counts.values(), reverse=True)[:5]
+    if (
+        cached - possible
+        or sorted((row["positions"] for row in graph["load_bearing_sources"]), reverse=True) != expected_counts
+    ):
+        raise PracticeHeld("graph_counts_do_not_match_evidence")
+
+    # Canonical build_graph derives position IDs from question and copies
+    # stance, likelihood, confidence and support edges. Require that exact
+    # projection; missing cited findings or old positions cannot age watches.
+    expected_positions = {}
+    for pos in brief.get("positions", []):
+        question = pos["question"]
+        if not question.strip():
+            return None, []
+        key = position_thread_id(question)
+        if key in expected_positions:
+            return None, []
+        expected_positions[key] = pos
+    if set(expected_positions) != set(positions):
+        return None, []
+    for key, pos in expected_positions.items():
+        row = positions[key]
+        if row["label"] != pos["question"] or any(
+            type(pos.get(field, "")) is not str or row.get(field) != pos.get(field, "")
+            for field in ("stance", "likelihood", "confidence")
+        ):
+            return None, []
+        refs = pos["supported_by"]
+        if len(set(refs)) != len(refs) or set(refs) - findings or reaches[key] != set(refs):
+            return None, []
+
+    # The existing Watch.origin stores a display label, not a source ID.
+    # Do not merge distinct source identities with the same label or infer
+    # which old watch they meant. Defer this graph's watch round explicitly.
+    labels = [row["label"] for row in sources.values()]
+    if len(set(labels)) != len(labels):
+        return None, []
+    selected = sorted(counts, key=lambda key: (-counts[key], key))[:5]
+    rows = [(sources[key]["label"], counts[key]) for key in selected]
+    # Only actual support-path revisions count as a quiet round. Label,
+    # stance or graph timestamp rewrites alone do not create a new round.
+    revision = practice_sha(["qualified-watch-support-v1", sorted(paths)])
+    return revision, rows
+
+
+def _seed_from_artifacts(
+    practice: ResearchPractice, data: dict[str, dict[str, Any] | None], *, at: str, watch_sha: str | None
+) -> None:
+    viva, card = data["viva"] or {}, data["card"] or {}
     open_pursuits(
         practice,
-        [str(q) for q in (viva.get("reading_queue") or [])],
+        viva.get("reading_queue", []),
         origin="viva",
         at=at,
         why="an examiner found this answerable and I could not answer it",
     )
-
-    profile = _read_json(part_in(directory, "self"))
     open_pursuits(
         practice,
-        [str(q) for q in (profile.get("open_questions") or [])],
+        card.get("open_questions", []),
         origin="profile",
         at=at,
         why="I named this as something I am still working on",
     )
+    projection = data["watch_projection"]
+    if (
+        watch_sha is not None
+        and projection is not None
+        and not any(episode["watch_sha"] == watch_sha for episode in practice.episodes)
+    ):
+        update_watches(practice, projection["rows"], at=at, material_sha=watch_sha)
 
-    graph = _read_json(evidence_graph_in(directory))
-    load_bearing = [
-        (str(row.get("source") or ""), int(row.get("positions") or 0))
-        for row in (graph.get("load_bearing_sources") or [])
-        if isinstance(row, dict)
-    ]
-    update_watches(practice, load_bearing, at=at)
+
+def _practice_decisions_sha(practice: ResearchPractice) -> str:
+    state = practice.to_dict()
+    return practice_sha([state[key] for key in ("pursuits", "watches", "interests", "dropped_watches")])
 
 
-def _material(expert_name: str) -> str:
-    """What the expert has read since, for reviewing its own questions against."""
-    from deepr.experts.brief import render_brief
-    from deepr.experts.consult_context import load_brief
+def _check_markdown_target(path: Path) -> None:
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise PracticeHeld("unsafe_markdown_target")
+    except FileNotFoundError:
+        pass
 
-    brief = load_brief(hold_current_path(expert_name))
-    if brief is None:
-        return ""
-    return render_brief(brief)[:_MAX_MATERIAL_CHARS]
+
+async def _await_completion(awaitable: Awaitable[str]) -> str:
+    """Bridge the backend's Awaitable contract to asyncio.run's Coroutine."""
+    return await awaitable
 
 
 def _parse_json(text: str) -> dict[str, Any]:
-    candidate = (text or "").strip()
+    if not isinstance(text, str):
+        return {}
+    candidate = text.strip()
     start, end = candidate.find("{"), candidate.rfind("}")
     if start != -1 and end > start:
         candidate = candidate[start : end + 1]
     try:
-        parsed = json.loads(candidate)
-    except (ValueError, TypeError):
+        if len(candidate.encode("utf-8")) > _MAX_SNAPSHOT_BYTES:
+            return {}
+        parsed = json.loads(candidate, object_pairs_hook=_unique_pairs, parse_constant=_reject_constant)
+    except (ValueError, TypeError, RecursionError):
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -151,7 +448,9 @@ def _render(practice: ResearchPractice, changed: dict[str, int], *, path: Path, 
     if any(changed.values()):
         print_key_value(
             "This round",
-            f"{changed['answered']} answered, {changed['abandoned']} abandoned, {changed['opened']} opened",
+            f"{changed.get('proposed_answers', 0)} proposed answers (unreviewed), "
+            f"{changed['abandoned']} abandoned, {changed['opened']} opened, "
+            f"{changed.get('interests_changed', 0)} interest agenda revision(s)",
         )
 
     if not practice.is_practising:
@@ -171,17 +470,15 @@ def _render(practice: ResearchPractice, changed: dict[str, int], *, path: Path, 
 
 
 def _show_practice(profile: Any, path: Path, *, as_json: bool) -> None:
-    if not path.exists():
-        click.echo(f"{profile.name} has no research practice recorded yet.", err=True)
+    try:
+        stored, _digest = _snapshot(path)
+        if stored is None:
+            click.echo(f"{profile.name} has no research practice recorded yet.", err=True)
+            sys.exit(2)
+        practice = strict_practice_snapshot(stored, profile.name)
+    except PracticeHeld:
+        click.echo("Error: existing practice is unreadable or invalid; nothing was changed.", err=True)
         sys.exit(2)
-    stored = _read_json(path)
-    if not stored:
-        click.echo(
-            f"Error: {profile.name}'s practice file exists but is unreadable, so nothing was shown.",
-            err=True,
-        )
-        sys.exit(2)
-    practice = ResearchPractice.from_dict(stored)
     if as_json:
         click.echo(json.dumps(practice.to_dict(), indent=2))
         return
@@ -189,17 +486,15 @@ def _show_practice(profile: Any, path: Path, *, as_json: bool) -> None:
     _render(practice, {"answered": 0, "abandoned": 0, "opened": 0}, path=path, wrote=False)
 
 
-def _refuse_if_practice_blocked(expert_name: str) -> None:
-    from deepr.experts.consult_context import load_brief
+def _refuse_if_practice_blocked(expert_name: str, brief: dict[str, Any] | None) -> None:
     from deepr.experts.stage_contract import STAGE_PRACTICE, evaluate_stage, get_stage
 
-    brief = load_brief(hold_current_path(expert_name))
     practice_stage = get_stage(STAGE_PRACTICE)
     if practice_stage is None:
         return
     state = evaluate_stage(
         practice_stage,
-        {"hold/current.json": brief.to_dict() if brief is not None else None},
+        {"hold/current.json": brief},
     )
     if not state.blockers:
         return
@@ -235,7 +530,7 @@ def expert_practice(
 
     Sources it follows are measured from which publishers its positions rest
     on, so they cannot be argued for. Everything else is the expert's own
-    call: which questions its recent reading has answered, which turned out to
+    call: which questions its recent reading suggests answers for, which turned out to
     be the wrong question, what it wants to know next, and where to go deep.
 
     The result is what an acquisition pass should read next - a question is a
@@ -253,12 +548,35 @@ def expert_practice(
         _show_practice(profile, path, as_json=as_json)
         return
 
-    _refuse_if_practice_blocked(profile.name)
-
     at = datetime.now(UTC).isoformat()
-    practice = _load_practice(profile.name)
-    _seed_from_artifacts(practice, profile.name, at=at)
-    changed = {"answered": 0, "abandoned": 0, "opened": 0}
+    try:
+        practice, prior_sha = _load_practice(profile.name)
+        data, input_hashes, material, input_sha, watch_sha = _capture_inputs(profile.name)
+        if any(episode["input_sha"] == input_sha for episode in practice.episodes):
+            if as_json:
+                click.echo(json.dumps({**practice.to_dict(), "practice_update_status": "no_new_material"}, indent=2))
+            else:
+                click.echo("No new material for this practice; no model call or write.")
+            return
+        if len(practice.episodes) >= 512:
+            raise PracticeHeld("practice_episode_history_full")
+        profile_data = data["profile"]
+        if profile_data is None:
+            raise PracticeHeld("profile_unavailable")
+        profile = _profile_from_snapshot(profile_data)
+        markdown_path = path.with_suffix(".md")
+        if write_markdown:
+            _check_markdown_target(markdown_path)
+        before_state = _practice_decisions_sha(practice)
+        _seed_from_artifacts(practice, data, at=at, watch_sha=watch_sha)
+        seeded_changed = _practice_decisions_sha(practice) != before_state
+    except (PracticeHeld, OSError, ValueError, TypeError, KeyError):
+        click.echo(
+            "Error: practice inputs or prior state are unreadable, invalid, or full; nothing was changed.", err=True
+        )
+        sys.exit(2)
+    changed = {"answered": 0, "abandoned": 0, "opened": 0, "proposed_answers": 0}
+    committed = False
 
     try:
         backend = build_study_backend(profile=profile, local=local, plan=plan, plan_model=plan_model, model=model)
@@ -270,17 +588,17 @@ def expert_practice(
         print_header(f"Practice: {profile.name}")
         print_key_value("Capacity", backend.cost_note)
 
-    card = _read_json(self_path(profile.name))
+    card = data["card"] or {}
     prompt = build_practice_prompt(
         expert_name=str(card.get("chosen_name") or profile.name),
         standpoint=str(card.get("standpoint") or ""),
         practice=practice,
-        material=_material(profile.name),
+        material=material,
     )
     try:
-        raw = asyncio.run(backend.completion(prompt))
+        raw: str = asyncio.run(_await_completion(backend.completion(prompt)))
     except Exception as exc:
-        click.echo(f"Error: the model call failed: {type(exc).__name__}: {exc}", err=True)
+        click.echo(f"Error: the model call failed: {type(exc).__name__}", err=True)
         sys.exit(2)
 
     parsed = _parse_json(raw)
@@ -291,13 +609,75 @@ def expert_practice(
         )
         sys.exit(2)
 
-    changed = apply_practice_update(practice, parsed, at=at)
+    try:
+        validate_practice_reply(parsed)
+        before_model = _practice_decisions_sha(practice)
+        before_interests = practice_sha(practice.to_dict()["interests"])
+        material_sha = hashlib.sha256(material.encode("utf-8")).hexdigest()
+        changed = apply_practice_update(practice, parsed, at=at, material_sha=material_sha)
+        model_changed = _practice_decisions_sha(practice) != before_model
+        changed["interests_changed"] = int(practice_sha(practice.to_dict()["interests"]) != before_interests)
+        practice.episodes.append(
+            {
+                "input_sha": input_sha,
+                "prior_sha": prior_sha,
+                "prompt_sha": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                "response_sha": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+                "watch_sha": watch_sha,
+                "artifact_hashes": input_hashes,
+                "watch_status": (
+                    "qualified"
+                    if watch_sha is not None
+                    else "absent"
+                    if data["graph"] is None
+                    else "deferred_unqualified"
+                ),
+                "material_sha": material_sha,
+                "material_chars": len(material),
+                "at": at,
+                "status": "practice_changed" if seeded_changed or model_changed else "no_change",
+                "changes": changed,
+                "seeded_changed": seeded_changed,
+                "model_changed": model_changed,
+            }
+        )
+        payload = practice.to_dict()
+        strict_practice_snapshot(payload, profile.name)
+        encoded = json.dumps(payload, indent=2, allow_nan=False).encode("utf-8")
+        if len(encoded) > _MAX_SNAPSHOT_BYTES:
+            raise PracticeHeld("practice_output_size")
+        from deepr.experts.loop_lock import expert_verb_lock
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(path, practice.to_dict(), fsync=True)
-
-    if write_markdown:
-        path.with_suffix(".md").write_text(render_practice(practice), encoding="utf-8")
+        # Short lock only for cooperating practice writers. No lock/model
+        # lease is held across backend dispatch. A stale response is not applied.
+        with expert_verb_lock(profile.name, "practice") as acquired:
+            if not acquired:
+                raise PracticeHeld("practice_writer_busy")
+            _current, current_sha = _load_practice(profile.name)
+            _latest, latest_hashes, _text, _input, _watch = _capture_inputs(profile.name)
+            if current_sha != prior_sha or latest_hashes != input_hashes:
+                raise PracticeHeld("practice_or_inputs_changed")
+            if write_markdown:
+                _check_markdown_target(markdown_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(path, encoded, fsync=True)
+            committed = True
+            stored, stored_sha = _snapshot(path)
+            if stored_sha != hashlib.sha256(encoded).hexdigest() or stored is None:
+                raise PracticeHeld("practice_readback_mismatch")
+            strict_practice_snapshot(stored, profile.name)
+            if write_markdown:
+                atomic_write_text(markdown_path, render_practice(practice), fsync=True)
+    except (PracticeHeld, OSError, ValueError, TypeError, KeyError):
+        if committed:
+            click.echo(
+                "Error: practice JSON was committed; readback or Markdown failed. Inspect before retrying.", err=True
+            )
+        else:
+            click.echo(
+                "Error: practice update held; no verified new practice result. Inspect state before retrying.", err=True
+            )
+        sys.exit(2)
 
     if as_json:
         click.echo(json.dumps(practice.to_dict(), indent=2))

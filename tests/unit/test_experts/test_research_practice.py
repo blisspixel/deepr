@@ -6,12 +6,15 @@ the model's. Letting a model rank sources would reintroduce exactly the
 guessing that measuring them replaced.
 """
 
+import pytest
+
 from deepr.experts.research_practice import (
     DEPTH_DEEPENING,
     DEPTH_MAINTAINING,
     PURSUIT_ABANDONED,
     PURSUIT_ANSWERED,
     Interest,
+    PracticeHeld,
     Pursuit,
     ResearchPractice,
     Watch,
@@ -21,7 +24,9 @@ from deepr.experts.research_practice import (
     render_practice,
     resolve_pursuit,
     set_interests,
+    strict_practice_snapshot,
     update_watches,
+    validate_practice_reply,
 )
 
 AT = "2026-08-09T00:00:00+00:00"
@@ -192,12 +197,13 @@ class TestTheAgenticHalf:
             at=AT,
         )
 
-        assert changed == {"answered": 1, "abandoned": 1, "opened": 1}
-        assert [p.question for p in practice.live_pursuits] == ["a fresh one"]
+        assert changed == {"answered": 0, "abandoned": 1, "opened": 1, "proposed_answers": 1}
+        assert [p.question for p in practice.live_pursuits] == ["settled one", "a fresh one"]
+        assert practice.pursuits[0].proposed_answers[0]["resolution"] == "the 2026 study"
         assert practice.deepening[0].area == "verification"
 
-    def test_a_question_answered_then_reasked_does_not_reopen(self):
-        """Resolutions apply before new pursuits, so the rephrase deduplicates."""
+    def test_a_question_with_proposed_answer_then_reasked_does_not_duplicate(self):
+        """A self-reported answer remains a proposal; rephrase deduplicates."""
         practice = _practice()
         open_pursuits(practice, ["Does X scale?"], origin="viva", at=AT)
 
@@ -211,14 +217,15 @@ class TestTheAgenticHalf:
         )
 
         assert len(practice.pursuits) == 1
-        assert practice.pursuits[0].status == PURSUIT_ANSWERED
+        assert practice.pursuits[0].is_live
+        assert len(practice.pursuits[0].proposed_answers) == 1
 
     def test_junk_in_the_reply_does_not_corrupt_the_practice(self):
         practice = _practice()
         changed = apply_practice_update(
             practice, {"reviewed": ["nope", {}], "new_pursuits": [None, {"question": "  "}]}, at=AT
         )
-        assert changed == {"answered": 0, "abandoned": 0, "opened": 0}
+        assert changed == {"answered": 0, "abandoned": 0, "opened": 0, "proposed_answers": 0}
         assert practice.pursuits == []
 
     def test_an_abandon_with_no_reason_still_records_that_it_was_abandoned(self):
@@ -303,3 +310,85 @@ class TestAWatchNeverLeavesSilently:
         update_watches(practice, [(f"pub{i}", 100 - i) for i in range(15)], at=self._AT)
         restored = ResearchPractice.from_dict(practice.to_dict())
         assert len(restored.dropped_watches) == 3
+
+
+def test_blank_and_replayed_proposed_answer_cannot_settle():
+    practice = _practice(pursuits=[Pursuit(question="Q")])
+    assert not resolve_pursuit(practice, "Q", resolution="", at=AT)
+    blank = {
+        "reviewed": [{"question": "Q", "verdict": "answered", "resolution": ""}],
+        "new_pursuits": [],
+        "interests": [],
+    }
+    with pytest.raises(PracticeHeld, match="blank_answer"):
+        validate_practice_reply(blank)
+    assert apply_practice_update(practice, blank, at=AT)["proposed_answers"] == 0
+    blank["reviewed"][0]["resolution"] = "A proposed interpretation."
+    assert apply_practice_update(practice, blank, at=AT, material_sha="a" * 64)["proposed_answers"] == 1
+    assert apply_practice_update(practice, blank, at=AT, material_sha="a" * 64)["proposed_answers"] == 0
+    assert practice.pursuits[0].is_live
+    restored = strict_practice_snapshot(practice.to_dict(), "E")
+    assert restored.pursuits[0].proposed_answers == practice.pursuits[0].proposed_answers
+
+
+def test_watch_ages_only_on_distinct_material():
+    practice = _practice()
+    update_watches(practice, [("source", 1)], at=AT, material_sha="a" * 64)
+    for _ in range(3):
+        update_watches(practice, [], at=AT, material_sha="b" * 64)
+    assert practice.watches[0].quiet_rounds == 1
+    update_watches(practice, [], at=AT, material_sha="c" * 64)
+    update_watches(practice, [], at=AT, material_sha="d" * 64)
+    assert practice.watches == []
+
+
+def test_legacy_answer_remains_historical_not_rewritten():
+    raw = {"expert": "E", "pursuits": [{"question": "Q", "status": "answered", "resolution": "legacy"}]}
+    practice = strict_practice_snapshot(raw, "E")
+    assert practice.pursuits[0].status == PURSUIT_ANSWERED
+    assert "Historical reported answers" in render_practice(practice)
+    assert practice.pursuits[0].proposed_answers == []
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"expert": "Other"},
+        {"expert": "E", "schema_version": "unknown"},
+        {"expert": "E", "pursuits": [{"question": "Q", "status": "invalid"}]},
+        {"expert": "E", "watches": [{"origin": "x", "quiet_rounds": True}]},
+        {"expert": "E", "pursuits": [{"question": "Q"}, {"question": "q"}]},
+    ],
+)
+def test_strict_native_snapshot_refuses_corruption(raw):
+    with pytest.raises(PracticeHeld):
+        strict_practice_snapshot(raw, "E")
+
+
+def test_qualified_watch_receipt_requires_graph_digest():
+    digest = "a" * 64
+    payload = _practice().to_dict()
+    receipt = {
+        "input_sha": digest,
+        "prior_sha": None,
+        "prompt_sha": digest,
+        "response_sha": digest,
+        "watch_sha": digest,
+        "material_sha": digest,
+        "material_chars": 1,
+        "artifact_hashes": {"profile": digest, "brief": digest, "graph": digest, "viva": None, "card": None},
+        "at": AT,
+        "status": "no_change",
+        "watch_status": "qualified",
+        "changes": {"answered": 0, "abandoned": 0, "opened": 0, "proposed_answers": 0, "interests_changed": 0},
+        "seeded_changed": False,
+        "model_changed": False,
+    }
+    payload["episodes"] = [receipt]
+    assert strict_practice_snapshot(payload, "E").episodes == [receipt]
+    receipt["artifact_hashes"]["graph"] = None
+    with pytest.raises(PracticeHeld, match="qualified_watch_without_graph"):
+        strict_practice_snapshot(payload, "E")
+    receipt["watch_sha"] = None
+    receipt["watch_status"] = "absent"
+    assert strict_practice_snapshot(payload, "E").episodes == [receipt]
