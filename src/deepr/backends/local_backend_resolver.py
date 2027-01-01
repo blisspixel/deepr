@@ -15,6 +15,7 @@ from typing import Any
 
 from deepr.backends.llama_cpp import LlamaCppBackend, validate_native_reasoning_budget
 from deepr.backends.llama_cpp_admission import (
+    DEFAULT_LLAMA_CPP_TIMEOUT_S,
     LlamaCppAdmissionError,
     LlamaCppLaunchReceipt,
     ProcessVerifier,
@@ -167,7 +168,7 @@ def resolve_llama_cpp_runtime(
         process_verifier=process_verifier,
         transport=transport,
         ledger=ledger,
-        **({"timeout": float(timeout_seconds)} if timeout_seconds is not None else {}),
+        timeout=float(timeout_seconds) if timeout_seconds is not None else DEFAULT_LLAMA_CPP_TIMEOUT_S,
     )
     return ResolvedLlamaCppRuntime(receipt_path=path, receipt=receipt, backend=backend)
 
