@@ -32,6 +32,7 @@ import hashlib
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -357,6 +358,64 @@ def _ground_anchors(anchors: list[str], haystacks: list[tuple[str, str]]) -> tup
     return grounded, ungrounded, shas
 
 
+def _diagnostic_sources(material: list[tuple[CorpusEntry, str]]) -> list[tuple[str, str, str, str, str, str]]:
+    """Lexical observations over the supplied slices, not semantic judgments.
+
+    Raw quote and source IDs remain unchanged. A prefix hit is never called a
+    whole-quote match; Unicode NFC is canonical equivalence, not accent repair.
+    The legacy counters independently retain their original v1 meaning.
+    """
+    return [
+        (
+            entry.sha256,
+            hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            text,
+            unicodedata.normalize("NFC", text),
+            _normalize(text),
+            _normalize(unicodedata.normalize("NFC", text)),
+        )
+        for entry, text in material
+    ]
+
+
+def _anchor_diagnostics(anchors: list[str], sources: list[tuple[str, str, str, str, str, str]]) -> list[dict[str, Any]]:
+    diagnostics: list[dict[str, Any]] = []
+    for anchor in anchors:
+        probe = _normalize(anchor)
+        canonical = unicodedata.normalize("NFC", anchor)
+        canonical_probe = _normalize(canonical)
+        matches: list[dict[str, str]] = []
+        status = "too_short" if len(probe) < _MIN_ANCHOR_LEN else "absent"
+        if status != "too_short":
+            for sha, slice_sha, raw, nfc, normalized, normalized_nfc in sources:
+                if anchor in raw:
+                    kind = "literal"
+                elif canonical in nfc:
+                    kind = "nfc_equivalent"
+                elif probe in normalized:
+                    kind = "normalized"
+                elif canonical_probe in normalized_nfc:
+                    kind = "nfc_normalized"
+                elif len(probe) > _MAX_ANCHOR_PROBE and probe[:_MAX_ANCHOR_PROBE] in normalized:
+                    kind = "legacy_prefix_only"
+                else:
+                    continue
+                matches.append({"source_sha256": sha, "slice_sha256": slice_sha, "kind": kind})
+            if matches:
+                status = "matched"
+        diagnostics.append({"anchor": anchor, "status": status, "matches": matches})
+    return diagnostics
+
+
+def _display_title(item: dict[str, Any], lens: StudyLens, legacy_title: str, corpus_shas: list[str]) -> str:
+    """Use a genuine mechanism excerpt, never a fabricated name or opaque id."""
+    if lens.key == "mechanism" and legacy_title == "mechanism finding":
+        value = item.get("mechanism")
+        if isinstance(value, str) and value.strip() and not _is_provenance(value, corpus_shas):
+            return re.sub(r"\s+", " ", value).strip()[:200]
+    return legacy_title
+
+
 def _absorb(findings: list[StudyFinding], fresh: list[StudyFinding]) -> None:
     """Add each fresh finding, merging it into an existing one of the same id.
 
@@ -378,12 +437,6 @@ def _absorb(findings: list[StudyFinding], fresh: list[StudyFinding]) -> None:
             findings.append(candidate)
             by_id[candidate.finding_id] = candidate
             continue
-        for sha in candidate.corpus_shas:
-            if sha not in existing.corpus_shas:
-                existing.corpus_shas.append(sha)
-        for anchor in candidate.anchors:
-            if anchor not in existing.anchors:
-                existing.anchors.append(anchor)
         if existing.payload != candidate.payload:
             # Same derived id, different content. Identity should have
             # prevented this; keep both so a collision cannot drop a finding.
@@ -396,6 +449,18 @@ def _absorb(findings: list[StudyFinding], fresh: list[StudyFinding]) -> None:
             findings.append(candidate)
             by_id[new_id] = candidate
             continue
+
+        for sha in candidate.corpus_shas:
+            if sha not in existing.corpus_shas:
+                existing.corpus_shas.append(sha)
+        for anchor in candidate.anchors:
+            if anchor not in existing.anchors:
+                existing.anchors.append(anchor)
+        if existing.anchor_diagnostics is not None and candidate.anchor_diagnostics is not None:
+            existing.anchor_diagnostics.extend(candidate.anchor_diagnostics)
+        else:
+            # Older resumed findings have no diagnostic history; do not imply completeness.
+            existing.anchor_diagnostics = None
         existing.grounded_anchor_count += candidate.grounded_anchor_count
         existing.ungrounded_anchor_count += candidate.ungrounded_anchor_count
 
@@ -407,6 +472,7 @@ def build_findings(
 ) -> list[StudyFinding]:
     """Turn one lens's parsed output into anchored findings."""
     haystacks = [(entry.sha256, _normalize(text)) for entry, text in material]
+    diagnostic_sources = _diagnostic_sources(material)
     findings: list[StudyFinding] = []
     for item in _lens_items(lens, parsed):
         if not isinstance(item, dict):
@@ -431,12 +497,13 @@ def build_findings(
                     anchors=anchors,
                     payload=json.dumps(payload, sort_keys=True, default=str),
                 ),
-                title=title,
+                title=_display_title(item, lens, title, [entry.sha256 for entry, _ in material]),
                 payload=payload,
                 anchors=anchors,
                 grounded_anchor_count=grounded,
                 ungrounded_anchor_count=ungrounded,
                 corpus_shas=shas,
+                anchor_diagnostics=_anchor_diagnostics(anchors, diagnostic_sources),
             )
         )
     return findings
@@ -461,7 +528,7 @@ def _record_lens_outcome(
     if on_progress:
         grounded = sum(1 for finding in outcome.findings if finding.is_grounded)
         on_progress(
-            f"{outcome.status}: {len(outcome.findings)} finding(s), {grounded} anchored, {outcome.elapsed_s:.0f}s"
+            f"{outcome.status}: {len(outcome.findings)} finding(s), {grounded} with legacy lexical hits, {outcome.elapsed_s:.0f}s"
         )
     if checkpoint is not None:
         checkpoint(result)
@@ -728,8 +795,8 @@ async def run_study(
     ungrounded = sum(f.ungrounded_anchor_count for f in result.findings)
     if ungrounded:
         result.limitations.append(
-            f"{ungrounded} quoted anchor(s) were not found in the retained corpus. "
-            "Those findings are labeled ungrounded, not removed; review before use."
+            f"{ungrounded} quoted anchor observation(s) had no legacy lexical hit. "
+            "See detailed lexical diagnostics when available; review meaning before use."
         )
     # A finding with no anchors at all contributes zero to the count above, so
     # the warning could not fire for the worst case: a pass that ignored the
@@ -737,13 +804,13 @@ async def run_study(
     # be louder than silence.
     if result.findings and not result.grounded_findings:
         result.limitations.append(
-            f"None of the {len(result.findings)} finding(s) could be verified against the "
-            "retained corpus. Treat this pass as unusable rather than partial."
+            f"None of the {len(result.findings)} finding(s) had a legacy lexical hit. "
+            "The existing v1 acceptance gate treats this pass as unusable rather than partial."
         )
     if len(result.findings) > 1 and not result.cross_source_findings:
         result.limitations.append(
-            "No finding draws on more than one source, so nothing here compares sources. "
-            "Disagreement reported by this pass is disagreement within a single document."
+            "No finding has legacy lexical hits in more than one source. "
+            "Claimed cross-source comparisons have no recorded legacy multi-source lexical support."
         )
 
     # Coverage, not just output volume. Relevance-driven reading reproduces
