@@ -288,6 +288,170 @@ def practice_sha(value: Any) -> str:
     ).hexdigest()
 
 
+def _practice_records(payload: dict[str, Any], key: str, maximum: int) -> list[dict[str, Any]]:
+    value = payload.get(key, [])
+    if type(value) is not list or len(value) > maximum or any(type(row) is not dict for row in value):
+        raise PracticeHeld("practice_invalid_records")
+    return value
+
+
+def _practice_strings(row: dict[str, Any], fields: tuple[str, ...]) -> None:
+    if any(k in row and type(row[k]) is not str for k in fields):
+        raise PracticeHeld("practice_invalid_string")
+
+
+def _valid_practice_sha(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _validate_proposed_answers(row: dict[str, Any]) -> None:
+    proposals = row.get("proposed_answers", [])
+    if type(proposals) is not list or len(proposals) > 100:
+        raise PracticeHeld("practice_invalid_proposals")
+    for proposal in proposals:
+        if type(proposal) is not dict or set(proposal) != {"resolution", "at", "material_sha"}:
+            raise PracticeHeld("practice_invalid_proposal")
+        _practice_strings(proposal, ("resolution", "at", "material_sha"))
+        if not proposal["resolution"].strip():
+            raise PracticeHeld("practice_blank_proposal")
+
+
+def _validate_practice_pursuits(payload: dict[str, Any]) -> None:
+    seen: set[str] = set()
+    for row in _practice_records(payload, "pursuits", 4096):
+        _practice_strings(
+            row, ("question", "why_it_matters", "opened_at", "status", "resolution", "resolved_at", "origin")
+        )
+        if set(row) - {
+            "question",
+            "why_it_matters",
+            "opened_at",
+            "status",
+            "resolution",
+            "resolved_at",
+            "origin",
+            "is_live",
+            "proposed_answers",
+        }:
+            raise PracticeHeld("practice_unknown_pursuit_fields")
+        question = _normalized(row.get("question", ""))
+        if (
+            not question
+            or question in seen
+            or row.get("status", PURSUIT_OPEN) not in (PURSUIT_OPEN, PURSUIT_ANSWERED, PURSUIT_ABANDONED)
+        ):
+            raise PracticeHeld("practice_invalid_pursuit")
+        seen.add(question)
+        _validate_proposed_answers(row)
+
+
+def _validate_practice_watches(payload: dict[str, Any]) -> None:
+    seen_watches: set[str] = set()
+    for row in _practice_records(payload, "watches", 12):
+        _practice_strings(row, ("origin", "why", "added_at"))
+        if set(row) - {"origin", "why", "added_at", "positions_resting_on_it", "quiet_rounds", "is_stale"}:
+            raise PracticeHeld("practice_unknown_watch_fields")
+        if not row.get("origin") or any(
+            type(row.get(key, 0)) is not int or row.get(key, 0) < 0
+            for key in ("positions_resting_on_it", "quiet_rounds")
+        ):
+            raise PracticeHeld("practice_invalid_watch")
+        if row["origin"] in seen_watches:
+            raise PracticeHeld("practice_duplicate_watch")
+        seen_watches.add(row["origin"])
+
+
+def _validate_practice_interests(payload: dict[str, Any]) -> None:
+    for row in _practice_records(payload, "interests", 4096):
+        _practice_strings(row, ("area", "depth", "why"))
+        if (
+            set(row) - {"area", "depth", "why"}
+            or not row.get("area")
+            or row.get("depth", DEPTH_MAINTAINING) not in (DEPTH_DEEPENING, DEPTH_MAINTAINING, DEPTH_PERIPHERAL)
+        ):
+            raise PracticeHeld("practice_invalid_interest")
+
+
+def _validate_episode_watch(row: dict[str, Any], revision_fields: set[str]) -> None:
+    if set(row) == revision_fields:
+        expected_watch_status = (
+            "qualified"
+            if row["watch_sha"] is not None
+            else "absent"
+            if isinstance(row["artifact_hashes"], dict) and row["artifact_hashes"].get("graph") is None
+            else "deferred_unqualified"
+        )
+        if row["watch_status"] != expected_watch_status:
+            raise PracticeHeld("practice_invalid_watch_status")
+
+
+def _validate_episode_changes(row: dict[str, Any], current: bool) -> None:
+    if current:
+        changes = row["changes"]
+        if (
+            type(changes) is not dict
+            or set(changes) != {"answered", "abandoned", "opened", "proposed_answers", "interests_changed"}
+            or any(type(v) is not int or v < 0 for v in changes.values())
+            or changes["answered"] != 0
+            or changes["interests_changed"] not in (0, 1)
+            or type(row["seeded_changed"]) is not bool
+            or type(row["model_changed"]) is not bool
+            or (any(changes.values()) and not row["model_changed"])
+            or row["status"] != ("practice_changed" if row["seeded_changed"] or row["model_changed"] else "no_change")
+        ):
+            raise PracticeHeld("practice_invalid_episode_changes")
+    elif row["status"] != "proposal_recorded":
+        raise PracticeHeld("practice_invalid_legacy_episode")
+
+
+def _validate_episode_inputs(row: dict[str, Any], current: bool, revision_fields: set[str]) -> None:
+    hashes = row["artifact_hashes"]
+    if (
+        type(hashes) is not dict
+        or set(hashes) != {"profile", "viva", "card", "graph", "brief"}
+        or any(
+            not _valid_practice_sha(h) and not (current and h is None and key in {"viva", "card", "graph"})
+            for key, h in hashes.items()
+        )
+        or type(row["material_chars"]) is not int
+        or not 0 <= row["material_chars"] <= 40_000
+    ):
+        raise PracticeHeld("practice_invalid_episode_inputs")
+    if set(row) == revision_fields and row["watch_status"] == "qualified" and not _valid_practice_sha(hashes["graph"]):
+        raise PracticeHeld("practice_qualified_watch_without_graph")
+
+
+def _validate_practice_episode(row: dict[str, Any]) -> None:
+    legacy_fields = {
+        "input_sha",
+        "prior_sha",
+        "prompt_sha",
+        "response_sha",
+        "watch_sha",
+        "material_sha",
+        "material_chars",
+        "artifact_hashes",
+        "at",
+        "status",
+    }
+    current_fields = legacy_fields | {"changes", "seeded_changed", "model_changed"}
+    revision_fields = current_fields | {"watch_status"}
+    if set(row) not in (legacy_fields, current_fields, revision_fields):
+        raise PracticeHeld("practice_invalid_episode")
+    _practice_strings(row, ("input_sha", "prompt_sha", "response_sha", "material_sha", "at", "status"))
+
+    current = set(row) in (current_fields, revision_fields)
+    if any(not _valid_practice_sha(row[k]) for k in ("input_sha", "prompt_sha", "response_sha", "material_sha")):
+        raise PracticeHeld("practice_invalid_episode_identity")
+    if not _valid_practice_sha(row["watch_sha"]) and not (set(row) == revision_fields and row["watch_sha"] is None):
+        raise PracticeHeld("practice_invalid_episode_identity")
+    if not _valid_practice_sha(row["prior_sha"]) and not (current and row["prior_sha"] is None):
+        raise PracticeHeld("practice_invalid_episode_prior")
+    _validate_episode_watch(row, revision_fields)
+    _validate_episode_changes(row, current)
+    _validate_episode_inputs(row, current, revision_fields)
+
+
 def strict_practice_snapshot(payload: dict[str, Any], expert_name: str) -> ResearchPractice:
     """Validate persisted shape before permissive legacy deserialization."""
     if (
@@ -310,145 +474,17 @@ def strict_practice_snapshot(payload: dict[str, Any], expert_name: str) -> Resea
     }:
         raise PracticeHeld("practice_unknown_fields")
 
-    def records(key: str, maximum: int) -> list[dict[str, Any]]:
-        value = payload.get(key, [])
-        if type(value) is not list or len(value) > maximum or any(type(row) is not dict for row in value):
-            raise PracticeHeld("practice_invalid_records")
-        return value
-
-    def strings(row: dict[str, Any], fields: tuple[str, ...]) -> None:
-        if any(k in row and type(row[k]) is not str for k in fields):
-            raise PracticeHeld("practice_invalid_string")
-
     if type(payload.get("updated_at", "")) is not str or type(payload.get("watch_material_sha", "")) is not str:
         raise PracticeHeld("practice_invalid_header")
     watch_sha = payload.get("watch_material_sha", "")
     if watch_sha and (len(watch_sha) != 64 or any(c not in "0123456789abcdef" for c in watch_sha)):
         raise PracticeHeld("practice_invalid_watch_sha")
-    seen: set[str] = set()
-    for row in records("pursuits", 4096):
-        strings(row, ("question", "why_it_matters", "opened_at", "status", "resolution", "resolved_at", "origin"))
-        if set(row) - {
-            "question",
-            "why_it_matters",
-            "opened_at",
-            "status",
-            "resolution",
-            "resolved_at",
-            "origin",
-            "is_live",
-            "proposed_answers",
-        }:
-            raise PracticeHeld("practice_unknown_pursuit_fields")
-        question = _normalized(row.get("question", ""))
-        if (
-            not question
-            or question in seen
-            or row.get("status", PURSUIT_OPEN) not in (PURSUIT_OPEN, PURSUIT_ANSWERED, PURSUIT_ABANDONED)
-        ):
-            raise PracticeHeld("practice_invalid_pursuit")
-        seen.add(question)
-        proposals = row.get("proposed_answers", [])
-        if type(proposals) is not list or len(proposals) > 100:
-            raise PracticeHeld("practice_invalid_proposals")
-        for proposal in proposals:
-            if type(proposal) is not dict or set(proposal) != {"resolution", "at", "material_sha"}:
-                raise PracticeHeld("practice_invalid_proposal")
-            strings(proposal, ("resolution", "at", "material_sha"))
-            if not proposal["resolution"].strip():
-                raise PracticeHeld("practice_blank_proposal")
-    seen_watches: set[str] = set()
-    for row in records("watches", 12):
-        strings(row, ("origin", "why", "added_at"))
-        if set(row) - {"origin", "why", "added_at", "positions_resting_on_it", "quiet_rounds", "is_stale"}:
-            raise PracticeHeld("practice_unknown_watch_fields")
-        if not row.get("origin") or any(
-            type(row.get(key, 0)) is not int or row.get(key, 0) < 0
-            for key in ("positions_resting_on_it", "quiet_rounds")
-        ):
-            raise PracticeHeld("practice_invalid_watch")
-        if row["origin"] in seen_watches:
-            raise PracticeHeld("practice_duplicate_watch")
-        seen_watches.add(row["origin"])
-    for row in records("interests", 4096):
-        strings(row, ("area", "depth", "why"))
-        if (
-            set(row) - {"area", "depth", "why"}
-            or not row.get("area")
-            or row.get("depth", DEPTH_MAINTAINING) not in (DEPTH_DEEPENING, DEPTH_MAINTAINING, DEPTH_PERIPHERAL)
-        ):
-            raise PracticeHeld("practice_invalid_interest")
-    records("dropped_watches", 4096)
-    for row in records("episodes", 512):
-        legacy_fields = {
-            "input_sha",
-            "prior_sha",
-            "prompt_sha",
-            "response_sha",
-            "watch_sha",
-            "material_sha",
-            "material_chars",
-            "artifact_hashes",
-            "at",
-            "status",
-        }
-        current_fields = legacy_fields | {"changes", "seeded_changed", "model_changed"}
-        revision_fields = current_fields | {"watch_status"}
-        if set(row) not in (legacy_fields, current_fields, revision_fields):
-            raise PracticeHeld("practice_invalid_episode")
-        strings(row, ("input_sha", "prompt_sha", "response_sha", "material_sha", "at", "status"))
-
-        def valid_sha(value: Any) -> bool:
-            return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
-
-        current = set(row) in (current_fields, revision_fields)
-        if any(not valid_sha(row[k]) for k in ("input_sha", "prompt_sha", "response_sha", "material_sha")):
-            raise PracticeHeld("practice_invalid_episode_identity")
-        if not valid_sha(row["watch_sha"]) and not (set(row) == revision_fields and row["watch_sha"] is None):
-            raise PracticeHeld("practice_invalid_episode_identity")
-        if not valid_sha(row["prior_sha"]) and not (current and row["prior_sha"] is None):
-            raise PracticeHeld("practice_invalid_episode_prior")
-        if set(row) == revision_fields:
-            expected_watch_status = (
-                "qualified"
-                if row["watch_sha"] is not None
-                else "absent"
-                if isinstance(row["artifact_hashes"], dict) and row["artifact_hashes"].get("graph") is None
-                else "deferred_unqualified"
-            )
-            if row["watch_status"] != expected_watch_status:
-                raise PracticeHeld("practice_invalid_watch_status")
-        if current:
-            changes = row["changes"]
-            if (
-                type(changes) is not dict
-                or set(changes) != {"answered", "abandoned", "opened", "proposed_answers", "interests_changed"}
-                or any(type(v) is not int or v < 0 for v in changes.values())
-                or changes["answered"] != 0
-                or changes["interests_changed"] not in (0, 1)
-                or type(row["seeded_changed"]) is not bool
-                or type(row["model_changed"]) is not bool
-                or (any(changes.values()) and not row["model_changed"])
-                or row["status"]
-                != ("practice_changed" if row["seeded_changed"] or row["model_changed"] else "no_change")
-            ):
-                raise PracticeHeld("practice_invalid_episode_changes")
-        elif row["status"] != "proposal_recorded":
-            raise PracticeHeld("practice_invalid_legacy_episode")
-        hashes = row["artifact_hashes"]
-        if (
-            type(hashes) is not dict
-            or set(hashes) != {"profile", "viva", "card", "graph", "brief"}
-            or any(
-                not valid_sha(h) and not (current and h is None and key in {"viva", "card", "graph"})
-                for key, h in hashes.items()
-            )
-            or type(row["material_chars"]) is not int
-            or not 0 <= row["material_chars"] <= 40_000
-        ):
-            raise PracticeHeld("practice_invalid_episode_inputs")
-        if set(row) == revision_fields and row["watch_status"] == "qualified" and not valid_sha(hashes["graph"]):
-            raise PracticeHeld("practice_qualified_watch_without_graph")
+    _validate_practice_pursuits(payload)
+    _validate_practice_watches(payload)
+    _validate_practice_interests(payload)
+    _practice_records(payload, "dropped_watches", 4096)
+    for row in _practice_records(payload, "episodes", 512):
+        _validate_practice_episode(row)
     if len({row["input_sha"] for row in payload.get("episodes", [])}) != len(payload.get("episodes", [])):
         raise PracticeHeld("practice_duplicate_episode")
     return ResearchPractice.from_dict(payload)
@@ -682,6 +718,52 @@ def build_practice_prompt(
     )
 
 
+def _record_proposed_answer(
+    practice: ResearchPractice, question: str, resolution: str, *, at: str, material_sha: str
+) -> int:
+    for pursuit in practice.live_pursuits:
+        if _normalized(pursuit.question) != _normalized(question):
+            continue
+        if not any(
+            row["resolution"] == resolution and row["material_sha"] == material_sha for row in pursuit.proposed_answers
+        ):
+            if len(pursuit.proposed_answers) >= 100:
+                raise PracticeHeld("proposal_history_full")
+            pursuit.proposed_answers.append({"resolution": resolution, "at": at, "material_sha": material_sha})
+            return 1
+        break
+    return 0
+
+
+def _abandon_practice_question(practice: ResearchPractice, question: str, resolution: str, *, at: str) -> int:
+    target = _normalized(question)
+    for pursuit in practice.pursuits:
+        if pursuit.is_live and _normalized(pursuit.question) == target:
+            pursuit.status = PURSUIT_ABANDONED
+            pursuit.resolution = resolution or "abandoned without a stated reason"
+            pursuit.resolved_at = at
+            return 1
+
+    return 0
+
+
+def _apply_reviewed_practice_rows(
+    practice: ResearchPractice, parsed: dict[str, Any], changed: dict[str, int], *, at: str, material_sha: str
+) -> None:
+    for raw in parsed.get("reviewed") or []:
+        if not isinstance(raw, dict):
+            continue
+        verdict = str(raw.get("verdict") or "").strip().lower()
+        resolution = " ".join(raw["resolution"].split()) if isinstance(raw.get("resolution"), str) else ""
+        question = str(raw.get("question") or "")
+        if verdict == "answered" and resolution:
+            changed["proposed_answers"] += _record_proposed_answer(
+                practice, question, resolution, at=at, material_sha=material_sha
+            )
+        elif verdict == "abandon":
+            changed["abandoned"] += _abandon_practice_question(practice, question, resolution, at=at)
+
+
 def apply_practice_update(
     practice: ResearchPractice,
     parsed: dict[str, Any],
@@ -696,34 +778,7 @@ def apply_practice_update(
     """
     changed = {"answered": 0, "abandoned": 0, "opened": 0, "proposed_answers": 0}
 
-    for raw in parsed.get("reviewed") or []:
-        if not isinstance(raw, dict):
-            continue
-        verdict = str(raw.get("verdict") or "").strip().lower()
-        resolution = " ".join(raw["resolution"].split()) if isinstance(raw.get("resolution"), str) else ""
-        question = str(raw.get("question") or "")
-        if verdict == "answered" and resolution:
-            for pursuit in practice.live_pursuits:
-                if _normalized(pursuit.question) != _normalized(question):
-                    continue
-                if not any(
-                    row["resolution"] == resolution and row["material_sha"] == material_sha
-                    for row in pursuit.proposed_answers
-                ):
-                    if len(pursuit.proposed_answers) >= 100:
-                        raise PracticeHeld("proposal_history_full")
-                    pursuit.proposed_answers.append({"resolution": resolution, "at": at, "material_sha": material_sha})
-                    changed["proposed_answers"] += 1
-                break
-        elif verdict == "abandon":
-            target = _normalized(question)
-            for pursuit in practice.pursuits:
-                if pursuit.is_live and _normalized(pursuit.question) == target:
-                    pursuit.status = PURSUIT_ABANDONED
-                    pursuit.resolution = resolution or "abandoned without a stated reason"
-                    pursuit.resolved_at = at
-                    changed["abandoned"] += 1
-                    break
+    _apply_reviewed_practice_rows(practice, parsed, changed, at=at, material_sha=material_sha)
 
     for raw in parsed.get("new_pursuits") or []:
         if not isinstance(raw, dict) or not str(raw.get("question") or "").strip():
@@ -751,17 +806,7 @@ def apply_practice_update(
     return changed
 
 
-def render_practice(practice: ResearchPractice) -> str:
-    """What this expert is doing to stay expert."""
-    lines = [f"# {practice.expert_name}: research practice", ""]
-
-    if not practice.is_practising:
-        lines += [
-            "This expert has no live questions, or nowhere it is following. It is not keeping up "
-            "with anything - it is waiting to be re-researched.",
-            "",
-        ]
-
+def _render_practice_pursuits(practice: ResearchPractice, lines: list[str]) -> None:
     if live := practice.live_pursuits:
         lines += ["## What it is chasing", ""]
         for pursuit in live:
@@ -775,6 +820,20 @@ def render_practice(practice: ResearchPractice) -> str:
         lines += ["## Historical reported answers (semantic review not established)", ""]
         lines += [f"- {p.question}\n  - {p.resolution}" for p in answered[-5:]]
         lines.append("")
+
+
+def render_practice(practice: ResearchPractice) -> str:
+    """What this expert is doing to stay expert."""
+    lines = [f"# {practice.expert_name}: research practice", ""]
+
+    if not practice.is_practising:
+        lines += [
+            "This expert has no live questions, or nowhere it is following. It is not keeping up "
+            "with anything - it is waiting to be re-researched.",
+            "",
+        ]
+
+    _render_practice_pursuits(practice, lines)
 
     if practice.watches:
         lines += ["## What it follows", ""]
