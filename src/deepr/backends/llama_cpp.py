@@ -27,6 +27,7 @@ from deepr.backends.llama_cpp_admission import (
     LlamaCppLaunchReceipt,
     ProcessVerifier,
     check_receipt_expiry,
+    default_process_verifier,
     verify_llama_cpp_admission_async,
 )
 from deepr.experts.chat_backends import (
@@ -39,6 +40,25 @@ from deepr.observability.cost_ledger import CostLedger
 from deepr.security.output_safety import sanitize_host_facing_payload
 
 LLAMA_CPP_RUN_RECEIPT_SCHEMA_VERSION = "deepr-llama-cpp-run-v1"
+_MAX_REASONING_BUDGET_TOKENS = 8192
+_MIN_FINDINGS_RESERVE_TOKENS = 1024
+
+
+def validate_native_reasoning_budget(reasoning_tokens: int, output_tokens: int) -> int:
+    """Validate requested limits; do not promise actual reasoning or findings usage."""
+    if (
+        type(reasoning_tokens) is not int
+        or type(output_tokens) is not int
+        or not 256 <= output_tokens <= 16000
+        or not 1 <= reasoning_tokens <= _MAX_REASONING_BUDGET_TOKENS
+        or reasoning_tokens > output_tokens - _MIN_FINDINGS_RESERVE_TOKENS
+    ):
+        raise LlamaCppAdmissionError(
+            "Native reasoning budget requires integer output 256–16000, reasoning 1–8192, "
+            "and at least 1024 tokens remaining in the requested output budget",
+            reason="invalid_request",
+        )
+    return reasoning_tokens
 
 
 @dataclass(frozen=True)
@@ -184,6 +204,7 @@ class LlamaCppBackend:
         self.receipt = receipt
         self.model = receipt.model_id
         self.timeout = float(timeout)
+        self._raw_max_tokens = max_tokens
         self.max_tokens = int(max_tokens)
         self.verify_hashes = verify_hashes
         self.process_verifier = process_verifier
@@ -193,22 +214,43 @@ class LlamaCppBackend:
         self.receipts: list[dict[str, Any]] = []
 
     async def _verify_slots_idle(self) -> bool:
+        """Observe a complete idle snapshot, not a request-terminal acknowledgement."""
         import httpx
 
         with_transport: dict[str, Any] = {"transport": self.transport} if self.transport is not None else {}
         try:
+            verifier = self.process_verifier or default_process_verifier
+            binary = Path(self.receipt.executable_path)
+            if not verifier(self.receipt.pid, binary):
+                return False
             async with httpx.AsyncClient(
                 timeout=3.0, trust_env=False, follow_redirects=False, **with_transport
             ) as client:
-                resp = await client.get(f"{self.receipt.base_url}/slots")
-                if resp.status_code == 404:
-                    return True
-                if resp.status_code != 200:
+                props = await asyncio.wait_for(client.get(f"{self.receipt.base_url}/props"), timeout=3.0)
+                if props.status_code != 200 or len(props.content) > 65536:
+                    return False
+                data = props.json()
+                count = data.get("total_slots") if isinstance(data, Mapping) else None
+                if type(count) is not int or not 1 <= count <= 1024:
+                    return False
+                resp = await asyncio.wait_for(client.get(f"{self.receipt.base_url}/slots"), timeout=3.0)
+                if resp.status_code != 200 or len(resp.content) > 1048576:
                     return False
                 slots = resp.json()
-                if not isinstance(slots, list):
+                if not isinstance(slots, list) or len(slots) != count:
                     return False
-                return not any(isinstance(s, Mapping) and s.get("is_processing") is True for s in slots)
+                ids = set()
+                for slot in slots:
+                    if (
+                        not isinstance(slot, Mapping)
+                        or type(slot.get("id")) is not int
+                        or slot["id"] < 0
+                        or slot["id"] in ids
+                        or slot.get("is_processing") is not False
+                    ):
+                        return False
+                    ids.add(slot["id"])
+                return ids == set(range(count)) and verifier(self.receipt.pid, binary)
         except Exception:
             return False
 
@@ -244,6 +286,9 @@ class LlamaCppBackend:
         usage: LlamaCppUsage | None,
         slot_released: bool,
         reason: str = "",
+        idle_snapshot_verified: bool | None = None,
+        reasoning_budget_tokens: int | None = None,
+        output_token_limit: int | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "schema_version": LLAMA_CPP_RUN_RECEIPT_SCHEMA_VERSION,
@@ -267,12 +312,30 @@ class LlamaCppBackend:
             "tokens_output": usage.completion_tokens if usage else None,
             "predicted_per_second": usage.predicted_per_second if usage else None,
         }
+        if idle_snapshot_verified is not None:
+            payload["idle_snapshot_verified"] = idle_snapshot_verified
+        if reasoning_budget_tokens is not None:
+            payload["requested_reasoning_budget_tokens"] = reasoning_budget_tokens
+            payload["requested_output_token_limit"] = output_token_limit
         sanitized = cast(dict[str, Any], sanitize_host_facing_payload(payload))
         self.receipts.append(sanitized)
         return sanitized
 
+    def _reasoning_bounds(self, extra: Mapping[str, Any]) -> tuple[int, int] | None:
+        if "reasoning_budget_tokens" not in extra:
+            return None
+        # Explicit reasoning never inherits a coerced or changed legacy limit.
+        # In its absence, the previous normalization remains unchanged.
+        explicit_output = "max_tokens" in extra
+        output_tokens = extra["max_tokens"] if explicit_output else self._raw_max_tokens
+        reasoning_tokens = validate_native_reasoning_budget(extra["reasoning_budget_tokens"], output_tokens)
+        if not explicit_output and (type(self.max_tokens) is not int or self.max_tokens != output_tokens):
+            raise LlamaCppAdmissionError("Native reasoning requires an exact output limit", reason="invalid_request")
+        return output_tokens, reasoning_tokens
+
     def _build_completion_body(self, request: ExpertChatRequest) -> tuple[dict[str, Any], bool, str]:
         extra = dict(request.extra)
+        reasoning_bounds = self._reasoning_bounds(extra)
         response_format = extra.get("response_format")
         if response_format is not None and not isinstance(response_format, Mapping):
             raise LlamaCppAdmissionError("response_format must be a JSON object mapping", reason="invalid_request")
@@ -290,9 +353,13 @@ class LlamaCppBackend:
             "messages": _normalize_messages(request.messages),
             "stream": False,
             "temperature": temperature,
-            "max_tokens": int(extra.get("max_tokens") or self.max_tokens),
+            "max_tokens": (
+                reasoning_bounds[0] if reasoning_bounds is not None else int(extra.get("max_tokens") or self.max_tokens)
+            ),
             "cache_prompt": bool(extra.get("cache_prompt", True)),
         }
+        if reasoning_bounds is not None:
+            body["reasoning_budget_tokens"] = reasoning_bounds[1]
         if isinstance(extra.get("seed"), int) and not isinstance(extra.get("seed"), bool):
             body["seed"] = int(extra["seed"])
         if isinstance(response_format, Mapping):
@@ -318,10 +385,13 @@ class LlamaCppBackend:
                 # Service cancellation queued during synchronous encoding before
                 # taking the last clock reading and handing off to the transport.
                 await asyncio.sleep(0)
-                check_receipt_expiry(self.receipt)
-                attempt.dispatched = True
-                response = await client.send(request)
-        except httpx.HTTPError as exc:
+                # Keep the expiry check and dispatch in the same task. wait_for
+                # would schedule client.send in another task after this check.
+                async with asyncio.timeout(self.timeout):
+                    check_receipt_expiry(self.receipt)
+                    attempt.dispatched = True
+                    response = await client.send(request)
+        except (httpx.HTTPError, TimeoutError) as exc:
             raise LlamaCppAdmissionError(
                 f"llama-server transport failure: {type(exc).__name__}", reason="transport_failed"
             ) from exc
@@ -347,7 +417,7 @@ class LlamaCppBackend:
         """Execute one bounded completion after revalidating pinned server admission."""
         if self.unsettled_cancellation:
             raise LlamaCppAdmissionError(
-                "Prior cancelled llama.cpp generation left an unsettled slot; verify server slots before retrying",
+                "Prior interrupted llama.cpp request is unsettled; a separate operator-reviewed retry is required",
                 reason="unsettled_cancellation",
             )
         if request.tools:
@@ -358,6 +428,10 @@ class LlamaCppBackend:
                 reason="model_mismatch",
             )
 
+        # Reject invalid explicit bounds before expensive pin hashing/probes.
+        # Recheck while constructing the actual body; the final receipt expiry
+        # check still occurs immediately before same-task dispatch.
+        self._reasoning_bounds(request.extra)
         await verify_llama_cpp_admission_async(
             self.receipt,
             verify_hashes=self.verify_hashes,
@@ -390,6 +464,8 @@ class LlamaCppBackend:
                 outcome="passed",
                 usage=usage,
                 slot_released=True,
+                reasoning_budget_tokens=body.get("reasoning_budget_tokens"),
+                output_token_limit=body["max_tokens"],
             )
             return ExpertChatResult(
                 message=LlamaCppResponseMessage(role="assistant", content=response_text),
@@ -401,36 +477,57 @@ class LlamaCppBackend:
         except asyncio.CancelledError:
             if not attempt.dispatched:
                 raise
-            idle = await self._verify_slots_idle()
-            self.unsettled_cancellation = not idle
-            self._record_zero_cost(request_id=request_id, usage=usage, outcome="canceled")
-            self._emit_run_receipt(
-                request_id=request_id,
-                prompt_sha256=prompt_sha,
-                schema_sha256=schema_sha,
-                response_sha256="",
-                elapsed_seconds=time.monotonic() - started,
-                outcome="canceled",
-                usage=usage,
-                slot_released=idle,
-                reason="canceled_by_caller",
-            )
+            # A snapshot cannot prove this dispatched request terminated: it
+            # might be queued or its exact final acknowledgement was lost.
+            self.unsettled_cancellation = True
+            cancel_idle_observed = False
+            try:
+                cancel_idle_observed = await self._verify_slots_idle()
+            finally:
+                self._record_zero_cost(request_id=request_id, usage=usage, outcome="canceled")
+                self._emit_run_receipt(
+                    request_id=request_id,
+                    prompt_sha256=prompt_sha,
+                    schema_sha256=schema_sha,
+                    response_sha256="",
+                    elapsed_seconds=time.monotonic() - started,
+                    outcome="canceled",
+                    usage=usage,
+                    slot_released=False,
+                    idle_snapshot_verified=cancel_idle_observed,
+                    reasoning_budget_tokens=body.get("reasoning_budget_tokens"),
+                    output_token_limit=body["max_tokens"],
+                    reason="canceled_by_caller",
+                )
             raise
         except LlamaCppAdmissionError as exc:
             if not attempt.dispatched:
                 raise
-            self._record_zero_cost(request_id=request_id, usage=usage, outcome="refused_or_failed")
-            self._emit_run_receipt(
-                request_id=request_id,
-                prompt_sha256=prompt_sha,
-                schema_sha256=schema_sha,
-                response_sha256=_sha256_text(response_text) if response_text else "",
-                elapsed_seconds=time.monotonic() - started,
-                outcome="failed",
-                usage=usage,
-                slot_released=True,
-                reason=exc.reason,
-            )
+            # An idle snapshot after a lost transport cannot identify the
+            # request's terminal state. Preserve the hold even when idle.
+            failure_idle_observed: bool | None = None
+            if exc.reason == "transport_failed":
+                self.unsettled_cancellation = True
+                failure_idle_observed = False
+            try:
+                if self.unsettled_cancellation:
+                    failure_idle_observed = await self._verify_slots_idle()
+            finally:
+                self._record_zero_cost(request_id=request_id, usage=usage, outcome="refused_or_failed")
+                self._emit_run_receipt(
+                    request_id=request_id,
+                    prompt_sha256=prompt_sha,
+                    schema_sha256=schema_sha,
+                    response_sha256=_sha256_text(response_text) if response_text else "",
+                    elapsed_seconds=time.monotonic() - started,
+                    outcome="failed",
+                    usage=usage,
+                    slot_released=not self.unsettled_cancellation,
+                    idle_snapshot_verified=failure_idle_observed,
+                    reasoning_budget_tokens=body.get("reasoning_budget_tokens"),
+                    output_token_limit=body["max_tokens"],
+                    reason=exc.reason,
+                )
             raise
 
     async def stream(self, request: ExpertChatRequest) -> AsyncIterator[ExpertChatStreamChunk]:
@@ -445,4 +542,5 @@ __all__ = [
     "LlamaCppBackend",
     "LlamaCppResponseMessage",
     "LlamaCppUsage",
+    "validate_native_reasoning_budget",
 ]

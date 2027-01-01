@@ -29,14 +29,14 @@ import click
 
 from deepr.cli.colors import console, print_header, print_key_value, print_next, print_success, print_warning
 from deepr.cli.commands.semantic import expert_corpus_cmd as _expert_corpus_cmd  # noqa: F401
+from deepr.cli.commands.semantic.expert_study_render import _render_study_summary, _write_notebook
 from deepr.cli.commands.semantic.experts import expert
 from deepr.cli.commands.semantic.study_backend import StudyBackendError, build_study_backend
-from deepr.cli.companion import companion_work, print_companion
+from deepr.cli.companion import companion_work
 from deepr.cli.validation import ExpertNotFound
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import hold_current_path, hold_history_path, hold_rendered_path, noticed_path
 from deepr.experts.loop_lock import expert_verb_lock
-from deepr.experts.notebook import NOTEBOOK_MARKER, build_notebook
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.study import run_study
 from deepr.experts.study_checkpoint import StudyCheckpoint, read_record
@@ -416,7 +416,25 @@ def expert_retain(
     "--max-corpus-chars",
     default=400_000,
     show_default=True,
-    help="Corpus budget per lens. Sources are whole; the run reports what it skipped.",
+    help="Corpus budget per lens. Sources may be truncated; the run reports coverage limits.",
+)
+@click.option(
+    "--native-timeout-seconds",
+    type=click.IntRange(30, 1800),
+    default=None,
+    help="Pinned llama.cpp only; explicit per-completion wall limit (default 120s).",
+)
+@click.option(
+    "--native-max-output-tokens",
+    type=click.IntRange(256, 16000),
+    default=None,
+    help="Pinned llama.cpp only; explicit output ceiling (default 16000).",
+)
+@click.option(
+    "--native-reasoning-budget-tokens",
+    type=click.IntRange(1, 8192),
+    default=None,
+    help="Pinned llama.cpp only; requested reasoning limit leaves at least 1024 tokens in the output budget.",
 )
 @click.option("--out", type=click.Path(dir_okay=False, path_type=str), default=None, help="Write the study JSON here")
 @click.option("--notebook", "write_notebook", is_flag=True, help="Also render the notebook")
@@ -456,6 +474,9 @@ def expert_study(
     plan_model: str | None,
     model: str | None,
     max_corpus_chars: int,
+    native_timeout_seconds: int | None,
+    native_max_output_tokens: int | None,
+    native_reasoning_budget_tokens: int | None,
     out: str | None,
     write_notebook: bool,
     keep_warm: bool,
@@ -484,7 +505,15 @@ def expert_study(
     profile = _load_profile(name)
     lens_keys: list[str] | None = list(LENSES) if all_lenses else (list(lenses) or None)
     resolved, store, backend = _prepare_study(
-        profile=profile, lens_keys=lens_keys, local=local, plan=plan, plan_model=plan_model, model=model
+        profile=profile,
+        lens_keys=lens_keys,
+        local=local,
+        plan=plan,
+        plan_model=plan_model,
+        model=model,
+        native_timeout_seconds=native_timeout_seconds,
+        native_max_output_tokens=native_max_output_tokens,
+        native_reasoning_budget_tokens=native_reasoning_budget_tokens,
     )
 
     if not as_json:
@@ -538,6 +567,9 @@ def _prepare_study(
     plan: str | None,
     plan_model: str | None,
     model: str | None,
+    native_timeout_seconds: int | None = None,
+    native_max_output_tokens: int | None = None,
+    native_reasoning_budget_tokens: int | None = None,
 ) -> tuple[list[Any], CorpusStore, Any]:
     """Resolve lenses, corpus, and capacity, or exit before any model call."""
     try:
@@ -556,7 +588,16 @@ def _prepare_study(
         sys.exit(2)
 
     try:
-        backend = build_study_backend(profile=profile, local=local, plan=plan, plan_model=plan_model, model=model)
+        native_bounds = {}
+        if native_timeout_seconds is not None:
+            native_bounds["native_timeout_seconds"] = native_timeout_seconds
+        if native_max_output_tokens is not None:
+            native_bounds["native_max_output_tokens"] = native_max_output_tokens
+        if native_reasoning_budget_tokens is not None:
+            native_bounds["native_reasoning_budget_tokens"] = native_reasoning_budget_tokens
+        backend = build_study_backend(
+            profile=profile, local=local, plan=plan, plan_model=plan_model, model=model, **native_bounds
+        )
     except StudyBackendError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)
@@ -596,67 +637,6 @@ async def _warn_if_cpu_bound(model: str, *, quiet: bool) -> None:
     on_gpu, detail = await local_model_runs_on_gpu(model)
     if on_gpu is False and detail and not quiet:
         print_warning(detail)
-
-
-def _render_study_summary(result: Any) -> None:
-    if (
-        getattr(result, "exit_code", None) == 0
-        and result.findings
-        and len(result.findings) == len(result.grounded_findings)
-    ):
-        print_companion("success", "Findings anchored (recorded matches)", console=console)
-    for outcome in result.outcomes:
-        marker = "[success]ok[/success]" if outcome.status == "ok" else f"[error]{outcome.status}[/error]"
-        detail = f" - {outcome.detail}" if outcome.detail else ""
-        reused_note = (
-            f" [{outcome.chunks_reused} reused, {outcome.chunks_read} read]"
-            if getattr(outcome, "chunks_reused", 0)
-            else ""
-        )
-        console.print(
-            f"  {outcome.lens:16s} {outcome.elapsed_s:7.1f}s  {marker}  {len(outcome.findings)} finding(s){reused_note}{detail}"
-        )
-
-    console.print("")
-    print_key_value("Findings", str(len(result.findings)))
-    print_key_value("Anchored in corpus", str(len(result.grounded_findings)))
-    # Shown always, including when it is zero. A pass that compared no sources
-    # can still report dozens of findings and read as a success, which is
-    # exactly what happened before this line existed.
-    print_key_value("Drawing on 2+ sources", str(len(result.cross_source_findings)))
-    if result.independence is not None:
-        effective = result.independence.effective_source_count
-        nominal = result.independence.source_count
-        print_key_value("Independent origins", f"{effective:.1f} effective, from {nominal} source(s)")
-    print_key_value("Cost", f"${result.cost_usd:.2f}")
-    if result.limitations:
-        console.print("\n[warning]Limitations[/warning]")
-        for item in result.limitations:
-            console.print(f"  - {item}")
-    console.print(
-        "\n[muted]Findings are proposed from sources, not verified conclusions. "
-        "Nothing was written to the belief store.[/muted]"
-    )
-
-
-def _write_notebook(profile: Any, result: Any, store: CorpusStore, *, quiet: bool) -> None:
-
-    path = canonical_expert_dir(profile.name) / "notebook.md"
-    if path.exists() and NOTEBOOK_MARKER not in path.read_text(encoding="utf-8", errors="replace"):
-        # A hand-edited file is not a derived view; refuse rather than clobber it.
-        if not quiet:
-            print_warning(f"{path} exists and is not a generated notebook; not overwriting.")
-        return
-    text = build_notebook(
-        result,
-        expert_name=profile.name,
-        domain=getattr(profile, "domain", "") or "",
-        purpose=getattr(profile, "description", "") or "",
-        corpus_entries=store.active_entries(),
-    )
-    path.write_text(text, encoding="utf-8")
-    if not quiet:
-        print_success(f"Notebook: {path}")
 
 
 def _run_brief_synthesis(

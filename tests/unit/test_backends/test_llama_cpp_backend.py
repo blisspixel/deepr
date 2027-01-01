@@ -244,7 +244,83 @@ class TestLlamaCppBackendExecutionAndNegatives:
             await tamper_backend.complete(req)
         assert exc5.value.reason in {"shard_hash_mismatch", "shard_mismatch"}
 
-    async def test_unsettled_cancellation_blocks_next_admission(self, tmp_path: Path):
+    @pytest.mark.parametrize("reasoning_tokens", [False, True, 0, -1, 3073, 8193, 512.0, "512", None])
+    def test_invalid_reasoning_budget_refused_before_dispatch(self, tmp_path: Path, reasoning_tokens):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        backend = LlamaCppBackend(receipt, max_tokens=4096)
+        request = ExpertChatRequest(
+            model="qwen4-local",
+            messages=[{"role": "user", "content": "hi"}],
+            extra={"reasoning_budget_tokens": reasoning_tokens},
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            backend._build_completion_body(request)
+        assert exc.value.reason == "invalid_request"
+        assert not backend.receipts
+
+    @pytest.mark.parametrize(
+        "output_tokens", [None, False, True, 0, 255, 1535, 16001, 4096.0, "4096", 1e100, float("inf"), float("nan")]
+    )
+    async def test_explicit_reasoning_rejects_raw_output_before_admission(self, tmp_path, monkeypatch, output_tokens):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        backend = LlamaCppBackend(receipt, max_tokens=4096)
+
+        async def unexpected(*args, **kwargs):
+            pytest.fail("invalid explicit reasoning bounds must refuse before admission")
+
+        monkeypatch.setattr("deepr.backends.llama_cpp.verify_llama_cpp_admission_async", unexpected)
+        request = ExpertChatRequest(
+            model="qwen4-local",
+            messages=[{"role": "user", "content": "hi"}],
+            extra={"reasoning_budget_tokens": 512, "max_tokens": output_tokens},
+        )
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            await backend.complete(request)
+        assert exc.value.reason == "invalid_request"
+        assert not backend.receipts
+
+    def test_explicit_reasoning_does_not_inherit_coerced_backend_default(self, tmp_path):
+        binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
+        receipt = build_pinned_launch_receipt(
+            base_url="http://127.0.0.1:8090",
+            pid=4242,
+            executable_path=binary,
+            model_path=shard1,
+            model_id="qwen4-local",
+            context_tokens=8192,
+        )
+        backend = LlamaCppBackend(receipt, max_tokens="4096")  # type: ignore[arg-type]
+        req = {"model": "qwen4-local", "messages": [{"role": "user", "content": "hi"}]}
+        legacy, _, _ = backend._build_completion_body(ExpertChatRequest(**req))
+        assert legacy["max_tokens"] == 4096
+        assert "reasoning_budget_tokens" not in legacy
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            backend._build_completion_body(ExpertChatRequest(**req, extra={"reasoning_budget_tokens": 512}))
+        assert exc.value.reason == "invalid_request"
+        explicit, _, _ = backend._build_completion_body(
+            ExpertChatRequest(**req, extra={"reasoning_budget_tokens": 512, "max_tokens": 1536})
+        )
+        assert explicit["reasoning_budget_tokens"] == 512
+        assert explicit["max_tokens"] == 1536
+
+    @pytest.mark.parametrize("slot_busy", [False, True])
+    async def test_unsettled_cancellation_blocks_next_admission(self, tmp_path: Path, slot_busy):
         binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
         receipt = build_pinned_launch_receipt(
             base_url="http://127.0.0.1:8090",
@@ -259,11 +335,11 @@ class TestLlamaCppBackendExecutionAndNegatives:
             if request.url.path == "/health":
                 return httpx.Response(200, json={"status": "ok"})
             if request.url.path == "/props":
-                return httpx.Response(200, json={"role": "model", "n_ctx": 8192})
+                return httpx.Response(200, json={"role": "model", "n_ctx": 8192, "total_slots": 1})
             if request.url.path == "/v1/models":
                 return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
             if request.url.path == "/slots":
-                return httpx.Response(200, json=[{"id": 0, "is_processing": True}])
+                return httpx.Response(200, json=[{"id": 0, "is_processing": slot_busy}])
             raise asyncio.CancelledError
 
         backend = LlamaCppBackend(
@@ -275,11 +351,28 @@ class TestLlamaCppBackendExecutionAndNegatives:
         with pytest.raises(asyncio.CancelledError):
             await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
         assert backend.unsettled_cancellation is True
+        assert backend.receipts[-1]["slot_released"] is False
+        assert backend.receipts[-1]["idle_snapshot_verified"] is (not slot_busy)
         with pytest.raises(LlamaCppAdmissionError) as blocked:
             await backend.complete(ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "hi"}]))
         assert blocked.value.reason == "unsettled_cancellation"
 
-    async def test_transport_timeout_records_zero_cost_failure_and_receipt(self, tmp_path: Path):
+    @pytest.mark.parametrize(
+        "slot_status,slots,idle_observed",
+        [
+            (200, [{"id": 0, "is_processing": False}], True),
+            (200, [{"id": 0, "is_processing": True}], False),
+            (200, [{"id": 0, "is_processing": 0}], False),
+            (200, [{"id": 0}], False),
+            (200, [{"id": 1, "is_processing": False}], False),
+            (200, [], False),
+            (200, [{"id": 0, "is_processing": False}, {"id": 0, "is_processing": False}], False),
+            (404, [], False),
+        ],
+    )
+    async def test_transport_timeout_records_zero_cost_failure_and_receipt(
+        self, tmp_path: Path, slot_status, slots, idle_observed
+    ):
         binary, shard1, _ = _make_fake_binary_and_split_gguf(tmp_path)
         receipt = build_pinned_launch_receipt(
             base_url="http://127.0.0.1:8090",
@@ -294,10 +387,12 @@ class TestLlamaCppBackendExecutionAndNegatives:
             if request.url.path == "/health":
                 return httpx.Response(200, json={"status": "ok"})
             if request.url.path == "/props":
-                return httpx.Response(200, json={"role": "model", "n_ctx": 8192})
+                return httpx.Response(200, json={"role": "model", "n_ctx": 8192, "total_slots": 1})
             if request.url.path == "/v1/models":
                 return httpx.Response(200, json={"data": [{"id": "qwen4-local"}]})
-            raise httpx.ReadTimeout("timed out reading stream")
+            if request.url.path == "/slots":
+                return httpx.Response(slot_status, json=slots)
+            raise httpx.ReadTimeout("timed out reading completion")
 
         ledger = CostLedger(tmp_path / "ledger.jsonl")
         backend = LlamaCppBackend(
@@ -312,6 +407,14 @@ class TestLlamaCppBackendExecutionAndNegatives:
         assert backend.receipts[-1]["outcome"] == "failed"
         assert backend.receipts[-1]["reason"] == "transport_failed"
         assert ledger.get_events()[-1].cost_usd == 0.0
+        assert backend.receipts[-1]["slot_released"] is False
+        assert backend.receipts[-1]["idle_snapshot_verified"] is idle_observed
+        assert backend.unsettled_cancellation is True
+        with pytest.raises(LlamaCppAdmissionError) as blocked:
+            await backend.complete(
+                ExpertChatRequest(model="qwen4-local", messages=[{"role": "user", "content": "blocked"}])
+            )
+        assert blocked.value.reason == "unsettled_cancellation"
 
     def test_launch_receipt_malformed_validation_and_admission_edge_cases(self, tmp_path: Path):
         from deepr.backends.llama_cpp_admission import (
@@ -551,7 +654,9 @@ class TestLaunchLifetime:
         )
         return pin, Clock, deadline
 
-    @pytest.mark.parametrize("phase", ["initial", "artifacts", "probes", "encode", "cancel", "valid"])
+    @pytest.mark.parametrize(
+        "phase", ["initial", "artifacts", "probes", "encode", "scheduled_expiry", "deferred_expiry", "cancel", "valid"]
+    )
     async def test_dispatch_boundary(self, pinned, phase, tmp_path, monkeypatch):
         pin, clock, deadline = pinned
         if phase == "initial":
@@ -559,6 +664,24 @@ class TestLaunchLifetime:
         paths = []
         encoded = []
         original_build = httpx.AsyncClient.build_request
+        original_send = httpx.AsyncClient.send
+        from deepr.backends import llama_cpp as native_backend
+
+        original_expiry = native_backend.check_receipt_expiry
+        dispatch_task = None
+
+        def expiry(receipt):
+            original_expiry(receipt)
+            if phase == "deferred_expiry":
+                # A callback queued after the final check must not run before
+                # the directly awaited same-task send is entered.
+                asyncio.get_running_loop().call_soon(setattr, clock, "instant", deadline)
+
+        async def send(client, request, *args, **kwargs):
+            if phase == "deferred_expiry" and request.method == "POST":
+                assert asyncio.current_task() is dispatch_task
+                assert clock.instant < deadline
+            return await original_send(client, request, *args, **kwargs)
 
         def build(client, *args, **kwargs):
             req = original_build(client, *args, **kwargs)
@@ -566,6 +689,8 @@ class TestLaunchLifetime:
                 encoded.append(json.loads(req.content)["model"])
                 if phase == "encode":
                     clock.instant = deadline
+                if phase == "scheduled_expiry":
+                    asyncio.get_running_loop().call_soon(setattr, clock, "instant", deadline)
                 if phase == "cancel":
                     asyncio.get_running_loop().call_soon(asyncio.current_task().cancel)
             return req
@@ -582,13 +707,16 @@ class TestLaunchLifetime:
             return _mock_server_transport().handle_request(req)
 
         monkeypatch.setattr(httpx.AsyncClient, "build_request", build)
+        monkeypatch.setattr(httpx.AsyncClient, "send", send)
+        monkeypatch.setattr(native_backend, "check_receipt_expiry", expiry)
         ledger_path = tmp_path / "cost.jsonl"
         backend = LlamaCppBackend(
             pin, process_verifier=verify, transport=httpx.MockTransport(reply), ledger=CostLedger(ledger_path)
         )
         request = ExpertChatRequest(model=pin.model_id, messages=[{"role": "user", "content": "Check"}])
         task = asyncio.create_task(backend.complete(request))
-        if phase == "valid":
+        dispatch_task = task
+        if phase in {"valid", "deferred_expiry"}:
             await task
             assert len(ledger_path.read_text(encoding="utf-8").splitlines()) == 1
             assert backend.receipts[0]["outcome"] == "passed"
@@ -599,13 +727,15 @@ class TestLaunchLifetime:
             with pytest.raises(LlamaCppAdmissionError) as error:
                 await task
             assert error.value.reason == "expired_receipt"
-        if phase != "valid":
+        if phase not in {"valid", "deferred_expiry"}:
             assert not ledger_path.exists()
             assert backend.receipts == []
             assert not backend.unsettled_cancellation
-        assert encoded == ([pin.model_id] if phase in {"encode", "cancel", "valid"} else [])
+        posted = phase in {"valid", "deferred_expiry"}
+        encoded_post = phase in {"encode", "scheduled_expiry", "deferred_expiry", "cancel", "valid"}
+        assert encoded == ([pin.model_id] if encoded_post else [])
         probes = [] if phase in {"initial", "artifacts"} else ["/health", "/props", "/v1/models"]
-        assert paths == probes + (["/v1/chat/completions"] if phase == "valid" else [])
+        assert paths == probes + (["/v1/chat/completions"] if posted else [])
 
     def test_sync_admission_cannot_return_expired_proof(self, pinned):
         from deepr.backends.llama_cpp_admission import verify_llama_cpp_admission_sync
