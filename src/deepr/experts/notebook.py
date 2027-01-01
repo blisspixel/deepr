@@ -129,6 +129,56 @@ def _as_text(value: Any) -> str:
     return str(value).strip()
 
 
+# Ordered strongest full-match class first. Counts are per observation, not per
+# source or unique quote; a repeated observation can occur in different slices.
+_ANCHOR_MATCH_LABELS = (
+    ("literal", "literal"),
+    ("nfc_equivalent", "NFC equivalent"),
+    ("normalized", "normalized"),
+    ("nfc_normalized", "NFC + normalized"),
+    ("legacy_prefix_only", "prefix only"),
+    ("absent", "absent"),
+    ("too_short", "too short"),
+    ("unclassified", "unclassified"),
+)
+
+
+def _observation_class(row: Any) -> str:
+    if not isinstance(row, dict):
+        return "unclassified"
+    matches = row.get("matches")
+    if not isinstance(matches, list):
+        return "unclassified"
+    if not matches:
+        return row["status"] if row.get("status") in ("absent", "too_short") else "unclassified"
+    if row.get("status") != "matched":
+        return "unclassified"
+    kinds = [match.get("kind") for match in matches if isinstance(match, dict)]
+    for key, _ in _ANCHOR_MATCH_LABELS[:5]:
+        if key in kinds:
+            return key
+    return "unclassified"
+
+
+def anchor_diagnostic_summary(findings: list[StudyFinding]) -> str:
+    """Describe recorded lexical metadata, never independently validate it."""
+    counts = dict.fromkeys((key for key, _ in _ANCHOR_MATCH_LABELS), 0)
+    unavailable = 0
+    for finding in findings:
+        if finding.anchor_diagnostics is None:
+            unavailable += 1
+            continue
+        for row in finding.anchor_diagnostics:
+            counts[_observation_class(row)] += 1
+    if findings and unavailable == len(findings):
+        return f"unavailable for {unavailable}/{len(findings)} finding(s); no detailed lexical record"
+    values = ", ".join(f"{label}: {counts[key]}" for key, label in _ANCHOR_MATCH_LABELS)
+    return (
+        f"{values} (best recorded class per observation); "
+        f"diagnostics unavailable for {unavailable}/{len(findings)} finding(s)"
+    )
+
+
 def _render_finding(finding: StudyFinding, index: int) -> list[str]:
     lines = [f"{index}. **{finding.title}**"]
     for key in _DETAIL_ORDER:
@@ -143,9 +193,11 @@ def _render_finding(finding: StudyFinding, index: int) -> list[str]:
         lines.extend(["", *[f"   > {line}" for line in anchor.splitlines()], ""])
     if finding.anchors:
         lines.append(
-            f"   - Recorded excerpt matches: {finding.grounded_anchor_count}; "
-            f"unmatched: {finding.ungrounded_anchor_count}. Literal matches do not verify the interpretation."
+            f"   - Legacy lexical excerpt matches (normalized or prefix): {finding.grounded_anchor_count}; "
+            f"unmatched: {finding.ungrounded_anchor_count}."
         )
+    lines.append(f"   - Recorded lexical diagnostics: {anchor_diagnostic_summary([finding])}.")
+    lines.append("   - Semantic status: unknown (this proposal view does not verify meaning).")
     if finding.is_grounded:
         sources = ", ".join(sha[:12] for sha in finding.corpus_shas)
         lines.append(f"   - Sources: {sources}")
@@ -153,8 +205,8 @@ def _render_finding(finding: StudyFinding, index: int) -> list[str]:
         # Labeled, not hidden. Deciding a finding is wrong is meaning; this
         # layer only reports that the quoted support could not be located.
         lines.append(
-            "   - **Unverified**: no quoted phrase from this item was found in the "
-            "retained corpus. Check before relying on it."
+            "   - **Unverified**: no legacy lexical hit for this item; canonical-equivalent "
+            "or differently classified observations may exist in the diagnostics. Check before relying on it."
         )
     lines.append("")
     return lines
@@ -291,7 +343,11 @@ def build_notebook(
     lines.extend(
         [
             f"{len(result.findings)} finding(s) from {len(result.outcomes)} lens(es); "
-            f"{grounded} anchored in the retained corpus.",
+            f"{grounded} with at least one legacy lexical hit (normalized or prefix).",
+            "",
+            f"Recorded lexical diagnostics: {anchor_diagnostic_summary(result.findings)}.",
+            "",
+            "Semantic status: unknown for all study proposals (this view does not verify meaning).",
             "",
         ]
     )
@@ -308,9 +364,9 @@ def build_notebook(
         [
             "---",
             "",
-            "Findings are proposed from sources, not verified conclusions. Anchored "
-            "means a quoted phrase was located in the retained corpus; it does not "
-            "mean the reading is correct.",
+            "Findings are proposed from sources, not verified conclusions. A legacy lexical "
+            "hit may be a normalized prefix, and canonical-equivalent or literal matches do "
+            "not verify the interpretation. Missing diagnostics mean unavailable, not exact or absent.",
             "",
             f"Lenses available: {', '.join(sorted(LENSES))}.",
             "",

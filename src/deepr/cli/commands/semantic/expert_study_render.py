@@ -7,7 +7,7 @@ from typing import Any
 from deepr.cli.colors import console, print_key_value, print_success, print_warning
 from deepr.cli.companion import print_companion
 from deepr.experts.corpus_store import CorpusStore
-from deepr.experts.notebook import NOTEBOOK_MARKER, build_notebook
+from deepr.experts.notebook import NOTEBOOK_MARKER, anchor_diagnostic_summary, build_notebook
 from deepr.experts.paths import canonical_expert_dir
 
 
@@ -17,7 +17,7 @@ def _render_study_summary(result: Any) -> None:
         and result.findings
         and len(result.findings) == len(result.grounded_findings)
     ):
-        print_companion("success", "Findings anchored (recorded matches)", console=console)
+        print_companion("success", "Findings have recorded legacy lexical hits", console=console)
     for outcome in result.outcomes:
         marker = "[success]ok[/success]" if outcome.status == "ok" else f"[error]{outcome.status}[/error]"
         detail = f" - {outcome.detail}" if outcome.detail else ""
@@ -32,11 +32,13 @@ def _render_study_summary(result: Any) -> None:
 
     console.print("")
     print_key_value("Findings", str(len(result.findings)))
-    print_key_value("Anchored in corpus", str(len(result.grounded_findings)))
+    print_key_value("Findings with legacy lexical hits", str(len(result.grounded_findings)))
+    print_key_value("Recorded lexical diagnostics", anchor_diagnostic_summary(result.findings))
+    print_key_value("Semantic status", "Unknown (this proposal view does not verify meaning)")
     # Shown always, including when it is zero. A pass that compared no sources
     # can still report dozens of findings and read as a success, which is
     # exactly what happened before this line existed.
-    print_key_value("Drawing on 2+ sources", str(len(result.cross_source_findings)))
+    print_key_value("Legacy lexical hits in 2+ sources", str(len(result.cross_source_findings)))
     if result.independence is not None:
         effective = result.independence.effective_source_count
         nominal = result.independence.source_count

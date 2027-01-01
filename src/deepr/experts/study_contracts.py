@@ -60,14 +60,24 @@ class StudyFinding:
     model for citing nothing.
     """
 
+    anchor_diagnostics: list[dict[str, Any]] | None = None
+    """Per-observation lexical matches over supplied slices; None for legacy records."""
+
+    @property
+    def semantic_status(self) -> str:
+        """No semantic review is performed or admitted by this proposal record."""
+        return "unknown"
+
     @property
     def is_grounded(self) -> bool:
-        """At least one anchor verifiably appears in the retained corpus."""
+        """Legacy v1 lexical counter: at least one normalized (possibly prefix) hit."""
         return self.grounded_anchor_count > 0
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["is_grounded"] = self.is_grounded
+        data["semantic_status"] = self.semantic_status
+        data["anchor_diagnostics_version"] = "lexical-v1" if self.anchor_diagnostics is not None else None
         return data
 
     @classmethod
@@ -83,6 +93,12 @@ class StudyFinding:
             ungrounded_anchor_count=int(data.get("ungrounded_anchor_count", 0) or 0),
             corpus_shas=data.get("corpus_shas") or [],
             finding_id=data.get("finding_id", ""),
+            anchor_diagnostics=(
+                data["anchor_diagnostics"]
+                if data.get("anchor_diagnostics_version") == "lexical-v1"
+                and isinstance(data.get("anchor_diagnostics"), list)
+                else None
+            ),
         )
 
 
