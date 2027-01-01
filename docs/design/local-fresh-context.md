@@ -56,8 +56,16 @@ Primary references:
 
 `deepr expert sync NAME --local --fresh-context` builds a bounded source pack
 before calling the local model. `--deep-context` uses the same free-only
-contract but widens retrieval into a bounded multi-query pass for topics where a
-single search is too thin.
+contract but widens the source pack. Discovery now defaults to the untranslated
+query, because ASCII spelling alone does not establish English. For a topic
+where English query suffixes are explicitly desired, use
+`deepr expert sync NAME --local --deep-context --query-expansion-language en`.
+This is the previous multi-query search strategy, explicitly selected rather
+than inferred. Other or unknown query languages are not translated or expanded.
+The library equivalent is `FreshContextConfig(query_expansion_language="en")`
+with the desired deep retrieval bounds. The durable investigation plan and
+local-context evaluation keep untranslated discovery by default; a future
+explicit investigation option must be hash-bound in its plan and resume path.
 
 - Search is free-only: explicit URLs are fetched directly and DuckDuckGo is used
   through the optional maintained `ddgs` package. `DEEPR_SEARXNG_URL` is
@@ -80,7 +88,8 @@ single search is too thin.
   plus one byte, oversized responses are terminal instead of falling through
   to heavier browser strategies, and Wayback metadata has a separate 256 KiB
   ceiling plus pre-dispatch and redirect SSRF validation.
-- Deep context runs bounded query expansion, de-duplicates URLs across searches,
+- If English expansion is explicitly selected, deep context runs bounded query
+  expansion. It de-duplicates URLs across searches,
   fetches a larger source pack, and records the search queries and retrieval
   mode in metadata.
 - The local prompt includes source labels and asks for citations on current

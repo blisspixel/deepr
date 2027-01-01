@@ -1359,6 +1359,11 @@ class TestBackendFlagGuard:
         assert r.exit_code == 2
         assert "--deep-context is only supported for local or plan sync" in r.output
 
+    def test_sync_query_expansion_requires_deep_context(self):
+        r = CliRunner().invoke(expert, ["sync", "Whoever", "--local", "--query-expansion-language", "en"])
+        assert r.exit_code == 2
+        assert "--query-expansion-language requires --deep-context" in r.output
+
     def test_sync_fresh_context_requires_local_backend(self, monkeypatch):
         profile = SimpleNamespace(name="UI Experience Expert")
 
@@ -1532,7 +1537,8 @@ class TestBackendFlagGuard:
         assert "running local model" in payload["detail"]
         assert payload["loop_run"]["run_id"] == "loop_sync"
 
-    def test_sync_deep_context_uses_deep_builder(self, monkeypatch):
+    @pytest.mark.parametrize("language", [None, "en"])
+    def test_sync_deep_context_uses_deep_builder(self, monkeypatch, language):
         captured = {}
         profile = SimpleNamespace(name="UI Experience Expert")
         client = object()
@@ -1583,7 +1589,12 @@ class TestBackendFlagGuard:
         monkeypatch.setattr("deepr.experts.sync.ExpertSyncEngine", FakeSyncEngine)
         monkeypatch.setattr("deepr.backends.local.default_local_model", lambda: "qwen-local")
         monkeypatch.setattr("deepr.backends.local.ollama_chat_client", lambda: client)
-        monkeypatch.setattr("deepr.backends.fresh_context.make_free_deep_context_builder", lambda: deep_context_builder)
+
+        def fake_deep_builder(*, config=None):
+            captured["deep_config"] = config
+            return deep_context_builder
+
+        monkeypatch.setattr("deepr.backends.fresh_context.make_free_deep_context_builder", fake_deep_builder)
 
         def fake_local_research_fn(model, *, context_builder=None):
             captured["research_model"] = model
@@ -1599,7 +1610,11 @@ class TestBackendFlagGuard:
 
         monkeypatch.setattr("deepr.experts.loop_runs.record_loop_run", fake_record_loop_run)
 
-        r = CliRunner().invoke(expert, ["sync", "UI Experience Expert", "--local", "--deep-context", "-y", "--json"])
+        argv = ["sync", "UI Experience Expert", "--local", "--deep-context", "-y", "--json"]
+        if language is not None:
+            argv += ["--query-expansion-language", language]
+        r = CliRunner().invoke(expert, argv)
+        assert (captured["deep_config"].query_expansion_language if captured["deep_config"] else None) == language
 
         assert r.exit_code == 0
         assert captured["loop_run_kwargs"]["status"].value == "completed"

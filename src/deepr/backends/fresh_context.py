@@ -47,6 +47,8 @@ class FreshContextConfig:
     max_search_queries: int = 1
     min_content_addressed_sources: int = 2
     min_explicit_url_sources: int = 1
+    # Explicit English route only; unknown/other language stays untranslated.
+    query_expansion_language: str | None = None
 
 
 @dataclass(frozen=True)
@@ -388,11 +390,14 @@ def _proven_free_browser_backend(browser_backend: BrowserBackend | None) -> Brow
     return browser_backend
 
 
-def _deep_search_queries(query: str, max_queries: int) -> tuple[str, ...]:
-    """Generate bounded search routes for deep local context."""
+def _deep_search_queries(query: str, max_queries: int, *, language: str | None = None) -> tuple[str, ...]:
+    """Preserve the original route; suffix expansion requires explicit English."""
     base = " ".join(_URL_RE.sub(" ", query).split())
     if not base or max_queries <= 0:
         return ()
+
+    if language != "en":
+        return (base,)
 
     current_year = datetime.now(UTC).year
     suffixes = (
@@ -681,7 +686,7 @@ async def retrieve_fresh_context(
 
 
 def deep_fresh_context_config() -> FreshContextConfig:
-    """Default bounds for multi-query local deep context."""
+    """Default deeper fetch bounds; expand search queries only with explicit language."""
     return FreshContextConfig(
         max_search_results=6,
         max_fetches=8,
@@ -702,7 +707,7 @@ async def retrieve_deep_fresh_context(
 ) -> FreshContext:
     """Retrieve a deeper source pack through the caller-selected backends."""
     cfg = config or deep_fresh_context_config()
-    search_queries = _deep_search_queries(query, cfg.max_search_queries)
+    search_queries = _deep_search_queries(query, cfg.max_search_queries, language=cfg.query_expansion_language)
     return await retrieve_fresh_context(
         query,
         search_backend=search_backend,
@@ -747,7 +752,7 @@ def make_free_deep_context_builder(
     browser_backend: BrowserBackend | None = None,
     config: FreshContextConfig | None = None,
 ) -> Callable[[str], Awaitable[FreshContext]]:
-    """Build a bounded multi-query free retrieval function for local models."""
+    """Build a bounded free retrieval function; query expansion is explicit."""
     cfg = config or deep_fresh_context_config()
     free_search = _proven_free_search_backend(search_backend)
     browser = _proven_free_browser_backend(browser_backend)

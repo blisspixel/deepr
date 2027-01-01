@@ -111,6 +111,8 @@ def test_scheduled_sync_busy_preserves_context_compile_and_model_options(monkeyp
             "--scheduled",
             "--all",
             "--deep-context",
+            "--query-expansion-language",
+            "en",
             "--compile-claims",
             "--stage-compiled-claims",
             "--recall-embedding-model",
@@ -125,6 +127,7 @@ def test_scheduled_sync_busy_preserves_context_compile_and_model_options(monkeyp
     argv = payload["requested_operation"]["command_argv"]
     assert {"--local", "--scheduled", "--all", "--deep-context", "--compile-claims"} <= set(argv)
     assert "--stage-compiled-claims" in argv
+    assert argv[argv.index("--query-expansion-language") + 1] == "en"
     assert argv[argv.index("--recall-embedding-model") + 1] == "nomic-embed-text"
     assert payload["loop_run"]["backend_profile_id"] == "local-model"
 

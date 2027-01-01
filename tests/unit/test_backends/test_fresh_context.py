@@ -599,6 +599,7 @@ async def test_retrieve_deep_fresh_context_runs_bounded_multi_query_search_and_d
             max_chars_per_source=100,
             max_total_chars=500,
             max_search_queries=3,
+            query_expansion_language="en",
         ),
     )
 
@@ -634,7 +635,9 @@ async def test_deep_search_excludes_explicit_urls_but_still_fetches_them():
         f"temporal graph memory {explicit_url}",
         search_backend=search,
         browser_backend=browser,
-        config=FreshContextConfig(max_search_results=1, max_fetches=2, max_search_queries=2),
+        config=FreshContextConfig(
+            max_search_results=1, max_fetches=2, max_search_queries=2, query_expansion_language="en"
+        ),
     )
 
     assert len(search.calls) == 2
@@ -674,3 +677,17 @@ def test_make_free_deep_builder_rejects_injected_backends():
 
     assert search.calls == []
     assert browser.calls == []
+
+
+@pytest.mark.parametrize("query", ["素数のふるい", "ภาษาไทย", "que es un primo", "prime sieves"])
+async def test_deep_search_default_preserves_original_query_without_language_guess(query: str):
+    search = _SearchBackend()
+    browser = _BrowserBackend({})
+    context = await retrieve_deep_fresh_context(
+        query,
+        search_backend=search,
+        browser_backend=browser,
+        config=FreshContextConfig(max_search_queries=4),
+    )
+    assert search.calls == [(query, 5)]
+    assert context.search_queries == (query,)

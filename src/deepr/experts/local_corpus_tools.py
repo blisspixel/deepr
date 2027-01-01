@@ -139,6 +139,66 @@ def _load_corpus_readonly(expert_name: str, base_path: Path | None = None) -> tu
     return profile.name, CorpusStore(profile.name, storage_dir=corpus_dir, use_index_lock=False)
 
 
+# Bounded, exact codepoint substring candidates for selected unspaced scripts.
+# This is lexical recall, not linguistic word segmentation or semantic support.
+_MAX_SCRIPT_QUERY_TERMS = 12
+_MAX_SCRIPT_QUERY_CHARS = 48
+_MAX_SCRIPT_HITS_PER_TERM = 32
+
+
+def _single_han(char: str) -> bool:
+    cp = ord(char)
+    return 0x3400 <= cp <= 0x4DBF or 0x4E00 <= cp <= 0x9FFF or 0x20000 <= cp <= 0x2EE5F or 0x30000 <= cp <= 0x323AF
+
+
+def _hangul_script(cp: int) -> bool:
+    return 0x1100 <= cp <= 0x11FF or 0x3130 <= cp <= 0x318F or 0xA960 <= cp <= 0xA97F or 0xAC00 <= cp <= 0xD7FF
+
+
+def _unspaced_group(char: str) -> str:
+    """Recognize a deliberately bounded script set, not a language detector."""
+    cp = ord(char)
+    if _single_han(char) or 0x3041 <= cp <= 0x3096 or 0x30A1 <= cp <= 0x30FA or char in "々〆ー":
+        return "han-kana"
+    if 0x0E01 <= cp <= 0x0E5B and char.isalpha():
+        return "thai"
+    if _hangul_script(cp):
+        return "hangul"
+    return ""
+
+
+def _devanagari_join(text: str, index: int) -> bool:
+    # Preserve an explicit virama + join control + Devanagari letter as one
+    # exact lexical unit. Never discard or normalize away a join control.
+    return (
+        text[index] in "\u200c\u200d"
+        and index > 0
+        and index + 1 < len(text)
+        and text[index - 1] == "\u094d"
+        and "\u0900" <= text[index + 1] <= "\u097f"
+        and text[index + 1].isalpha()
+    )
+
+
+def _same_lexical_run(text: str, index: int, group: str) -> bool:
+    char = text[index]
+    if _devanagari_join(text, index) or unicodedata.category(char).startswith("M"):
+        return True
+    if not (char.isalnum() or char in "_-"):
+        return False
+    return _unspaced_group(char) == group
+
+
+def _join_adjacent(text: str, start: int, end: int) -> bool:
+    # A skipped orphan combining mark after a join must not make its
+    # adjoining script run eligible. Ordinary marks attached to a preceding
+    # non-join lexical run do not change that run's boundary.
+    left = start - 1
+    while left >= 0 and unicodedata.category(text[left]).startswith("M"):
+        left -= 1
+    return (left >= 0 and text[left] in "\u200c\u200d") or (end < len(text) and text[end] in "\u200c\u200d")
+
+
 def _iter_terms(text: str) -> Iterator[tuple[int, int, str]]:
     """Yield Unicode lexical keys with offsets into the unchanged original text.
 
@@ -156,14 +216,16 @@ def _iter_terms(text: str) -> Iterator[tuple[int, int, str]]:
             index += 1
             continue
         start = index
+        group = _unspaced_group(text[start])
         index += 1
-        while index < len(text):
-            char = text[index]
-            if not (char.isalnum() or char in "_-" or unicodedata.category(char).startswith("M")):
-                break
+        while index < len(text) and _same_lexical_run(text, index, group):
             index += 1
+        # Do not let ordinary or single-Han token admission bypass the
+        # candidate path's no-cut rule at a join-dependent script boundary.
+        if group in {"han-kana", "thai"} and _join_adjacent(text, start, index):
+            continue
         term = unicodedata.normalize("NFC", unicodedata.normalize("NFC", text[start:index]).casefold())
-        if len(term) >= 2:
+        if len(term) >= 2 or (len(term) == 1 and _single_han(term)):
             yield start, index, term
 
 
@@ -179,14 +241,86 @@ def _query_terms(query: str) -> list[str]:
     return filtered or raw
 
 
-def _collect_verified_docs(corpus: CorpusStore) -> list[tuple[CorpusEntry, str, list[str], set[str]]]:
+def _script_candidate_terms(terms: Sequence[str]) -> tuple[str, ...]:
+    result: list[str] = []
+    for term in terms:
+        if not 1 <= len(term) <= _MAX_SCRIPT_QUERY_CHARS:
+            continue
+        group = _unspaced_group(term[0])
+        if group in {"han-kana", "thai"} and all(
+            _unspaced_group(c) == group or unicodedata.category(c).startswith("M") for c in term
+        ):
+            if term not in result:
+                result.append(term)
+            if len(result) == _MAX_SCRIPT_QUERY_TERMS:
+                break
+    return tuple(result)
+
+
+def _literal_script_hits(text: str, start: int, end: int, term: str, remaining: int) -> Iterator[tuple[int, int, str]]:
+    raw = text[start:end]
+    cursor = 0
+    while remaining > 0:
+        offset = raw.find(term, cursor)
+        if offset < 0:
+            break
+        finish = offset + len(term)
+        cursor = offset + 1
+        # Never cut a trailing mark, variation selector or join control.
+        if finish < len(raw) and unicodedata.category(raw[finish]).startswith("M"):
+            continue
+        if finish == len(raw) and end < len(text) and text[end] in "\u200c\u200d":
+            continue
+        if offset > 0 and raw[offset - 1] in "\u200c\u200d":
+            continue
+        yield start + offset, start + finish, term
+        remaining -= 1
+
+
+def _iter_search_terms(text: str, terms: Sequence[str]) -> Iterator[tuple[int, int, str]]:
+    """Emit ordinary terms plus bounded literal substring hits, original offsets.
+
+    Single Han character and complete contiguous script query sequences can
+    recall candidates inside a longer Han/kana or Thai run. No arbitrary Latin
+    substring matching, accent stripping, transliteration or word-boundary
+    claim. The added path is literal in original text; canonical-equivalent
+    whole terms still use the ordinary normalized matcher.
+    """
+    candidates = _script_candidate_terms(terms)
+    counts: Counter[str] = Counter()
+    for start, end, token in _iter_terms(text):
+        yield start, end, token
+        if not candidates:
+            continue
+        group = _unspaced_group(text[start])
+        if not group:
+            continue
+        extra: list[tuple[int, int, str]] = []
+        for term in candidates:
+            if term == token or _unspaced_group(term[0]) != group:
+                continue
+            hits = list(_literal_script_hits(text, start, end, term, _MAX_SCRIPT_HITS_PER_TERM - counts[term]))
+            extra.extend(hits)
+            counts[term] += len(hits)
+        yield from sorted(extra)
+
+
+def _collect_verified_docs(
+    corpus: CorpusStore, terms: Sequence[str] = ()
+) -> list[tuple[CorpusEntry, str, list[str], set[str]]]:
     docs: list[tuple[CorpusEntry, str, list[str], set[str]]] = []
+    script_candidates = _script_candidate_terms(terms)
     for entry in corpus.active_entries():
         text = corpus.read_verified(entry.sha256)
         if text is None:
             continue
-        body_tokens = _term_keys(text)
-        meta_tokens = set(_term_keys(f"{entry.title} {entry.url} {entry.origin_key}"))
+        metadata = f"{entry.title} {entry.url} {entry.origin_key}"
+        if script_candidates:
+            body_tokens = [term for _, _, term in _iter_search_terms(text, script_candidates)]
+            meta_tokens = {term for _, _, term in _iter_search_terms(metadata, script_candidates)}
+        else:
+            body_tokens = _term_keys(text)
+            meta_tokens = set(_term_keys(metadata))
         docs.append((entry, text, body_tokens, meta_tokens))
     return docs
 
@@ -232,7 +366,7 @@ def _bm25_score_doc(
 
 def _best_proximity_start(text: str, terms: Sequence[str], idf: Mapping[str, float]) -> int:
     term_set = set(terms)
-    hits = [(start, end, term) for start, end, term in _iter_terms(text) if term in term_set]
+    hits = [(start, end, term) for start, end, term in _iter_search_terms(text, terms) if term in term_set]
     if not hits:
         return 0
     best_start = hits[0][0]
@@ -280,7 +414,7 @@ def search_retained_corpus(
         return {"ok": True, "expert_name": canonical_name, "query": query.strip(), "hits": [], "total_active": 0}
 
     terms = _query_terms(query)
-    docs = _collect_verified_docs(corpus)
+    docs = _collect_verified_docs(corpus, terms)
     if not docs or not terms:
         return {
             "ok": True,
@@ -318,6 +452,11 @@ def search_retained_corpus(
         "query": query.strip(),
         "hits": hits[:max_results],
         "total_active": len(corpus.active_entries()),
+        **(
+            {"candidate_retrieval": "bounded_literal_script_substrings_not_word_segmentation"}
+            if _script_candidate_terms(terms)
+            else {}
+        ),
     }
 
 
