@@ -265,7 +265,9 @@ or decline. A local render needs separate approval. See the
 
 | Settings & Local Readiness | Terminal Workflow ($0 Local & $5 Cap) |
 | --- | --- |
-| ![Deepr Settings](assets/settings.png) | ![Deepr CLI Demo](assets/cli-demo.png) |
+| ![Deepr Settings](assets/settings.png) | ![Historical illustrative Deepr CLI Demo (legacy promotion is now held)](assets/cli-demo.png) |
+
+The CLI illustration above predates the current reviewed-promotion hold. It is not a live receipt; its historical hash-only TKG example is no longer an available mutation path.
 
 </details>
 
@@ -296,7 +298,7 @@ query or identifier.
 | Read the evidence during a consult | Add `--allow-corpus-tools` to a single named local consult for bounded search and verified passage reads. |
 | Trace a retraction | `deepr expert retraction-impact NAME --source SHA256` lists affected beliefs and positions. |
 | Identify a deciding assumption | `deepr expert crux-audit NAME --from-file SPEC.json` ranks checks by their potential decision impact. |
-| Review a proposed change | `deepr expert promote-beliefs NAME` previews eligible positions and relationships. Add `--apply` only after review. |
+| Review a proposed change | `deepr expert promote-beliefs NAME` previews unreviewed legacy candidates. `--apply` currently holds pending authenticated claim-level reviews and exact preview binding; existing state is unchanged. |
 | Reconsider a failed decision | `deepr expert reflect-outcomes NAME --stage-playbooks` stages draft procedures for review. |
 | Check identity readiness | `deepr expert profile NAME --preview` shows whether the specialist can reflect on its identity. `deepr expert portrait NAME --preview` checks a separate image step. |
 | Check local capacity | `deepr capacity readiness` reports text and image readiness without generation. |
@@ -370,7 +372,7 @@ or tied experiments alongside wins:
 - **Citation & groundedness trials:** [Consult Sentence Citations (2026-12-22)](docs/validation/consult-sentence-citations-2026-12-22.md) - Granite Guardian scored `1.0000` (`50/50`) on synthetic checks and `0.6800` on HaluBench-100 with a `52.94%` false-support rate, keeping citation checks advisory.
 - **Returning team & learning trials:** [Returning Teams & Evidence (2026-12-22)](docs/validation/returning-teams-learning-and-evidence-2026-12-22.md) and [Two-Specialist Trial (2026-12-17)](docs/validation/returning-specialists-2026-12-17.md) - focused single-context reading stayed equal on blind quality at lower token/call cost, so focused remains the default while multi-specialist evidence continues.
 - **Correction & raw-context trials:** [Correction & Context Trials (2026-12-19)](docs/validation/correction-and-context-trials-2026-12-19.md) - retained corrections reached answers before restudy, and retained passages outperformed extracted claims alone.
-- **Local `Qwen4-35B-A3B` practitioner ablation & validation:** [Qwen4 Practitioner Ablation (2026-12-26)](docs/validation/qwen4-35b-practitioner-ablation-2026-12-26.md) and [Qwen4 Local Specialist Validation (2026-12-25)](docs/validation/qwen4-local-specialist-validation-2026-12-25.md) - `$0.00` RTX 4090 runs verifying pinned 2-shard `llama_cpp` admission, `brief_json_schema` (`3/3` grounded falsifiable positions at `114.16 tok/s`), TKG belief/edge promotion, failed-outcome reflection + playbook approval, 7-layer practitioner consult recall, and warm KV slot reuse (`2,079 -> 29` evaluated prompt tokens at `131.02 tok/s`).
+- **Local `Qwen4-35B-A3B` practitioner ablation & validation:** [Qwen4 Practitioner Ablation (2026-12-26)](docs/validation/qwen4-35b-practitioner-ablation-2026-12-26.md) and [Qwen4 Local Specialist Validation (2026-12-25)](docs/validation/qwen4-local-specialist-validation-2026-12-25.md) - `$0.00` RTX 4090 runs verifying pinned 2-shard `llama_cpp` admission, `brief_json_schema` (`3/3` grounded falsifiable positions at `114.16 tok/s`), historical hash-only TKG belief/edge promotion (now superseded as an admission path), failed-outcome reflection + playbook approval, 7-layer practitioner consult recall, and warm KV slot reuse (`2,079 -> 29` evaluated prompt tokens at `131.02 tok/s`).
 - **Nemalo `v0.6.0` exact PDF binding validation:** [Nemalo v0.6.0 PDF Evidence Validation (2026-12-26)](docs/validation/nemalo-v060-pdf-evidence-2026-12-26.md) - `$0.00` verification of `nemaloevidence2:` replay, explicit `--unit`/`--text-offset` binding, `pdf-layout/1` vs `pdf-text/1` same-work deduplication, and non-zero invalid-cursor rejection.
 
 Current consultation defaults to stored expert state, with an experimental

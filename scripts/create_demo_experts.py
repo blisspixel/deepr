@@ -28,13 +28,12 @@ from deepr.experts.outcome_learning import (
     build_outcome_reflection,
     stage_outcome_playbook_drafts,
 )
-from deepr.experts.outcomes import ExpertOutcomeDraft, ExpertOutcomeStore
+from deepr.experts.outcomes import ExpertOutcomeDraft, ExpertOutcomeStore, outcome_content_hash
 from deepr.experts.playbooks import PlaybookStore
 from deepr.experts.profile import ExpertProfile
 from deepr.experts.profile_store import ExpertStore
 from deepr.experts.study_contracts import LensOutcome, StudyFinding, StudyResult
 from deepr.experts.synthesis import Belief, KnowledgeGap, Worldview
-from deepr.experts.tkg_promotion import apply_tkg_promotion
 from deepr.utils.atomic_io import atomic_write_json
 
 
@@ -58,8 +57,22 @@ def _looks_like_demo_profile(profile: ExpertProfile, demo: dict[str, Any]) -> bo
     return False
 
 
+def _record_demo_outcome(store: ExpertOutcomeStore, draft: ExpertOutcomeDraft, outcome_id: str) -> None:
+    """Preserve exact older linked demo rows without making new graph links."""
+    for existing in store.load_all(draft.expert_name):
+        if existing.outcome_id != outcome_id or draft.belief_ids or not existing.belief_ids:
+            continue
+        # Only the legacy linkage may differ. Compare the complete original
+        # draft identity, so unrelated same-ID content remains a conflict.
+        legacy_draft = draft.model_copy(update={"belief_ids": existing.belief_ids})
+        if outcome_content_hash(legacy_draft) == existing.content_hash:
+            print(f"  Preserving historical linked demo outcome '{outcome_id}' unchanged")
+            return
+    store.record(draft, outcome_id=outcome_id)
+
+
 def _seed_practitioner_state(demo: dict[str, Any], started_at: str) -> None:
-    """Populate canonical v2 practitioner layers for one demo expert ($0, idempotent)."""
+    """Populate illustrative practitioner draft layers and fixture outcomes ($0)."""
     name = str(demo["name"])
     v2 = demo["practitioner"]
     exp_dir = canonical_expert_dir(name)
@@ -185,13 +198,12 @@ def _seed_practitioner_state(demo: dict[str, Any], started_at: str) -> None:
     )
     atomic_write_json(evidence_graph_in(exp_dir), ev_graph.to_dict())
 
-    promoted = apply_tkg_promotion(name, expert_dir=exp_dir)
-    belief_ids = [cand["id"] for cand in promoted.get("belief_candidates") or [] if cand.get("id")]
-
+    # Synthetic draft findings have no authenticated claim-level review.
+    # Do not create canonical TKG beliefs or link fixture outcomes to old graph IDs.
     outcome_store = ExpertOutcomeStore(base_path=exp_dir.parent)
     for out in v2["outcomes"]:
-        linked_beliefs = [belief_ids[out["belief_idx"]]] if out["belief_idx"] < len(belief_ids) else []
-        outcome_store.record(
+        _record_demo_outcome(
+            outcome_store,
             ExpertOutcomeDraft(
                 expert_name=name,
                 decision_id=out["decision_id"],
@@ -200,7 +212,7 @@ def _seed_practitioner_state(demo: dict[str, Any], started_at: str) -> None:
                 observation=out["observation"],
                 observed_at=out["observed_at"],
                 attested_by="operator",
-                belief_ids=linked_beliefs,
+                belief_ids=[],
                 evidence_refs=[added_by_key[out["source_key"]].sha256],
             ),
             outcome_id=out["outcome_id"],
