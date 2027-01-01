@@ -115,14 +115,15 @@ exact `nemaloevidence2:` live replay and explicit `--unit` / `--text-offset` bin
 qualified against published `nemalo v0.6.0` (`#498`, `#500`); aligns
 `skills/deepr-research` and packaged Agent Plugin skills with live
 `SkillCapabilityProjection` (`#497`, `#501`); adds outcome-grounded reflection and
-review-gated draft playbooks (`deepr expert reflect-outcomes`), grounded brief
-promotion into canonical TKG beliefs and typed `contradicts` / `supports` edges
-(`deepr expert promote-beliefs`), and continuous Nemalo `operations_sequence` library
+review-gated draft playbooks (`deepr expert reflect-outcomes`), historical hash-only brief promotion (the legacy `deepr expert promote-beliefs --apply`
+path is now held pending independently reviewed claim-level admission; no new beliefs or edges
+are written and existing graphs remain unchanged), and continuous Nemalo `operations_sequence` library
 watch and read-only public source discovery (`deepr expert sync-nemalo`,
 `deepr expert discover-nemalo`) verified end-to-end at `$0.00` on a 24 GiB GPU
 running `Qwen4-35B-A3B` (`UD-IQ4_XS`) in `#502`; and upgrades `scripts/create_demo_experts.py`
 plus the `assets/` dashboard and CLI walkthrough screenshots to showcase full v2
-practitioner state at `$0.00`. See
+practitioner state at `$0.00`. The historical CLI image and TKG portion of the December 26
+receipt are superseded as promotion authority, not rewritten or result-revalidated. See
 [Qwen4 practitioner ablation (2026-12-26)](validation/qwen4-35b-practitioner-ablation-2026-12-26.md)
 and [Nemalo v0.6.0 PDF validation (2026-12-26)](validation/nemalo-v060-pdf-evidence-2026-12-26.md).
 

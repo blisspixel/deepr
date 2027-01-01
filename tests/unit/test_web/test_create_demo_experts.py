@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from deepr.experts.beliefs import BeliefStore
+from deepr.experts.beliefs import Belief, BeliefStore
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import canonical_expert_dir, evidence_graph_in, part_in
 from deepr.experts.outcomes import ExpertOutcomeStore
@@ -66,14 +66,15 @@ def test_create_demo_experts_seeds_rich_v2_state_idempotently_at_zero_cost(tmp_p
         assert self_data["chosen_name"]
         assert len(self_data["shifts"]) >= 1
 
-        # Canonical TKG beliefs + edges
+        # Illustrative draft layers are not claim-level reviewed canonical TKG learning.
         belief_store = BeliefStore(name, storage_dir=exp_dir / "beliefs", read_only=True)
-        assert len(belief_store.beliefs) >= 2
-        assert len(belief_store.edges) >= 1
+        assert not belief_store.beliefs
+        assert not belief_store.edges
 
         # Operator outcomes + reviewed playbooks with counterexamples
         outcomes = ExpertOutcomeStore(base_path=exp_dir.parent).load_all(name)
         assert len(outcomes) >= 2
+        assert all(not outcome.belief_ids for outcome in outcomes)
         playbooks = PlaybookStore(name, directory=exp_dir).list_all()
         reviewed = [pb for pb in playbooks if pb.status == STATUS_REVIEWED]
         assert len(reviewed) >= 1
@@ -86,12 +87,41 @@ def test_create_demo_experts_seeds_rich_v2_state_idempotently_at_zero_cost(tmp_p
             len(playbooks),
         )
 
-    # Re-run must be cleanly idempotent and still incur $0.00 ledger spend.
+    # An existing canonical graph belongs to its owner, not the demo generator.
+    preserved_dir = canonical_expert_dir(expected_names[0]) / "beliefs"
+    preserved = BeliefStore(expected_names[0], storage_dir=preserved_dir)
+    first_belief, _ = preserved.add_belief(
+        Belief(claim="Synthetic pre-existing owner test belief", confidence=0.5),
+        check_conflicts=False,
+    )
+    second_belief, _ = preserved.add_belief(
+        Belief(claim="Another pre-existing test belief", confidence=0.5),
+        check_conflicts=False,
+        dedup=False,
+    )
+    preserved.add_edge(first_belief.id, second_belief.id, "supports", provenance="test-fixture")
+    existing_files = {p.relative_to(preserved_dir): p.read_bytes() for p in preserved_dir.rglob("*") if p.is_file()}
+    assert len(preserved.beliefs) == 2
+    assert len(preserved.edges) == 1
+    assert existing_files
+    snapshots[expected_names[0]] = (
+        snapshots[expected_names[0]][0],
+        len(preserved.beliefs),
+        *snapshots[expected_names[0]][2:],
+    )
+
+    # Re-run must preserve the old graph and be idempotent at $0.00 ledger spend.
     second = subprocess.run([sys.executable, str(SCRIPT_PATH)], capture_output=True, text=True, check=False)
     assert second.returncode == 0, second.stderr or second.stdout
     assert CostLedger().get_events() == []
+    after_files = {p.relative_to(preserved_dir): p.read_bytes() for p in preserved_dir.rglob("*") if p.is_file()}
+    assert after_files == existing_files
     for name in expected_names:
         exp_dir = canonical_expert_dir(name)
+        belief_store = BeliefStore(name, storage_dir=exp_dir / "beliefs", read_only=True)
+        assert len(belief_store.edges) == (1 if name == expected_names[0] else 0)
+        outcomes = ExpertOutcomeStore(base_path=exp_dir.parent).load_all(name)
+        assert all(not outcome.belief_ids for outcome in outcomes)
         assert snapshots[name] == (
             len(CorpusStore(name, storage_dir=exp_dir / "corpus").entries),
             len(BeliefStore(name, storage_dir=exp_dir / "beliefs", read_only=True).beliefs),
