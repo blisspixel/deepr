@@ -79,6 +79,40 @@ def test_missing_filter_never_falls_back_to_the_whole_expert(two_claims):
         _compare(two_claims, edge_type="unknown")
 
 
+@pytest.mark.parametrize("ref", ["oak", "Amended allowance", "absent"])
+def test_belief_packet_never_includes_unrelated_position_evidence(two_claims, ref):
+    ledger = Mock()
+    ledger.as_of.return_value = []
+    packet = history.pack_historical_evidence(two_claims, observed_until=LATE, belief_ref=ref, ledger=ledger)
+    ledger.as_of.assert_not_called()
+    assert "positions" not in packet
+    assert "Secret exception" not in str(packet)
+    assert packet["returned_edges"] == (0 if ref == "absent" else 1)
+
+
+def test_whole_history_retains_original_source_digest_while_filtered_packet_omits_it(two_claims):
+    from deepr.experts.corpus_store import content_hash
+    from deepr.experts.position_ledger import PositionLedger, PositionVersion
+
+    digest = content_hash("An unrelated position's retained source.")
+    version = PositionVersion(
+        thread_id="separate",
+        version_id="first",
+        question="Unrelated topic",
+        stance="Independent decision",
+        supported_by=["f1"],
+        source_shas=[digest],
+        recorded_at=EARLY.isoformat(),
+    )
+    ledger = PositionLedger("Test", versions=[version])
+    whole = history.pack_historical_evidence(two_claims, observed_until=LATE, ledger=ledger)
+    assert whole["positions"][0]["source_shas"] == [digest]
+    filtered = history.pack_historical_evidence(two_claims, observed_until=LATE, belief_ref="oak", ledger=ledger)
+    assert filtered["matched_belief"]["claim"] == "Amended allowance"
+    assert digest not in str(filtered)
+    assert "Independent decision" not in str(filtered)
+
+
 def test_single_event_read_and_lazy_replay_for_bounded_results(two_claims, monkeypatch):
     load = Mock(wraps=history._store_change_history)
     replay = Mock(wraps=history._reconstruct_from_events)

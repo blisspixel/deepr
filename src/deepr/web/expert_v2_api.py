@@ -483,21 +483,21 @@ def _register_history_pack_route(app: Flask, resolve: Resolver, logger: logging.
             return jsonify({"error": "Query parameter 'limit' must be an integer between 1 and 200."}), 400
         try:
             from deepr.experts.beliefs import BeliefStore
-            from deepr.experts.historical_evidence import pack_historical_evidence
-            from deepr.experts.position_ledger import load_ledger
+            from deepr.experts.historical_evidence import load_history_ledger, pack_historical_evidence
 
             beliefs_dir = directory / "beliefs"
             if not beliefs_dir.is_dir():
                 return jsonify({"error": f"Expert '{decoded}' has no retained belief store."}), 404
             belief_store = BeliefStore(decoded, storage_dir=beliefs_dir, read_only=True)
-            ledger = load_ledger(part_in(directory, "hold_history"), expert_name=decoded)
+            belief_ref = str(request.args.get("belief_ref") or "")
+            ledger = load_history_ledger(directory, decoded, belief_ref)
             packet = pack_historical_evidence(
                 belief_store,
                 observed_until=as_of,
                 valid_at=request.args.get("valid_at") or None,
                 observed_since=request.args.get("observed_since") or None,
                 edge_type=str(request.args.get("edge_type") or ""),
-                belief_ref=str(request.args.get("belief_ref") or ""),
+                belief_ref=belief_ref,
                 limit=limit,
                 ledger=ledger,
                 expert_name=decoded,
@@ -535,20 +535,20 @@ def _register_history_diff_route(app: Flask, resolve: Resolver, logger: logging.
             return jsonify({"error": "Query parameters 'from' and 'to' (ISO 8601) are required."}), 400
         try:
             from deepr.experts.beliefs import BeliefStore
-            from deepr.experts.historical_evidence import diff_historical_evidence
-            from deepr.experts.position_ledger import load_ledger
+            from deepr.experts.historical_evidence import diff_historical_evidence, load_history_ledger
 
             beliefs_dir = directory / "beliefs"
             if not beliefs_dir.is_dir():
                 return jsonify({"error": f"Expert '{decoded}' has no retained belief store."}), 404
             belief_store = BeliefStore(decoded, storage_dir=beliefs_dir, read_only=True)
-            ledger = load_ledger(part_in(directory, "hold_history"), expert_name=decoded)
+            belief_ref = str(request.args.get("belief_ref") or "")
+            ledger = load_history_ledger(directory, decoded, belief_ref)
             diff = diff_historical_evidence(
                 belief_store,
                 from_as_of=from_as_of,
                 to_as_of=to_as_of,
                 edge_type=str(request.args.get("edge_type") or ""),
-                belief_ref=str(request.args.get("belief_ref") or ""),
+                belief_ref=belief_ref,
                 ledger=ledger,
                 expert_name=decoded,
             )

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `expert brief-handoff` checks authorization before opening a profile, matches
+  whole origins and verifies retained text before sharing a source. Repeat
+  `--source-sha256` to require an exact set of active sources. A missing or
+  changed version makes the handoff abstain. New position versions retain
+  their source digests so a reused finding ID cannot change the evidence
+  attributed to a prior judgment.
+- History requests filtered by belief skip unrelated positions and their
+  source references in the CLI, MCP and dashboard API.
+
 ## [2.51.38] - 2026-12-31
 
 ### Security

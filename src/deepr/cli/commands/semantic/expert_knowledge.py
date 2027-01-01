@@ -14,7 +14,7 @@ from deepr.experts.brief_freshness import evaluate_brief_freshness
 from deepr.experts.consult_context import load_brief, load_study
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.expert_layout import part_in
-from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
+from deepr.experts.historical_evidence import diff_historical_evidence, load_history_ledger, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.knowledge_wiki import write_knowledge_view
 from deepr.experts.paths import canonical_expert_dir, expert_slug
@@ -120,7 +120,7 @@ def expert_history_pack(
         raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
-    ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
+    ledger = load_history_ledger(directory, profile.name, belief_ref)
     try:
         packet = pack_historical_evidence(
             belief_store,
@@ -165,7 +165,7 @@ def expert_history_diff(
         raise ExpertNotFound(name)
     directory = canonical_expert_dir(profile.name)
     belief_store = BeliefStore(profile.name, storage_dir=directory / "beliefs", read_only=True)
-    ledger = load_ledger(part_in(directory, "hold_history"), expert_name=profile.name)
+    ledger = load_history_ledger(directory, profile.name, belief_ref)
     try:
         diff = diff_historical_evidence(
             belief_store,

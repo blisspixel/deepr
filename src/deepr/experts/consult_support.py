@@ -9,6 +9,8 @@ retained passage that was read. Word overlap is not a verdict.
 from __future__ import annotations
 
 import hashlib
+import re
+from collections import Counter
 from typing import Any
 
 from deepr.experts.brief_contracts import ExpertBrief, Position
@@ -52,6 +54,26 @@ def bind_study(brief: ExpertBrief | None, result: StudyResult | None) -> str:
     if brief.study_fingerprint != study_fingerprint(result):
         return "mismatch"
     return "matched"
+
+
+def bound_findings(brief: ExpertBrief | None, study: StudyResult | None, expert_name: str) -> dict[str, StudyFinding]:
+    """Resolve only unambiguous source links from this expert's exact synthesis input."""
+    if not isinstance(brief, ExpertBrief) or not isinstance(study, StudyResult):
+        return {}
+    if brief.expert_name != expert_name or study.expert_name != expert_name or bind_study(brief, study) != "matched":
+        return {}
+    findings = study.findings
+    counts = Counter(f.finding_id for f in findings if isinstance(f.finding_id, str) and f.finding_id)
+    return {
+        f.finding_id: f
+        for f in findings
+        if isinstance(f.finding_id, str)
+        and counts[f.finding_id] == 1
+        and f.is_grounded
+        and isinstance(f.corpus_shas, list)
+        and f.corpus_shas
+        and all(isinstance(sha, str) and re.fullmatch("[0-9a-f]{64}", sha) for sha in f.corpus_shas)
+    }
 
 
 def resolve_position_support(

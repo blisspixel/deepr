@@ -156,7 +156,8 @@ def _tkg_error_payload(status: str, disclosure: str) -> dict[str, Any]:
     }
 
 
-def _inspect_canonical_tkg(root: Path) -> dict[str, Any]:
+def inspect_canonical_tkg(root: Path) -> dict[str, Any]:
+    """Inspect belief status alone without scanning the expert's retained sources."""
     beliefs_dir = root / "beliefs"
     beliefs_path = beliefs_dir / "beliefs.json"
     edges_path = beliefs_dir / "edges.json"
@@ -263,11 +264,12 @@ def inspect_memory_lifecycle(
     brief, brief_state = _read_json(part_in(root, "hold_current"), root)
     history, history_state = _read_json(part_in(root, "hold_history"), root)
     evidence_graph, eg_state = _read_json(evidence_graph_in(root), root)
-    tkg = _inspect_canonical_tkg(root)
+    tkg = inspect_canonical_tkg(root)
     gaps_raw, gaps_state = _read_json(root / "gaps.json", root)
 
     noticed_dict = noticed if isinstance(noticed, dict) else {}
-    totals = noticed_dict.get("totals") if isinstance(noticed_dict.get("totals"), dict) else {}
+    raw_totals = noticed_dict.get("totals")
+    totals = raw_totals if isinstance(raw_totals, dict) else {}
     brief_dict = brief if isinstance(brief, dict) else {}
     positions = list(brief_dict.get("positions") or []) if isinstance(brief_dict.get("positions"), list) else []
 

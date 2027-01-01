@@ -22,6 +22,7 @@ Invariants:
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from deepr.experts.belief_edges import (
@@ -32,7 +33,8 @@ from deepr.experts.belief_edges import (
 from deepr.experts.belief_support import independent_source_count, recorded_support, trust_ceiling
 from deepr.experts.beliefs import BeliefChange, BeliefStore
 from deepr.experts.edge_temporal import parse_iso_temporal
-from deepr.experts.position_ledger import PositionLedger
+from deepr.experts.expert_layout import part_in
+from deepr.experts.position_ledger import PositionLedger, load_ledger
 from deepr.experts.record_time import contains
 
 HISTORICAL_DIFF_SCHEMA_VERSION = "deepr-historical-diff-v1"
@@ -397,6 +399,13 @@ def _collect_matched_edges(
     return matched_edges
 
 
+def load_history_ledger(directory: Path, expert_name: str, belief_ref: str) -> PositionLedger | None:
+    """Only an expert-wide request can read positions. They have no belief IDs."""
+    if belief_ref.strip():
+        return None
+    return load_ledger(part_in(directory, "hold_history"), expert_name=expert_name)
+
+
 def pack_historical_evidence(
     store: BeliefStore,
     *,
@@ -460,7 +469,7 @@ def pack_historical_evidence(
         "edges": returned,
         "window_truncated": history.truncated,
     }
-    if ledger is not None:
+    if ledger is not None and not belief_ref.strip():
         packet["positions"] = [version.to_dict() for version in ledger.as_of(observed_until_dt.isoformat())]
     return packet
 

@@ -18,6 +18,7 @@ from typing import Any
 
 from deepr.backends.capacity import OwnedLocalCapacityRefused
 from deepr.experts.brief import build_brief, render_brief
+from deepr.experts.consult_support import bound_findings
 from deepr.experts.corpus_acquire import acquire_sources, default_fetch_page
 from deepr.experts.corpus_search import interleave_by_arm, run_search_plan
 from deepr.experts.corpus_store import CorpusStore, content_hash
@@ -482,7 +483,13 @@ def _publish_foundation(run: FormationRun, corpus: CorpusStore, study: Any, brie
         raise ValueError("Refusing to replace an authored notebook")
     ledger = load_ledger(part_in(run.directory, "hold_history"), expert_name=run.profile.name)
     fingerprint = study.outcomes[-1].corpus_fingerprint
-    record_brief(ledger, brief.positions, at=_now(), corpus_fingerprint=fingerprint)
+    record_brief(
+        ledger,
+        brief.positions,
+        at=_now(),
+        corpus_fingerprint=fingerprint,
+        findings=bound_findings(brief, study, run.profile.name),
+    )
     entries = corpus.active_entries()
     graph = build_graph(expert_name=run.profile.name, study=study, brief=brief, corpus_entries=entries, at=_now())
     if not graph.is_formed:

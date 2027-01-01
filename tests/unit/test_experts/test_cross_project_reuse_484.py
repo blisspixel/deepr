@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from deepr.cli.main import cli
 from deepr.experts.brief_contracts import ExpertBrief, Position, SettledState
+from deepr.experts.consult_support import study_fingerprint
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.cross_project_reuse import (
     CROSS_PROJECT_BRIEF_SCHEMA_VERSION,
@@ -161,6 +162,7 @@ def _build_synthetic_reuse_fixture(tmp_path: Path) -> tuple[Path, str]:
 
     brief = ExpertBrief(
         expert_name=expert_name,
+        study_fingerprint=study_fingerprint(study),
         orientation="Protocol v2 requires deterministic idempotency keys across stateless service boundaries.",
         state=SettledState(
             settled=["v2 supersedes v1 retry semantics"],
@@ -217,6 +219,7 @@ def _build_synthetic_reuse_fixture(tmp_path: Path) -> tuple[Path, str]:
                 supersession_reason="revised",
                 change_reason="Protocol v2 replaced implicit timer retries with explicit idempotency keys.",
                 supported_by=["f-v1"],
+                source_shas=[v1_entry.sha256],
             )
         ],
     )
@@ -545,3 +548,378 @@ def test_scoped_brief_study_none_private_markers_and_cli_usage_error(tmp_path):
 
     bad_cli = CliRunner().invoke(cli, ["expert", "discover", "   ", "--experts-root", str(experts_root)])
     assert bad_cli.exit_code == 2
+
+
+def _handoff(root: Path, name: str, **options):
+    args = {"project_id": "another", "question": "What changed?", "scope_authorized": True, **options}
+    return build_scoped_project_brief(name, ProjectScopeBoundary(**args), experts_root=root)
+
+
+@pytest.mark.parametrize("grant", [False, "false", 1])
+def test_denied_handoff_never_opens_profile(tmp_path, monkeypatch, grant):
+    def forbidden(*args, **kwargs):
+        pytest.fail("a project id or truthy value cannot authorize profile access")
+
+    monkeypatch.setattr(ExpertStore, "load", forbidden)
+    result = _handoff(tmp_path, "Unknown", scope_authorized=grant)
+    assert result["abstained"] is True
+
+
+@pytest.mark.parametrize("condition", ["missing", "changed", "hardlink", "empty"])
+def test_handoff_needs_readable_verified_source(tmp_path, condition):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    corpus = CorpusStore(name, storage_dir=canonical_expert_dir(name, base_path=root) / "corpus")
+    entry, _ = corpus.add("A retained fact.", origin_key="field-notes")
+    path = corpus._source_path(entry.sha256)
+    if condition == "missing":
+        path.rename(tmp_path / "moved.md")
+    elif condition == "changed":
+        path.write_text("B retained fact.", encoding="utf-8")
+    elif condition == "hardlink":
+        (tmp_path / "alias.md").hardlink_to(path)
+    else:
+        path.write_text("", encoding="utf-8")
+    before = _snapshot_tree(root)
+    result = _handoff(root, name, allowed_source_shas=frozenset({entry.sha256}))
+    assert result["abstained"] is True
+    assert entry.sha256 not in json.dumps(result)
+    assert _snapshot_tree(root) == before
+
+
+def test_only_exact_origin_reads_authorized_text_once(tmp_path, monkeypatch):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    corpus = CorpusStore(name, storage_dir=canonical_expert_dir(name, base_path=root) / "corpus")
+    for n, url in enumerate(
+        (
+            "https://docs.method.example.invalid/",
+            "https://sub.docs.method.example/",
+            "https://other.invalid/?via=docs.method.example",
+            "https://docs.method.example@other.invalid/",
+            "https://other.invalid/docs.method.example",
+            "https://[docs.method.example",
+            "https://docs.method.example:invalid",
+            "file:///docs.method.example",
+            "prefix-docs.method.example",
+        )
+    ):
+        corpus.add(f"Excluded record {n}", origin_key=url, url=url, title="OUTSIDE")
+    seen = []
+    original = CorpusStore.read_verified
+
+    def record_read(self, sha):
+        seen.append(sha)
+        return original(self, sha)
+
+    monkeypatch.setattr(CorpusStore, "read_verified", record_read)
+    result = _handoff(root, name, allowed_origins=("DOCS.METHOD.EXAMPLE",))
+    expected = [e.sha256 for e in corpus.entries.values() if e.url.startswith("https://docs.method.example/")]
+    assert len(expected) == 2
+    assert sorted(seen) == sorted(expected)
+    assert "OUTSIDE" not in json.dumps(result)
+    base = result["durable_base_expertise"]
+    assert len(base["claims"]) == len(base["historical_revisions"]) == 1
+    assert "legacy-rpc" not in json.dumps(result).casefold()
+    assert "lock contention" not in json.dumps(result).casefold()
+    assert result["scope_audit"]["unattributed_context_withheld"] is True
+    assert base["orientation"] == "" and base["settled"] == []
+    assert "No multi-region" not in json.dumps(result)
+    assert _handoff(root, name, allowed_origins=("method.example",))["abstained"]
+    assert _handoff(root, name, allowed_origins=("https://docs.method.example/protocol-v",))["abstained"]
+    exact = _handoff(root, name, allowed_origins=("https://docs.method.example/protocol-v2",))
+    assert not exact["abstained"]
+    assert not exact["durable_base_expertise"]["historical_revisions"]
+    assert "v1" not in json.dumps(exact["durable_base_expertise"]).casefold()
+    assert "15s" not in json.dumps(exact)
+
+
+def test_handoff_cli_requires_every_pin_and_reports_normalized_source_bytes(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    corpus = CorpusStore(name, storage_dir=canonical_expert_dir(name, base_path=root) / "corpus")
+    text = "Evidence α\nRevision two."
+    entry, _ = corpus.add(text.replace("\n", "\r\n"), origin_key="Notebook-A")
+    before = _snapshot_tree(root)
+    args = [
+        "expert",
+        "brief-handoff",
+        name,
+        "--project-id",
+        "team",
+        "--question",
+        "What changed?",
+        "--experts-root",
+        str(root),
+        "--authorize-scope",
+        "--json",
+        "--source-sha256",
+    ]
+    runner = CliRunner()
+    first = runner.invoke(cli, [*args, entry.sha256, "--allowed-origin", "Notebook-A"])
+    assert first.exit_code == 0, first.output
+    payload = json.loads(first.output)
+    sources = payload["durable_base_expertise"]["permitted_sources"]
+    assert len(sources) == 1
+    assert sources[0]["sha256"] == hashlib.sha256(text.encode()).hexdigest() == entry.sha256
+    assert sources[0]["utf8_bytes"] == len(text.encode())
+    assert "Evidence" not in first.output
+    assert "idempotency" not in first.output
+    assert not payload["writes_canonical_state"] and payload["cost_usd"] == 0
+    for extra in (["--allowed-origin", "notebook-a"], ["--source-sha256", "0" * 64], ["--private-marker", "Revision"]):
+        refused = runner.invoke(cli, [*args, entry.sha256, *extra])
+        assert refused.exit_code == 0, refused.output
+        assert json.loads(refused.output)["abstained"]
+        assert entry.sha256 not in refused.output
+    for bad in ("", entry.sha256[:12], "x" * 64, entry.sha256.upper()):
+        assert runner.invoke(cli, [*args, bad]).exit_code == 2
+    assert _snapshot_tree(root) == before
+
+
+def test_host_scope_does_not_match_url_substrings_or_opaque_key_prefixes(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    corpus = CorpusStore(name, storage_dir=canonical_expert_dir(name, base_path=root) / "corpus")
+    corpus.add(
+        "Unrelated field observations",
+        origin_key="field-notes-extra",
+        url="https://other.invalid/?via=docs.method.example",
+    )
+    result = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert result["scope_audit"]["permitted_source_count"] == 1
+    assert _handoff(root, name, allowed_origins=("field-notes",))["abstained"]
+    assert _handoff(root, name, allowed_origins=(" ",))["abstained"]
+
+
+def test_only_supported_revisions_and_complete_claim_lineage_survive_scope(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    directory = canonical_expert_dir(name, base_path=root)
+    study_path = directory / "noticed/current.json"
+    study = StudyResult.from_dict(json.loads(study_path.read_text(encoding="utf-8")))
+    old, current, dissent, private = study.findings
+    current.corpus_shas.extend(dissent.corpus_shas)
+    atomic_write_json(study_path, study.to_dict())
+    brief_path = directory / "hold/current.json"
+    brief = ExpertBrief.from_dict(json.loads(brief_path.read_text(encoding="utf-8")))
+    brief.study_fingerprint = study_fingerprint(study)
+    atomic_write_json(brief_path, brief.to_dict())
+    allowed = frozenset(current.corpus_shas)
+    result = _handoff(root, name, allowed_source_shas=allowed)
+    base = result["durable_base_expertise"]
+    assert base["claims"][0]["source_shas"] == current.corpus_shas
+    assert base["claims"][0]["source_version"] == "sha256:" + current.corpus_shas[0]
+    assert not base["historical_revisions"]
+    assert private.corpus_shas[0] not in json.dumps(result)
+    partial = _handoff(root, name, allowed_source_shas=frozenset(current.corpus_shas[:1]))
+    assert not partial["durable_base_expertise"]["claims"]
+    assert _handoff(root, name, allowed_source_shas=frozenset(old.corpus_shas))["abstained"]
+    assert _handoff(root, name, allowed_source_shas=frozenset())["abstained"]
+    assert _handoff(root, name, allowed_source_shas=allowed, as_of="2026-09-12")["abstained"]
+    historical = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert historical["durable_base_expertise"]["historical_revisions"][0]["source_shas"] == old.corpus_shas
+    current.title = "A different retained study"
+    atomic_write_json(study_path, study.to_dict())
+    stale = _handoff(root, name, allowed_origins=("docs.method.example", "bench.method.example"))
+    assert stale["scope_audit"]["study_binding"] == "mismatch"
+    assert not stale["durable_base_expertise"]["claims"]
+    # A historical version is tied to the original bytes even after the current study changes.
+    assert (
+        stale["durable_base_expertise"]["historical_revisions"]
+        == historical["durable_base_expertise"]["historical_revisions"]
+    )
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "owner",
+        "duplicate",
+        "missing_header",
+        "torn",
+        "shared",
+        "duplicate_key",
+        "stale",
+        "stale_empty",
+        "dangling",
+        "malformed",
+    ],
+)
+def test_handoff_refuses_ambiguous_corpus_before_reading_text(tmp_path, monkeypatch, problem):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    index = canonical_expert_dir(name, base_path=root) / "corpus/index.jsonl"
+    lines = index.read_text(encoding="utf-8").splitlines()
+    if problem == "owner":
+        lines[0] = json.dumps({**json.loads(lines[0]), "expert": "Another"})
+    elif problem == "duplicate":
+        lines.append(lines[1])
+    elif problem == "missing_header":
+        lines.pop(0)
+    elif problem == "torn":
+        lines.append("{")
+    elif problem == "duplicate_key":
+        lines[1] = '{"origin_key":"OTHER",' + lines[1][1:]
+    elif problem == "shared":
+        (tmp_path / "other-index.jsonl").hardlink_to(index)
+    elif problem == "malformed":
+        lines.append("[]")
+    else:
+        i = next(i for i, line in enumerate(lines) if json.loads(line).get("superseded_at"))
+        row = json.loads(lines[i])
+        row.pop("superseded_by")
+        if problem != "stale":
+            row["superseded_by"] = "" if problem == "stale_empty" else "f" * 64
+        lines[i] = json.dumps(row)
+    index.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    before = _snapshot_tree(root)
+    monkeypatch.setattr(CorpusStore, "read_verified", lambda *args: pytest.fail("unexpected read"))
+    assert _handoff(root, name)["abstained"]
+    assert _snapshot_tree(root) == before
+
+
+def test_ambiguous_finding_and_unlinked_history_do_not_cross_scope(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    directory = canonical_expert_dir(name, base_path=root)
+    study_path = directory / "noticed/current.json"
+    study = StudyResult.from_dict(json.loads(study_path.read_text(encoding="utf-8")))
+    study.findings[1].finding_id = "f-priv"
+    study.outcomes[0].findings.reverse()
+    atomic_write_json(study_path, study.to_dict())
+    brief_path = directory / "hold/current.json"
+    brief = ExpertBrief.from_dict(json.loads(brief_path.read_text(encoding="utf-8")))
+    brief.study_fingerprint = study_fingerprint(study)
+    atomic_write_json(brief_path, brief.to_dict())
+    history = directory / "hold/history.json"
+    ledger = PositionLedger.from_dict(json.loads(history.read_text(encoding="utf-8")))
+    ledger.versions[0].supported_by = []
+    atomic_write_json(history, ledger.to_dict())
+    result = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert not result["abstained"]
+    assert "PRIVATE_PROJECT_A_TOKEN_484" not in json.dumps(result)
+    assert not result["durable_base_expertise"]["historical_revisions"]
+
+
+@pytest.mark.parametrize("field", ["supersession_reason", "thread_id", "version_id", "change_reason"])
+def test_handoff_checks_markers_on_returned_metadata(tmp_path, field):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    directory = canonical_expert_dir(name, base_path=root)
+    history = directory / "hold/history.json"
+    ledger = PositionLedger.from_dict(json.loads(history.read_text(encoding="utf-8")))
+    setattr(ledger.versions[0], field, "HIDDEN")
+    atomic_write_json(history, ledger.to_dict())
+    card = directory / "self.json"
+    atomic_write_json(card, {"expert_name": "Another", "chosen_name": "Unrelated"})
+    result = build_scoped_project_brief(
+        name,
+        ProjectScopeBoundary(
+            project_id="test",
+            question="What changed?",
+            scope_authorized=True,
+            private_markers=("HIDDEN",),
+            temporary_context=("HIDDEN", "local"),
+        ),
+        experts_root=root,
+        episode_outcomes=[{"outcome": "HIDDEN"}],
+    )
+    assert not result["abstained"]
+    assert not result["chosen_name"]
+    assert result["temporary_episode_context"]["items"] == ["local"]
+    assert not result["durable_base_expertise"]["historical_revisions"]
+    assert "HIDDEN" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("field", ["stance", "reasoning", "confidence", "supported_by"])
+def test_invalid_position_field_types_never_escape(tmp_path, field):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    path = canonical_expert_dir(name, base_path=root) / "hold/current.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["positions"][0][field] = [["HIDDEN"]] if field == "supported_by" else ["HIDDEN"]
+    atomic_write_json(path, payload)
+    result = _handoff(root, name, allowed_origins=("docs.method.example",), private_markers=("HIDDEN",))
+    assert not result["durable_base_expertise"]["claims"]
+    assert "HIDDEN" not in json.dumps(result)
+
+
+def test_legacy_position_ids_cannot_be_rebound_to_a_new_source(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    directory = canonical_expert_dir(name, base_path=root)
+    path = directory / "hold/history.json"
+    ledger = PositionLedger.from_dict(json.loads(path.read_text(encoding="utf-8")))
+    ledger.versions[0].supported_by = ["f-v2"]
+    ledger.versions[0].source_shas = []
+    ledger.versions[0].stance = "EXCLUDED_PREVIOUS_SOURCE"
+    atomic_write_json(path, ledger.to_dict())
+    exact = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert exact["durable_base_expertise"]["claims"]
+    assert "EXCLUDED_PREVIOUS_SOURCE" not in json.dumps(exact)
+    path = directory / "hold/current.json"
+    brief = json.loads(path.read_text(encoding="utf-8"))
+    brief.pop("study_fingerprint")
+    atomic_write_json(path, brief)
+    legacy = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert legacy["scope_audit"]["study_binding"] == "unbound"
+    assert not legacy["durable_base_expertise"]["claims"]
+    assert not legacy["durable_base_expertise"]["historical_revisions"]
+
+
+def test_two_saved_briefs_reusing_a_finding_id_preserve_the_original_sources(tmp_path, monkeypatch):
+    from deepr.cli.commands.semantic import expert_study
+    from deepr.experts.position_ledger import load_ledger
+
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    directory = canonical_expert_dir(name, base_path=root)
+    history = directory / "hold/history.json"
+    history.rename(tmp_path / "initial-history.json")
+    monkeypatch.setattr(expert_study, "canonical_position_ledger_path", lambda _: history)
+    clock = iter(["2026-09-01T00:00:00Z", "2026-09-16T00:00:00Z", "2026-09-17T00:00:00Z"])
+    monkeypatch.setattr("deepr.experts.record_time.utc_now", lambda: next(clock))
+    study_path = directory / "noticed/current.json"
+    study = StudyResult.from_dict(json.loads(study_path.read_text(encoding="utf-8")))
+    first, second, other, _ = study.findings
+    brief_path = directory / "hold/current.json"
+    brief = ExpertBrief.from_dict(json.loads(brief_path.read_text(encoding="utf-8")))
+    brief.positions = brief.positions[:1]
+    position = brief.positions[0]
+    position.supported_by = ["reused"]
+    for finding, stance, changed in [
+        (first, "Wait 15s", "new"),
+        (second, "Use retry keys", "revised"),
+        (other, "Use retry keys", "unchanged"),
+    ]:
+        finding.finding_id = "reused"
+        study.outcomes[0].findings = [finding]
+        brief.study_fingerprint = study_fingerprint(study)
+        position.stance = stance
+        assert expert_study._record_positions(name, brief, study)[changed] == 1
+        atomic_write_json(brief_path, brief.to_dict())
+        atomic_write_json(study_path, study.to_dict())
+    ledger = load_ledger(history)
+    assert [v.source_shas for v in ledger.versions] == [first.corpus_shas, second.corpus_shas]
+    assert ledger.as_of("2026-09-05T00:00:00Z")[0].source_shas == first.corpus_shas
+    before = _snapshot_tree(root)
+    docs = _handoff(root, name, allowed_origins=("docs.method.example",))
+    assert docs["durable_base_expertise"]["historical_revisions"][0]["source_shas"] == first.corpus_shas
+    bench = _handoff(root, name, allowed_source_shas=frozenset(other.corpus_shas))
+    assert not bench["durable_base_expertise"]["historical_revisions"]
+    assert "15s" not in json.dumps(bench)
+    assert _snapshot_tree(root) == before
+
+
+def test_text_handoff_shows_abstention_or_verified_claim_count(tmp_path):
+    root, name = _build_synthetic_reuse_fixture(tmp_path)
+    args = [
+        "expert",
+        "brief-handoff",
+        name,
+        "--project-id",
+        "team",
+        "--question",
+        "What changed?",
+        "--experts-root",
+        str(root),
+        "--allowed-origin",
+        "docs.method.example",
+    ]
+    runner = CliRunner()
+    denied = runner.invoke(cli, args)
+    assert denied.exit_code == 0 and "does not grant record access" in denied.output
+    accepted = runner.invoke(cli, [*args, "--authorize-scope"])
+    assert accepted.exit_code == 0 and "Scoped Claims" in accepted.output
+    assert "PRIVATE_PROJECT_A_TOKEN_484" not in accepted.output
+    discovered = runner.invoke(cli, ["expert", "discover", "idempotency", "--experts-root", str(root)])
+    assert discovered.exit_code == 0 and name in discovered.output

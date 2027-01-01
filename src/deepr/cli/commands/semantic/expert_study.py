@@ -133,6 +133,7 @@ def _record_positions(
     A brief file without a matching ledger write looks like a first brief on
     the next run. Fail visibly so the operator can repair the ledger.
     """
+    from deepr.experts.consult_support import bound_findings
     from deepr.experts.position_ledger import LedgerUnreadableError, load_ledger, record_brief
     from deepr.experts.record_time import utc_now
     from deepr.utils.atomic_io import atomic_write_json
@@ -151,6 +152,7 @@ def _record_positions(
             list(brief.positions),
             at=utc_now(),
             corpus_fingerprint=fingerprint,
+            findings=bound_findings(brief, result, expert_name),
             retired_reasons=retired_reasons,
             revision_reasons=revision_reasons,
             corroboration_mode=corroboration_mode,

@@ -163,6 +163,9 @@ auto-render on profile updates), explicit memory lifecycle separation (`deepr ex
 and read-only cross-project specialist discovery, scoped handoff, and
 returning-vs-fresh comparison (`deepr expert discover`, `deepr expert brief-handoff`,
 `deepr.experts.cross_project_reuse`, and 56th MCP tool `deepr_expert_discover`).
+The [scoped handoff](EXPERTS.md) accepts repeatable `--source-sha256` pins for
+active, verified retained text. The CLI returns metadata and scoped judgments
+without exporting source bodies or granting another project access to memory.
 See the
 [December 25 local validation report](validation/local-specialist-waves-2026-12-25.md),
 the
