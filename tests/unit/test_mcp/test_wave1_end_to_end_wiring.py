@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -307,6 +308,46 @@ async def test_mcp_conversation_compaction_and_takes_lifecycle(
     assert declined["take"]["state"] == "declined"
     assert declined["take"]["stop_reason"] == "Out of current sprint scope"
     assert declined["cost_usd"] == 0.0
+
+
+@pytest.mark.asyncio
+async def test_belief_scope_does_not_open_unrelated_ledger(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from deepr.cli.main import cli
+    from deepr.experts.expert_layout import part_in
+    from deepr.mcp.expert_knowledge_tools import get_expert_history_diff
+
+    _seed_historical_expert(tmp_path, monkeypatch, name="Atlas")
+    path = part_in(canonical_expert_dir("Atlas"), "hold_history")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{", encoding="utf-8")
+    start, end = "2026-02-01T00:00:00Z", "2026-04-01T00:00:00Z"
+    store = ExpertStore()
+    app = Flask(__name__)
+    register_expert_v2_api(app, lambda raw: (raw, None), app.logger)
+    client = app.test_client()
+    for command, args, query, handler, dates in (
+        ("history-pack", ["--as-of", start], {"as_of": start}, get_expert_history_pack, {"observed_until": start}),
+        (
+            "history-diff",
+            ["--from", start, "--to", end],
+            {"from": start, "to": end},
+            get_expert_history_diff,
+            {"from_as_of": start, "to_as_of": end},
+        ),
+    ):
+        mcp = await handler(store, expert_name="Atlas", belief_ref="b_pre", **dates)
+        assert mcp.get("packet_boundary", "").startswith("strict_historical"), mcp
+        web = client.get(f"/api/experts/Atlas/{command}", query_string={**query, "belief_ref": "b_pre"})
+        assert web.status_code == 200
+        local = CliRunner().invoke(cli, ["expert", command, "Atlas", *args, "--belief", "b_pre", "--json"])
+        assert local.exit_code == 0, local.output
+        for packet in (mcp, web.get_json(), json.loads(local.output)):
+            assert packet["packet_boundary"] == mcp["packet_boundary"]
+            assert "positions" not in packet
+        assert client.get(f"/api/experts/Atlas/{command}", query_string=query).status_code == 400
+    assert path.read_bytes() == b"{"
 
 
 @pytest.mark.asyncio

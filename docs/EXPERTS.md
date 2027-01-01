@@ -173,6 +173,10 @@ recorded, Deepr saves the original source digests with it. Handoffs omit
 older revisions that lack these links. A later study can reuse the same
 finding ID for different evidence.
 
+When you use \`--belief\` with \`history-pack\` or \`history-diff\`, Deepr skips
+the separate position ledger. Positions have no belief IDs. Omit the filter
+to include the expert's positions at the requested cutoff.
+
 A narrower scope omits general orientation, settled statements, open gaps
 and commentary such as dissent and revision reasons. Those fields lack
 individual source links. Check `scope_audit.unattributed_context_withheld`

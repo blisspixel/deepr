@@ -13,7 +13,7 @@ from deepr.experts.conversation_search import search_conversations
 from deepr.experts.corpus_store import CorpusStore
 from deepr.experts.cross_project_reuse import discover_reusable_specialists
 from deepr.experts.expert_layout import part_in
-from deepr.experts.historical_evidence import diff_historical_evidence, pack_historical_evidence
+from deepr.experts.historical_evidence import diff_historical_evidence, load_history_ledger, pack_historical_evidence
 from deepr.experts.knowledge_linter import lint_expert_directory
 from deepr.experts.memory_lifecycle_status import inspect_memory_lifecycle
 from deepr.experts.paths import canonical_expert_dir
@@ -23,7 +23,6 @@ from deepr.experts.playbooks import (
     PlaybookStore,
     serialize_playbooks,
 )
-from deepr.experts.position_ledger import load_ledger
 from deepr.experts.positions_export import (
     DEFAULT_MAX_CHARS,
     DEFAULT_MAX_POSITIONS,
@@ -490,7 +489,7 @@ async def get_expert_history_pack(
             return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
         expert_dir = canonical_expert_dir(name)
         belief_store = BeliefStore(name, storage_dir=expert_dir / "beliefs", read_only=True)
-        ledger = load_ledger(part_in(expert_dir, "hold_history"), expert_name=name)
+        ledger = load_history_ledger(expert_dir, name, belief_ref)
         packet = pack_historical_evidence(
             belief_store,
             observed_until=cutoff,
@@ -548,7 +547,7 @@ async def get_expert_history_diff(
             return _error("EXPERT_NOT_FOUND", f"Expert '{name}' not found", category="validation")
         expert_dir = canonical_expert_dir(name)
         belief_store = BeliefStore(name, storage_dir=expert_dir / "beliefs", read_only=True)
-        ledger = load_ledger(part_in(expert_dir, "hold_history"), expert_name=name)
+        ledger = load_history_ledger(expert_dir, name, belief_ref)
         return diff_historical_evidence(
             belief_store,
             from_as_of=t1,

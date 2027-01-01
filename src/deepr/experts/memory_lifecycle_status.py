@@ -268,7 +268,8 @@ def inspect_memory_lifecycle(
     gaps_raw, gaps_state = _read_json(root / "gaps.json", root)
 
     noticed_dict = noticed if isinstance(noticed, dict) else {}
-    totals = noticed_dict.get("totals") if isinstance(noticed_dict.get("totals"), dict) else {}
+    raw_totals = noticed_dict.get("totals")
+    totals = raw_totals if isinstance(raw_totals, dict) else {}
     brief_dict = brief if isinstance(brief, dict) else {}
     positions = list(brief_dict.get("positions") or []) if isinstance(brief_dict.get("positions"), list) else []
 
