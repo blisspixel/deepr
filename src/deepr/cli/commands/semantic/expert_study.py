@@ -416,7 +416,25 @@ def expert_retain(
     "--max-corpus-chars",
     default=400_000,
     show_default=True,
-    help="Corpus budget per lens. Sources are whole; the run reports what it skipped.",
+    help="Corpus budget per lens. Sources may be truncated; the run reports coverage limits.",
+)
+@click.option(
+    "--native-timeout-seconds",
+    type=click.IntRange(30, 1800),
+    default=None,
+    help="Pinned llama.cpp only; explicit per-completion wall limit (default 120s).",
+)
+@click.option(
+    "--native-max-output-tokens",
+    type=click.IntRange(256, 16000),
+    default=None,
+    help="Pinned llama.cpp only; explicit output ceiling (default 16000).",
+)
+@click.option(
+    "--native-reasoning-budget-tokens",
+    type=click.IntRange(1, 8192),
+    default=None,
+    help="Pinned llama.cpp only; requested reasoning limit leaves at least 1024 tokens in the output budget.",
 )
 @click.option("--out", type=click.Path(dir_okay=False, path_type=str), default=None, help="Write the study JSON here")
 @click.option("--notebook", "write_notebook", is_flag=True, help="Also render the notebook")
@@ -456,6 +474,9 @@ def expert_study(
     plan_model: str | None,
     model: str | None,
     max_corpus_chars: int,
+    native_timeout_seconds: int | None,
+    native_max_output_tokens: int | None,
+    native_reasoning_budget_tokens: int | None,
     out: str | None,
     write_notebook: bool,
     keep_warm: bool,
@@ -484,7 +505,15 @@ def expert_study(
     profile = _load_profile(name)
     lens_keys: list[str] | None = list(LENSES) if all_lenses else (list(lenses) or None)
     resolved, store, backend = _prepare_study(
-        profile=profile, lens_keys=lens_keys, local=local, plan=plan, plan_model=plan_model, model=model
+        profile=profile,
+        lens_keys=lens_keys,
+        local=local,
+        plan=plan,
+        plan_model=plan_model,
+        model=model,
+        native_timeout_seconds=native_timeout_seconds,
+        native_max_output_tokens=native_max_output_tokens,
+        native_reasoning_budget_tokens=native_reasoning_budget_tokens,
     )
 
     if not as_json:
@@ -538,6 +567,9 @@ def _prepare_study(
     plan: str | None,
     plan_model: str | None,
     model: str | None,
+    native_timeout_seconds: int | None = None,
+    native_max_output_tokens: int | None = None,
+    native_reasoning_budget_tokens: int | None = None,
 ) -> tuple[list[Any], CorpusStore, Any]:
     """Resolve lenses, corpus, and capacity, or exit before any model call."""
     try:
@@ -556,7 +588,16 @@ def _prepare_study(
         sys.exit(2)
 
     try:
-        backend = build_study_backend(profile=profile, local=local, plan=plan, plan_model=plan_model, model=model)
+        native_bounds = {}
+        if native_timeout_seconds is not None:
+            native_bounds["native_timeout_seconds"] = native_timeout_seconds
+        if native_max_output_tokens is not None:
+            native_bounds["native_max_output_tokens"] = native_max_output_tokens
+        if native_reasoning_budget_tokens is not None:
+            native_bounds["native_reasoning_budget_tokens"] = native_reasoning_budget_tokens
+        backend = build_study_backend(
+            profile=profile, local=local, plan=plan, plan_model=plan_model, model=model, **native_bounds
+        )
     except StudyBackendError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(2)

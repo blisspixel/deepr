@@ -376,3 +376,67 @@ def test_the_local_model_contract_records_thinking_off(monkeypatch, profile):
     backend = study_backend._build_local_backend(profile=profile, model="fixture", max_tokens=3072)
 
     assert backend.model_contract()["options"]["think"] is False
+
+
+def test_explicit_native_study_bounds_fail_closed(monkeypatch, profile):
+    from deepr.cli.commands.semantic import study_backend as sb
+
+    calls = []
+    sentinel = object()
+
+    def pinned(**kwargs):
+        calls.append(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(sb, "_build_pinned_llama_cpp_study_backend", pinned)
+    assert (
+        sb.build_study_backend(
+            profile=profile,
+            local=True,
+            model="exact",
+            native_timeout_seconds=600,
+            native_max_output_tokens=1024,
+        )
+        is sentinel
+    )
+    assert calls == [{"model": "exact", "max_tokens": 1024, "timeout_seconds": 600, "explicit_bounds": True}]
+    assert (
+        sb.build_study_backend(
+            profile=profile,
+            local=True,
+            model="exact",
+            native_timeout_seconds=600,
+            native_max_output_tokens=4096,
+            native_reasoning_budget_tokens=512,
+        )
+        is sentinel
+    )
+    assert calls[-1] == {
+        "model": "exact",
+        "max_tokens": 4096,
+        "timeout_seconds": 600,
+        "explicit_bounds": True,
+        "reasoning_budget_tokens": 512,
+    }
+    for kwargs in (
+        {"local": True, "native_reasoning_budget_tokens": 512},
+        {"local": True, "native_max_output_tokens": 4096, "native_reasoning_budget_tokens": 3073},
+        {"local": True, "native_max_output_tokens": 4096, "native_reasoning_budget_tokens": True},
+        {"local": True, "native_max_output_tokens": 16000, "native_reasoning_budget_tokens": 8193},
+        {"local": False, "native_max_output_tokens": 4096, "native_reasoning_budget_tokens": 512},
+        {"local": True, "plan": "claude", "native_max_output_tokens": 4096, "native_reasoning_budget_tokens": 512},
+    ):
+        with pytest.raises(sb.StudyBackendError):
+            sb.build_study_backend(profile=profile, **kwargs)
+    assert len(calls) == 2
+    for kwargs in (
+        {"local": False},
+        {"local": True, "plan": "claude"},
+        {"local": True, "native_max_output_tokens": 255},
+        {"local": True, "native_max_output_tokens": True},
+    ):
+        with pytest.raises(sb.StudyBackendError):
+            sb.build_study_backend(profile=profile, native_timeout_seconds=600, **kwargs)
+    monkeypatch.setattr(sb, "_build_pinned_llama_cpp_study_backend", lambda **_: None)
+    with pytest.raises(sb.StudyBackendError, match="no fallback"):
+        sb.build_study_backend(profile=profile, local=True, native_timeout_seconds=600)

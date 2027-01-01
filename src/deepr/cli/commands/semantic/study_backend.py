@@ -192,6 +192,9 @@ def build_study_backend(
     plan_model: str | None = None,
     model: str | None = None,
     max_tokens: int = 16000,
+    native_timeout_seconds: int | None = None,
+    native_max_output_tokens: int | None = None,
+    native_reasoning_budget_tokens: int | None = None,
 ) -> StudyBackend:
     """Resolve the completion callable for one study pass.
 
@@ -199,6 +202,40 @@ def build_study_backend(
     and the safe default for many calls is the one that cannot bill.
     """
     named = [p.strip() for p in str(plan or "").split(",") if p.strip()]
+    if (
+        native_timeout_seconds is not None
+        or native_max_output_tokens is not None
+        or native_reasoning_budget_tokens is not None
+    ):
+        if not local or named:
+            raise StudyBackendError("Native study bounds require explicit --local and no --plan")
+        if native_max_output_tokens is not None and (
+            type(native_max_output_tokens) is not int or not 256 <= native_max_output_tokens <= 16000
+        ):
+            raise StudyBackendError("Native output limit must be 256–16000 tokens")
+        reasoning: dict[str, int] = {}
+        if native_reasoning_budget_tokens is not None:
+            from deepr.backends.llama_cpp import validate_native_reasoning_budget
+            from deepr.backends.llama_cpp_admission import LlamaCppAdmissionError
+
+            if native_max_output_tokens is None:
+                raise StudyBackendError("Native reasoning budget requires explicit --native-max-output-tokens")
+            try:
+                reasoning["reasoning_budget_tokens"] = validate_native_reasoning_budget(
+                    native_reasoning_budget_tokens, native_max_output_tokens
+                )
+            except LlamaCppAdmissionError as exc:
+                raise StudyBackendError(str(exc)) from exc
+        pinned = _build_pinned_llama_cpp_study_backend(
+            model=model,
+            max_tokens=native_max_output_tokens if native_max_output_tokens is not None else max_tokens,
+            timeout_seconds=native_timeout_seconds,
+            explicit_bounds=True,
+            **reasoning,
+        )
+        if pinned is None:
+            raise StudyBackendError("Native study bounds require a pinned llama.cpp launch receipt; no fallback")
+        return pinned
     if len(named) > 1:
         return _build_pooled_backend(profile=profile, plans=named, max_tokens=max_tokens)
     if named:
@@ -284,7 +321,14 @@ def _preferred_plan_backends() -> list[str]:
         return []
 
 
-def _build_pinned_llama_cpp_study_backend(*, model: str | None, max_tokens: int) -> StudyBackend | None:
+def _build_pinned_llama_cpp_study_backend(
+    *,
+    model: str | None,
+    max_tokens: int,
+    timeout_seconds: int | None = None,
+    explicit_bounds: bool = False,
+    reasoning_budget_tokens: int | None = None,
+) -> StudyBackend | None:
     from deepr.backends.llama_cpp_admission import LlamaCppAdmissionError, verify_llama_cpp_admission_async
     from deepr.backends.local_backend_resolver import (
         make_llama_cpp_study_completion,
@@ -292,7 +336,11 @@ def _build_pinned_llama_cpp_study_backend(*, model: str | None, max_tokens: int)
     )
 
     try:
-        pinned = resolve_llama_cpp_runtime()
+        pinned = (
+            resolve_llama_cpp_runtime()
+            if timeout_seconds is None
+            else resolve_llama_cpp_runtime(timeout_seconds=timeout_seconds)
+        )
     except LlamaCppAdmissionError as exc:
         raise StudyBackendError(f"Pinned llama.cpp admission refused ({exc.reason}): {exc}") from exc
     if pinned is None:
@@ -303,6 +351,8 @@ def _build_pinned_llama_cpp_study_backend(*, model: str | None, max_tokens: int)
             f"model {pinned.receipt.model_id!r}."
         )
     effective_ctx = pinned.receipt.context_tokens
+    if explicit_bounds and max_tokens > effective_ctx - 256:
+        raise StudyBackendError("Native output ceiling leaves insufficient context for input")
 
     async def preflight_llama() -> None:
         await verify_llama_cpp_admission_async(pinned.receipt)
@@ -319,11 +369,17 @@ def _build_pinned_llama_cpp_study_backend(*, model: str | None, max_tokens: int)
                 "max_tokens": max_tokens,
                 "temperature": 0.2,
                 "cache_prompt": True,
+                **({"timeout_seconds": timeout_seconds} if timeout_seconds is not None else {}),
+                **({"reasoning_budget_tokens": reasoning_budget_tokens} if reasoning_budget_tokens is not None else {}),
             },
         }
 
     return StudyBackend(
-        completion=make_llama_cpp_study_completion(pinned, max_tokens=max_tokens),
+        completion=make_llama_cpp_study_completion(
+            pinned,
+            max_tokens=max_tokens,
+            **({"reasoning_budget_tokens": reasoning_budget_tokens} if reasoning_budget_tokens is not None else {}),
+        ),
         capacity_source=f"local:llama_cpp:{pinned.receipt.model_id}",
         model=pinned.receipt.model_id,
         preflight=preflight_llama,

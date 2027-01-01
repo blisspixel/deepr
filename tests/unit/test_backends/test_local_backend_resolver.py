@@ -24,7 +24,7 @@ from deepr.backends.local_backend_resolver import (
     resolve_llama_cpp_runtime,
 )
 from deepr.cli.commands.capacity import capacity
-from deepr.cli.commands.semantic.study_backend import StudyBackendError, _build_local_backend
+from deepr.cli.commands.semantic.study_backend import StudyBackendError, _build_local_backend, build_study_backend
 from deepr.experts.brief_contracts import brief_json_schema
 from deepr.experts.chat_backends import ExpertChatRequest
 from deepr.experts.consult import (
@@ -85,6 +85,27 @@ def test_resolve_llama_cpp_runtime_returns_none_when_unset(monkeypatch: pytest.M
     assert resolve_llama_cpp_runtime() is None
 
 
+@pytest.mark.parametrize("timeout_seconds", [True, False, 29, 1801, 30.0, "600", float("inf"), float("nan")])
+@pytest.mark.parametrize("configured", [False, True])
+def test_invalid_native_timeout_refuses_before_receipt_or_fallback(
+    monkeypatch: pytest.MonkeyPatch, timeout_seconds: object, configured: bool
+) -> None:
+    from deepr.backends import local_backend_resolver as resolver
+
+    if configured:
+        monkeypatch.setenv(LLAMA_CPP_LAUNCH_RECEIPT_ENV, "never-open.json")
+    else:
+        monkeypatch.delenv(LLAMA_CPP_LAUNCH_RECEIPT_ENV, raising=False)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("invalid timeout must be refused before resolving a receipt")
+
+    monkeypatch.setattr(resolver, "resolve_launch_receipt_path", unexpected)
+    with pytest.raises(LlamaCppAdmissionError) as exc:
+        resolve_llama_cpp_runtime(timeout_seconds=timeout_seconds)  # type: ignore[arg-type]
+    assert exc.value.reason == "invalid_request"
+
+
 def test_llama_cpp_cache_prompt_and_study_json_schema_wire_format(tmp_path: Path) -> None:
     binary, shard1, _ = _make_runtime_files(tmp_path)
     receipt = build_pinned_launch_receipt(
@@ -143,6 +164,45 @@ def test_llama_cpp_cache_prompt_and_study_json_schema_wire_format(tmp_path: Path
     assert sent["response_format"]["type"] == "json_schema"
     assert sent["response_format"]["json_schema"]["strict"] is True
     assert sent["response_format"]["json_schema"]["schema"] == schema
+    assert "reasoning_budget_tokens" not in sent
+    assert "requested_reasoning_budget_tokens" not in resolved.backend.receipts[-1]
+
+    bounded = make_llama_cpp_study_completion(resolved, max_tokens=4096, reasoning_budget_tokens=512)
+    bounded_schema = bounded.with_json_schema(schema)  # type: ignore[attr-defined]
+    asyncio.run(bounded_schema("Bounded reasoning, then findings"))
+    assert bodies[-1]["reasoning_budget_tokens"] == 512
+    assert bodies[-1]["max_tokens"] == 4096
+    assert bodies[-1]["response_format"]["json_schema"]["schema"] == schema
+    assert "chat_template_kwargs" not in bodies[-1]
+    assert resolved.backend.receipts[-1]["requested_reasoning_budget_tokens"] == 512
+    assert resolved.backend.receipts[-1]["requested_output_token_limit"] == 4096
+
+    for invalid in (None, True, 4096.0, "4096", 1e100, 16001, 1535):
+        with pytest.raises(LlamaCppAdmissionError) as exc:
+            make_llama_cpp_study_completion(
+                resolved,
+                max_tokens=invalid,
+                reasoning_budget_tokens=512,  # type: ignore[arg-type]
+            )
+        assert exc.value.reason == "invalid_request"
+
+    legacy = make_llama_cpp_study_completion(resolved, max_tokens="4096")  # type: ignore[arg-type]
+    asyncio.run(legacy("Legacy limit normalization"))
+    assert bodies[-1]["max_tokens"] == 4096
+    assert "reasoning_budget_tokens" not in bodies[-1]
+
+    consult = make_llama_cpp_consult_client(resolved, default_max_tokens="4096")  # type: ignore[arg-type]
+    with pytest.raises(LlamaCppAdmissionError) as exc:
+        asyncio.run(
+            consult(
+                ExpertChatRequest(
+                    model="qwen4-35b-local",
+                    messages=[{"role": "user", "content": "hi"}],
+                    extra={"reasoning_budget_tokens": 512},
+                )
+            )
+        )
+    assert exc.value.reason == "invalid_request"
 
 
 def test_pinned_runtime_consult_and_study_dispatch_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -205,6 +265,19 @@ def test_pinned_runtime_consult_and_study_dispatch_fail_closed(tmp_path: Path, m
     contract = study_backend.model_contract()
     assert contract["protocol"] == "llama-cpp-native-study-v1"
     assert contract["options"]["cache_prompt"] is True
+    assert "reasoning_budget_tokens" not in contract["options"]
+
+    bounded_study = build_study_backend(
+        profile=None,
+        local=True,
+        model="qwen4-35b-local",
+        native_max_output_tokens=4096,
+        native_reasoning_budget_tokens=512,
+    )
+    assert bounded_study.model_contract()["options"]["max_tokens"] == 4096
+    assert bounded_study.model_contract()["options"]["reasoning_budget_tokens"] == 512
+    asyncio.run(bounded_study.completion("A bounded mechanism study"))
+    assert bodies[-1]["reasoning_budget_tokens"] == 512
 
     # Model mismatch must fail closed rather than falling back to Ollama
     with pytest.raises(ConsultBackendError, match=r"does not match pinned llama\.cpp"):

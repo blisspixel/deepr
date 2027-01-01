@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from deepr.backends.llama_cpp import LlamaCppBackend
+from deepr.backends.llama_cpp import LlamaCppBackend, validate_native_reasoning_budget
 from deepr.backends.llama_cpp_admission import (
+    LlamaCppAdmissionError,
     LlamaCppLaunchReceipt,
     ProcessVerifier,
     load_launch_receipt,
@@ -45,9 +46,15 @@ class _StudyLlamaCppCompletion:
         backend: LlamaCppBackend,
         max_tokens: int = _DEFAULT_MAX_TOKENS,
         json_schema: Mapping[str, Any] | None = None,
+        reasoning_budget_tokens: int | None = None,
     ) -> None:
         self._backend = backend
-        self._max_tokens = max(256, int(max_tokens))
+        self._reasoning_budget_tokens = (
+            validate_native_reasoning_budget(reasoning_budget_tokens, max_tokens)
+            if reasoning_budget_tokens is not None
+            else None
+        )
+        self._max_tokens = max_tokens if self._reasoning_budget_tokens is not None else max(256, int(max_tokens))
         self._json_schema = dict(json_schema) if json_schema is not None else None
 
     def with_json_schema(self, schema: Mapping[str, Any]) -> _StudyLlamaCppCompletion:
@@ -56,6 +63,7 @@ class _StudyLlamaCppCompletion:
             backend=self._backend,
             max_tokens=self._max_tokens,
             json_schema=schema,
+            reasoning_budget_tokens=self._reasoning_budget_tokens,
         )
 
     async def __call__(self, prompt: str) -> str:
@@ -63,6 +71,8 @@ class _StudyLlamaCppCompletion:
             "max_tokens": self._max_tokens,
             "cache_prompt": True,
         }
+        if self._reasoning_budget_tokens is not None:
+            extra["reasoning_budget_tokens"] = self._reasoning_budget_tokens
         if self._json_schema is not None:
             extra["response_format"] = {
                 "type": "json_schema",
@@ -91,13 +101,17 @@ class LlamaCppConsultClient:
         default_max_tokens: int = _DEFAULT_MAX_TOKENS,
     ) -> None:
         self._backend = backend
+        self._raw_default_max_tokens = default_max_tokens
         self._default_max_tokens = max(256, int(default_max_tokens))
         self.model = backend.receipt.model_id
 
     async def complete(self, request: ExpertChatRequest) -> ExpertChatResult:
         extra = dict(request.extra or {})
         extra.setdefault("cache_prompt", True)
-        extra.setdefault("max_tokens", self._default_max_tokens)
+        extra.setdefault(
+            "max_tokens",
+            self._raw_default_max_tokens if "reasoning_budget_tokens" in extra else self._default_max_tokens,
+        )
         forwarded = ExpertChatRequest(
             model=self._backend.receipt.model_id,
             messages=list(request.messages),
@@ -128,6 +142,7 @@ def resolve_llama_cpp_runtime(
     process_verifier: ProcessVerifier | None = None,
     transport: Any | None = None,
     ledger: CostLedger | None = None,
+    timeout_seconds: int | None = None,
 ) -> ResolvedLlamaCppRuntime | None:
     """Resolve and verify an admitted native llama.cpp runtime when pinned.
 
@@ -135,6 +150,8 @@ def resolve_llama_cpp_runtime(
     path is configured, admission failures raise fail-closed rather than falling
     back silently to another backend.
     """
+    if timeout_seconds is not None and (type(timeout_seconds) is not int or not 30 <= timeout_seconds <= 1800):
+        raise LlamaCppAdmissionError("Native timeout must be 30–1800 seconds", reason="invalid_request")
     path = resolve_launch_receipt_path(receipt_path)
     if path is None:
         return None
@@ -150,6 +167,7 @@ def resolve_llama_cpp_runtime(
         process_verifier=process_verifier,
         transport=transport,
         ledger=ledger,
+        **({"timeout": float(timeout_seconds)} if timeout_seconds is not None else {}),
     )
     return ResolvedLlamaCppRuntime(receipt_path=path, receipt=receipt, backend=backend)
 
@@ -158,9 +176,12 @@ def make_llama_cpp_study_completion(
     runtime: ResolvedLlamaCppRuntime,
     *,
     max_tokens: int = _DEFAULT_MAX_TOKENS,
+    reasoning_budget_tokens: int | None = None,
 ) -> Callable[[str], Awaitable[str]]:
     """Build a study/brief completion callable backed by an admitted llama.cpp runtime."""
-    return _StudyLlamaCppCompletion(backend=runtime.backend, max_tokens=max_tokens)
+    return _StudyLlamaCppCompletion(
+        backend=runtime.backend, max_tokens=max_tokens, reasoning_budget_tokens=reasoning_budget_tokens
+    )
 
 
 def make_llama_cpp_consult_client(
