@@ -5,15 +5,62 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![Version](https://img.shields.io/badge/version-2.51.38-blue)](https://github.com/blisspixel/deepr/releases/tag/v2.51.38)
 
-**Deepr is an open-source toolkit for deep research and a workspace for teams of persistent expert agents.**
+**Deepr is an open-source native harness for persistent domain expert agents,
+with an integrated deep-research toolkit, temporal knowledge graph, and collaborative workspace.**
 
-Investigate a question with specialists who can pick up where you left
-off. Each can develop a distinct perspective, propose a question you missed
-and explain what would change its mind. Follow the reasoning back to the
-original sources. If a recommendation fails, bring back the outcome and
-review what the team should do differently next time.
+The goal is to develop digital minds with a continuing identity, domain
+understanding, questions, judgment, methods, and working relationships. Work
+alongside a specialist or a team over multiple sessions: explore unfamiliar
+problems, discuss and challenge assumptions, propose experiments, develop new
+methods, and bring back outcomes for learning. The specialist is more than a
+model prompt or a collection of facts. Sources, evidence, and verification
+support its understanding rather than define the whole agent.
+
+"Digital minds" describes the direction of the project, not a claim that
+present systems have demonstrated consciousness or independent personhood.
+The supported and experimental capabilities below are distinct from that
+research goal.
 
 [Start locally](#start-locally) · [Work with a specialist](docs/EXPERTS.md#work-with-a-returning-specialist) · [Explore the dashboard](#3-local-web-dashboard) · [Connect an agent](mcp/README.md)
+
+## A continuing expert, not a fact database
+
+Deepr brings several capabilities together:
+
+- **Identity and perspective:** a persistent specialist can retain a domain
+  orientation, chosen name, standpoint, open questions and optional personal
+  presentation; identity does not determine what is true.
+- **Memory and experience:** the temporal graph, retained corpus, working
+  positions, previous conversations, outcomes and reviewed methods have
+  separate lifecycles. A wiki or exported skill is a derived view, not the
+  expert's entire memory.
+- **Agent harness:** local research, bounded investigations, consultation,
+  preparation, explicit resume and scoped handoffs provide the foundation for
+  persistent useful work. The integrated adaptive episode and demonstrated
+  learning loop remain delivery goals, not a claim of autonomous general
+  orchestration.
+- **Teams and improvement:** an expert can develop alternative hypotheses,
+  expose uncertainty and contribute a distinct perspective. Voluntary addressed
+  peer replies and durable learning that improves future work are active
+  development and qualification goals.
+- **Research tools:** discover or retain sources, read original passages,
+  investigate mechanisms and compare evidence. Use these capabilities within
+  expert work or independently. A citation match is not proof of understanding.
+- **Local-first, portable interfaces:** CLI, MCP and the local dashboard
+  expose different views of the same specialist and its work. Capacity,
+  actions, memory updates and external disclosure retain their own boundaries.
+
+[Persistent expert architecture](docs/design/persistent-expert-agent.md) ·
+[Learning and maturity goals](docs/design/level-5-6-expert-maturity.md) ·
+[Current supported surface](docs/SUPPORTED_SURFACE.md)
+
+Deepr is standalone: form, study, retain, consult, maintain and inspect
+specialists using its native interfaces. Independently installed Nemalo and
+Distillr can provide optional library and source instruments; AgentCiv is a
+separate collaboration environment, not Deepr's runtime or memory store. None
+is required to use Deepr. Connections retain their own scope, authority,
+capacity and disclosure controls. See the [integration boundaries](docs/INTEGRATIONS.md)
+for qualified handoffs and capabilities still under development.
 
 ## One decision, two specialists
 

@@ -1,17 +1,22 @@
 # Deepr Integrations
 
-> First-party tool integrations that extend Deepr experts with specialized research instruments.
+> Optional integrations for a standalone persistent expert harness: source and
+> library instruments, evidence handoffs and independently operated collaboration.
 
 ---
 
 ## The Ecosystem Thesis
 
-Deepr, Recon, Distillr, and Primr are four independent tools that each solve one research problem well. Alone, each is useful. Together, they form a compound research system where the whole is greater than the sum of parts.
+Deepr forms, studies, retains, consults and maintains persistent specialist
+agents using its native CLI, MCP and local dashboard. It is useful without
+any sibling tool. Independently installed instruments can extend its source
+and library capabilities; a collaboration environment may connect separately
+operated participants without taking ownership of their identity or memory.
 
-**Living experts (2026-08 design):** the end state is not a bag of confidence
-facts. It is Distillr (and event-scale Learny) building receipted Markdown
-corpora, Deepr absorbing them into temporal expert memory, and coding agents
-consulting wiki-depth roles. Capacity and gap plan:
+**Living experts (2026-08 historical design):** receipted Markdown corpora
+from Distillr (and event-scale Learny) can inform an expert's continuing
+understanding. A corpus, a wiki or an externally consulted role is not the
+expert's whole identity, memory or agency. Capacity and gap plan:
 [design/living-expert-research-stack.md](design/living-expert-research-stack.md).
 
 **What each tool does alone:**
@@ -21,12 +26,25 @@ consulting wiki-depth roles. Capacity and gap plan:
 | **Recon** | Passive domain observations - DNS, email security, and identity indicators | `pip install recon-tool` |
 | **Distillr** | Source ingestion - YouTube, websites, arXiv -> structured Markdown corpus | `pip install distillr` |
 | **Primr** | Company strategic intelligence - adaptive scraping + AI synthesis -> consultant-grade briefs | `pip install primr` |
-| **Deepr** | Multi-provider research automation with persistent expert agents | `pip install -e .` |
+| **Deepr** | Native persistent expert harness, memory, consultation, bounded investigations and research | `pip install -e .` |
+| **Nemalo** | Independent library of retained material and selected source passages | Optional independent installation |
+| **AgentCiv** | Independent collaboration environment for participants and rooms | Optional independent installation |
+
+**Current integration boundaries:** See [supported surface](SUPPORTED_SURFACE.md)
+for qualification details. These are distinct capabilities, not a single
+automatic workflow.
+
+| Optional connection | Available or qualified scope | Not authorized or demonstrated by that scope |
+|---|---|---|
+| Nemalo | Selected V2 evidence handoffs; selected native V3 retention preview/apply on the qualified local platform, with reviewed plan, exact replay and private retention | Automatic retrieval, model execution, belief promotion, indexing of V3 private records, or all-platform V3 replay |
+| Distillr | Existing-corpus tool discovery and supplied ranked previews / bounded artifact reads staged with digest, lineage and receipt qualifications; [handoff contract](design/distillr-source-handoff.md) | Autonomous external tool invocation, full-source authenticity from a logical Markdown digest, or automatic belief writes |
+| AgentCiv | Separate participant/room architecture; local synthetic adapter validation in [AgentCiv #809](https://github.com/blisspixel/AgentCiv/issues/809) | Live remote expert participation, invitation, automatic copying of private memory or cross-host scheduling; voluntary addressed peer replies remain a separate qualification goal |
 
 **What Deepr adds that none of them have:**
 
-- **Persistent verified memory** - Recon, Distillr, and Primr produce evidence
-  artifacts. Deepr can ingest them through explicit verification and graph apply;
+- **Persistent expert state** - identity, working positions, conversations,
+  methods and temporal knowledge have their own lifecycles. External evidence
+  can enter through explicit staging, verification and reviewed admission;
   the artifact itself never has belief-write authority.
 - **Cross-tool synthesis** - A Deepr expert can combine Recon observations and candidate inferences with a Distillr corpus and Primr briefs without erasing their different evidence status.
 - **Gap visibility** - Experts expose missing knowledge and can propose which
@@ -38,12 +56,13 @@ consulting wiki-depth roles. Capacity and gap plan:
 **What Deepr does NOT do:**
 
 - Deepr does not replace these tools. It does not re-implement scraping, DNS lookups, or paper ingestion.
-- Deepr does not require these tools. Every integration is optional. An expert
-  without them still supports stored-state reads and explicit local/plan
-  maintenance.
-- Deepr does not autonomously orchestrate cross-tool execution in v2.36.
-  Experts propose gaps and evidence needs; the user or host harness decides and
-  enacts calls under each tool's authority and budget.
+- Deepr does not require these tools. Every integration is optional. The
+  native harness supports standalone expert formation, maintenance, consultation,
+  local research and bounded investigations according to the supported surface.
+- The v2.36 design did not ship autonomous cross-tool orchestration. Do not
+  treat historical workflow sketches below as current execution interfaces.
+  External calls remain subject to explicit user or host authorization, each
+  tool's capabilities, capacity, credentials, and budget.
 
 ---
 
@@ -53,9 +72,9 @@ Each project must remain fully standalone. No circular dependencies, no import-t
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│                 Deepr (evidence consumer / role)         │
-│  Experts consume structured output from any tool via    │
-│  MCP client connections. No direct Python imports.      │
+│                Deepr (persistent expert harness)        │
+│ Optional structured handoffs from independent tools.   │
+│ MCP is one interface; no sibling Python imports.       │
 └────────────┬──────────────────┬──────────────────┬──────┘
              │ MCP              │ MCP              │ MCP
              ▼                  ▼                  ▼
@@ -74,11 +93,11 @@ Each project must remain fully standalone. No circular dependencies, no import-t
 
 **Rules:**
 
-1. **No Python imports between Deepr and sibling tools.** All communication is via MCP (stdio or HTTP). This means any tool can be upgraded, replaced, or removed without breaking the others.
+1. **No required Python imports between Deepr and sibling tools.** Interfaces include scoped MCP, structured file handoffs and separately qualified native CLI adapters. For example, native Nemalo retention is not an MCP-only interaction. Each tool can be independently installed and removed.
 2. **Primr -> Recon is the only direct dependency** (Primr imports recon for its DNS pre-flight). This is fine - it's a lightweight, fast, free call that Primr owns.
-3. **Deepr discovers tools at runtime.** If recon isn't installed, the expert skill simply isn't available. No startup errors, no degraded mode - just fewer instruments.
-4. **Each tool ships its own MCP server.** Deepr connects as a client. The tool doesn't know or care that Deepr is calling it vs. Claude Desktop vs. Cursor.
-5. **Structured output is the contract.** Each tool returns JSON (MCP) or Markdown+YAML (filesystem). Deepr consumes the structure; it never screen-scrapes CLI output.
+3. **Optional instrument discovery is not permission to execute.** An absent connector must not prevent standalone expert use.
+4. **Each connection has its own authority.** A discovered MCP server, CLI adapter or room is not permission to invoke a tool, disclose data, join a room, or record a participant. AgentCiv retains its participant, room and consent boundaries independently of Deepr.
+5. **Structured output is the contract.** Qualified JSON, Markdown+YAML and versioned receipts carry scope, provenance and omissions. A successful handoff does not prove truth or automatically permit learning.
 
 ---
 
@@ -86,9 +105,10 @@ Each project must remain fully standalone. No circular dependencies, no import-t
 
 ### Illustrative Compound Workflow: Company Research
 
-This is an operator- or host-harness-guided sequence, not an autonomous v2.36
-Deepr loop. Preview and approve each external tool independently, then submit
-its output to Deepr's verification boundary.
+The following workflows are historical v2.36 design illustrations, not
+current autonomous Deepr loops or guaranteed executable interfaces. Preview
+and approve each external tool independently. Selected output must pass
+Deepr's staged evidence and reviewed admission boundaries.
 
 ```
 User asks expert: "What's Stripe's competitive position in embedded finance?"
@@ -191,7 +211,12 @@ company or product attribution.
 
 ## Integration Tiers
 
-Not all integrations are equal in complexity or value. Ship them in order of effort-to-value ratio:
+The following tiers preserve the historical v2.36 planning proposals. They
+are not a current implementation checklist or grant of authority. Any example
+of automatic approval, external execution, ingestion, knowledge absorption or
+refresh is a proposal, not a shipped permission; the supported surface and
+explicit scoped authorization govern real operations. Cost and timing examples
+are historical estimates, not guarantees.
 
 ### Tier 1: Recon (Ship First)
 
@@ -525,7 +550,11 @@ Nice to have:
 
 ### MCP Client Profile System
 
-Deepr needs a general MCP client profile system (Phase 2). First-party integrations are the first consumers of that system, but the system itself is generic - it works with any MCP server.
+Historical v2.36 Phase 2 design sketch: a generic MCP client profile system.
+The configuration and skills below illustrate the proposal, not a supported
+configuration or permission grant. In particular, free calls still need access
+and network authorization; neither a skill trigger nor a remaining budget
+can authorize external execution.
 
 ```yaml
 # ~/.deepr/integrations.yaml
@@ -657,9 +686,11 @@ Individual tools are useful. The compound system is qualitatively different:
 | Cross-tool budget | - | - | - | no single shared external-tool budget in v2.36 |
 | Audit trail | - | - | - | Deepr traces its own handoffs; external tools retain their own logs |
 
-The compound value is durable, provenance-preserving expert state over explicit
-tool handoffs. Autonomous cross-tool execution and one shared budget remain
-future work, not shipped v2.36 behavior.
+The table retains the historical v2.36 compound-value illustration, not
+current qualification of every cell. The value is durable,
+provenance-preserving expert state over explicit tool handoffs. Autonomous
+cross-tool execution, one shared budget and private deployment participation
+must not be inferred from these examples.
 
 ---
 

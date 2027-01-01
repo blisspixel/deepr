@@ -22,14 +22,20 @@ currently runs*, the supported surface wins for operators and host agents.
 
 ## 1. What this is
 
-Deepr is an **open-source tool and approach** for turning research work into
-**durable, inspectable domain expertise** under **explicit capacity bounds**.
+Deepr is an **open-source native harness for persistent domain expert agents**
+with integrated research tools and durable, inspectable memory under explicit
+capacity bounds. The product goal is a continuing specialist that develops
+understanding, identity, questions, judgment, working perspectives and methods,
+contributes to real work, and learns from outcomes under review.
 
-Research tooling preserves what was observed, where it came from and when.
-The persistent expert harness adds continuity across decisions. A specialist
-can propose its own next question, articulate a position and retain a reviewed
-method with explicit limits. A bounded run has a stopping condition and a
-spending ceiling. A collaborator may decline or disagree.
+Research tooling preserves what was observed, where it came from and when;
+that is an enabling capability, not the definition of the agent. The harness
+connects temporal knowledge, experience, conversation and bounded episodes.
+A specialist can propose its own next question, articulate a position and
+retain a reviewed method with explicit limits. A bounded run has a stopping
+condition and a spending ceiling. A collaborator may decline or disagree.
+This describes a continuing-agent direction, not established subjective
+experience or personhood.
 
 Assess these capabilities separately. Compare an initial decision with a
 later, blinded case after correction and restart. Check which evidence changed
@@ -47,9 +53,13 @@ peer and improve a later decision remains an open question.
 
 It is:
 
-- a way to compile evidence into structured expert state (beliefs, gaps,
-  contradictions, confidence, citations, provenance, temporal edges, stance,
-  and related records);
+- a native bounded harness for continuing domain specialists: identity and
+  perspective, inquiry, conversations and investigations, experience, proposed
+  learning, reusable methods, and voluntary collaboration, with current
+  implementation boundaries defined by the supported surface;
+- a research and evidence toolkit that can also be used independently, and
+  structured expert state (beliefs, gaps, contradictions, confidence, citations,
+  provenance, temporal edges, stance, and related records);
 - a capacity model that prefers owned local inference, then proven
   non-metered plan quota, and treats metered APIs as premium, fail-closed
   paths;
