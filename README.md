@@ -54,6 +54,14 @@ Deepr brings several capabilities together:
 [Learning and maturity goals](docs/design/level-5-6-expert-maturity.md) ·
 [Current supported surface](docs/SUPPORTED_SURFACE.md)
 
+Deepr is standalone: form, study, retain, consult, maintain and inspect
+specialists using its native interfaces. Independently installed Nemalo and
+Distillr can provide optional library and source instruments; AgentCiv is a
+separate collaboration environment, not Deepr's runtime or memory store. None
+is required to use Deepr. Connections retain their own scope, authority,
+capacity and disclosure controls. See the [integration boundaries](docs/INTEGRATIONS.md)
+for qualified handoffs and capabilities still under development.
+
 ## One decision, two specialists
 
 **A parcel kiosk times out. Can a guest try sending a 16 kg parcel at the
