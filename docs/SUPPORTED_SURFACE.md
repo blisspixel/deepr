@@ -831,6 +831,14 @@ matched-spend evaluation (see [expert-evidence-base.md](design/expert-evidence-b
 
 ## Persistent expert agent direction, 2026-10-29
 
+This is the support boundary for a continuing domain specialist, not just
+a source retrieval service. Separate the expert's personal presentation and
+working perspective, retained corpus and temporal graph, experience and
+reviewed methods, scoped conversations and investigations, and host-controlled
+capacity and scheduling. These components can contribute to the goal of
+persistent digital minds without establishing consciousness, personhood,
+general autonomy, or independently verified expertise.
+
 **Team boundary checked 2026-12-17.** Each expert can have a chosen name,
 described appearance, voice, linked knowledge view and recorded standpoint.
 A profile pass can preserve its name even when the model proposes another.
@@ -853,7 +861,8 @@ the exact checked pair. Other similar wording can still merge. Reference counts 
 still repeat one source. Check the actual passages before advising.
 
 The [persistent expert design](design/persistent-expert-agent.md) and
-[ADR 0008](decisions/0008-persistent-domain-agent-boundary.md) define a target
+[ADR 0008](decisions/0008-persistent-domain-agent-boundary.md) define the
+continuing-agent target
 connecting identity, temporal/conceptual knowledge, readable wiki, experience,
 procedures, and bounded research sessions. No integrated adaptive expert
 session, automatic outcome-driven learning, new procedure authority, or general

@@ -4,10 +4,18 @@
 
 ## Overview
 
-A persistent specialist can help you investigate a recurring question.
-Its research library, hypotheses, open questions, positions and reviewed
-methods carry across sessions. Follow an earlier position back to its sources,
-ask what would overturn it and bring the outcome back for review.
+A persistent expert is intended to be a continuing domain-specialized digital
+agent, not a collection of retrieved facts. Work with a specialist over time:
+discuss problems, understand its standpoint and methods, explore its questions,
+investigate alternatives, ask what would change its position and bring the
+outcome of useful work back for learning.
+
+Its retained research library, hypotheses, open questions, positions and
+reviewed methods carry across sessions. Optional self-described identity and
+presentation, the temporal graph, the readable wiki, scoped interactions and
+experience records have distinct roles. They support the expert's evolving
+understanding; no one record or generated answer constitutes the expert's
+whole identity. Current runtime and learning limits are documented below.
 
 Choose how the team works on a question. A consult synthesizes stored
 perspectives. An [experimental investigation](#experimental-evidence-first-investigations)
@@ -1145,7 +1153,14 @@ deepr expert import "New Expert" --corpus ./exports/azure_architect/
 
 ## Expert Skills
 
-Skills are domain-specific capability packages that give experts unique tools and reasoning. A "Financial Analyst" expert with the `financial-data` skill can calculate ratios; a "Dev Lead" with `code-analysis` can audit dependencies and measure complexity.
+Skills are domain-specific capability packages that describe tools and reasoning
+methods for specialists. For example, `financial-data` defines ratio
+calculations and `code-analysis` defines dependency and complexity tools.
+Listing, inspection, scaffolding, and installed skill metadata are available;
+Python/MCP `run-skill` execution remains quarantined and these definitions do not
+establish that a running expert can execute them. Reviewed, non-executable
+methods and playbooks are a separate learning capability. A future tool-runtime
+activation requires its own qualification, authority, and regression gates.
 
 ### Managing Skills
 
