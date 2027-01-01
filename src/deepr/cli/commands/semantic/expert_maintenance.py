@@ -508,7 +508,12 @@ def absorb_report(
 @click.option(
     "--deep-context",
     is_flag=True,
-    help="For local sync, run multi-query free retrieval before calling the local model",
+    help="For local sync, fetch a deeper free source pack before calling the local model",
+)
+@click.option(
+    "--query-expansion-language",
+    type=click.Choice(["en"]),
+    help="With --deep-context, explicitly enable English query suffixes; default: untranslated discovery",
 )
 @click.option(
     "--scheduled",
@@ -545,6 +550,7 @@ def sync_cmd(
     second_checker_plan_model: str | None,
     fresh_context: bool,
     deep_context: bool,
+    query_expansion_language: str | None,
     scheduled: bool,
     jitter: float,
     yes: bool,
@@ -564,7 +570,7 @@ def sync_cmd(
       deepr expert sync "AI Policy Expert" --dry-run
       deepr expert sync "AI Policy Expert" --local -y
       deepr expert sync "AI Policy Expert" --local --fresh-context -y
-      deepr expert sync "AI Policy Expert" --local --deep-context -y
+      deepr expert sync "AI Policy Expert" --local --deep-context --query-expansion-language en -y
       deepr expert sync "AI Policy Expert" --scheduled --fresh-context -y
     """
 
@@ -603,6 +609,9 @@ def sync_cmd(
         )
     except ValueError as exc:
         print_error(str(exc))
+        sys.exit(2)
+    if query_expansion_language is not None and not deep_context:
+        print_error("--query-expansion-language requires --deep-context.")
         sys.exit(2)
     if fresh_context and api:
         print_error("--fresh-context is only supported for local or plan sync.")
@@ -695,6 +704,7 @@ def sync_cmd(
         second_checker_plan_model=second_checker_plan_model,
         fresh_context=fresh_context,
         deep_context=deep_context,
+        query_expansion_language=query_expansion_language,
         jitter=jitter,
         yes=yes,
         json_output=json_output,
@@ -879,7 +889,12 @@ def sync_cmd(
     if use_plan and plan_adapter is not None and plan_adapter.tos_note and not json_output:
         print_warning(plan_adapter.tos_note)
     context_builder = (
-        _sync_context_builder(fresh_context=fresh_context, deep_context=deep_context, json_output=json_output)
+        _sync_context_builder(
+            fresh_context=fresh_context,
+            deep_context=deep_context,
+            json_output=json_output,
+            query_expansion_language=query_expansion_language,
+        )
         if (use_local or use_plan)
         else None
     )

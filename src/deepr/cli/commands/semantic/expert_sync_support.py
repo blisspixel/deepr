@@ -76,6 +76,7 @@ def _sync_retry_command_argv(
     jitter: float,
     yes: bool,
     json_output: bool,
+    query_expansion_language: str | None = None,
 ) -> list[str]:
     """Rebuild one scheduled sync request as argument-safe argv."""
     argv = ["deepr", "expert", "sync", name, "--scheduled", "--budget", f"{budget:g}"]
@@ -94,6 +95,7 @@ def _sync_retry_command_argv(
     argv += _retry_option(second_checker_plan_model, "--second-checker-plan-model")
     argv += _retry_flag(fresh_context, "--fresh-context")
     argv += _retry_flag(deep_context, "--deep-context")
+    argv += _retry_option(query_expansion_language, "--query-expansion-language")
     argv += _retry_option(f"{jitter:g}" if jitter > 0 else None, "--jitter")
     argv += _retry_flag(yes, "--yes")
     argv += _retry_flag(json_output, "--json")
@@ -836,17 +838,27 @@ def _run_sync_with_loop_guard(
         return result, loop_run, capacity_source
 
 
-def _sync_context_builder(*, fresh_context: bool, deep_context: bool, json_output: bool) -> Any | None:
+def _sync_context_builder(
+    *,
+    fresh_context: bool,
+    deep_context: bool,
+    json_output: bool,
+    query_expansion_language: str | None = None,
+) -> Any | None:
     """Build the optional free-only retrieval context builder for local/plan sync."""
     if deep_context:
-        from deepr.backends.fresh_context import make_free_deep_context_builder
+        from deepr.backends.fresh_context import deep_fresh_context_config, make_free_deep_context_builder
 
         if not json_output:
-            console.print(
-                "[muted]Deep context enabled: multi-query free-only web retrieval; "
-                "API-key search providers are not used.[/muted]"
-            )
-        return make_free_deep_context_builder()
+            route = "explicit English query expansion" if query_expansion_language == "en" else "untranslated discovery"
+            console.print(f"[muted]Deep context enabled: {route}; API-key search providers are not used.[/muted]")
+        if query_expansion_language is None:
+            return make_free_deep_context_builder()
+        from dataclasses import replace
+
+        return make_free_deep_context_builder(
+            config=replace(deep_fresh_context_config(), query_expansion_language=query_expansion_language)
+        )
     if fresh_context:
         from deepr.backends.fresh_context import make_free_fresh_context_builder
 
