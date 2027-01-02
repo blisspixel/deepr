@@ -23,6 +23,7 @@ from typing import Any
 
 from deepr.experts.corpus_content_quality import assess_acquired_content
 from deepr.experts.corpus_store import CorpusStore
+from deepr.experts.nemalo_short_pdf import allows_short_pdf_quote
 from deepr.experts.paths import canonical_expert_dir
 from deepr.experts.scholarly_identifiers import extract_scholarly_identifiers
 from deepr.security.output_safety import sanitize_host_facing_payload
@@ -267,7 +268,12 @@ def parse_nemalo_evidence_payload(
             reason="oversized_quotation",
         )
 
-    quality = assess_acquired_content(quotation, url=asset_id, min_chars=20)
+    # A bound source quotation is not a fetched whole document. Preserve the
+    # generic floor unless a complete, exact short PDF range is structurally bound.
+    short_pdf = allows_short_pdf_quote(payload, evidence, quotation)
+    quality = assess_acquired_content(quotation, url=asset_id, min_chars=1 if short_pdf else 20)
+    if short_pdf and quality.pdf_marker_hits:
+        raise NemaloHandoffError("Short PDF quotation contains raw PDF object syntax", reason="unusable_content")
     if not quality.usable:
         raise NemaloHandoffError(
             f"Nemalo quotation failed content-quality guard ({quality.reason}); refusing binary/PDF syntax dump",
@@ -490,7 +496,10 @@ def _verify_response_matches_request(
         raise NemaloHandoffError(
             "Nemalo returned selection unit did not match requested unit", reason="response_unit_mismatch"
         )
-    if text_offset is not None and parsed.locator.get("start") != text_offset:
+    # Nemalo's omitted text offset defaults to zero for this ordinary PDF range.
+    # Keep older long-quotation behavior unchanged.
+    expected_offset = 0 if text_offset is None and len(parsed.quotation.strip()) < 20 else text_offset
+    if expected_offset is not None and parsed.locator.get("start") != expected_offset:
         raise NemaloHandoffError(
             "Nemalo returned start offset did not match requested text_offset", reason="response_offset_mismatch"
         )
