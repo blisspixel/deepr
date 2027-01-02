@@ -1,5 +1,7 @@
 # Design: Temporal Knowledge Graph (graph-structured expert memory)
 
+**Current admission boundary:** `deepr expert promote-beliefs NAME` is a read-only legacy hash-only diagnostic. Its `--apply` path is held: a matching retained-source SHA is not claim-level semantic review. Previously recorded beliefs and edges remain intact; recognizable legacy brief/hash-only provenance is reported as historical, not upgraded to reviewed authority. Automatic verifier graph-commit and explicit user-provided learning are distinct existing paths with their own labels and contracts. A reviewed claim producer, exact review/preview binding and transactional integration remain required before this legacy path writes again.
+
 > Historical implementation design: the original flat-store diagnosis below
 > predates current typed edges, event/history records, and read contracts. It is
 > not the current missing-feature inventory. The
