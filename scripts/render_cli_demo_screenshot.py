@@ -1,4 +1,4 @@
-"""Render the README CLI walkthrough for $0 local-first capacity and $5 spend ceilings."""
+"""Render an illustrative CLI walkthrough; not an actual execution receipt."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def main() -> None:
     font = _font("consola.ttf", 14)
     font_bold = _font("consolab.ttf", 14)
 
-    title = "deepr  -  $0 local practitioner loop, TKG promotion, and $5 monthly ceiling"
+    title = "deepr  -  illustrative $0 practitioner workflow (not a live receipt)"
     draw.text((W // 2 - 255, 14), title, fill=DIM, font=font_title)
 
     lines: list[tuple[str, tuple[int, int, int], bool]] = [
@@ -66,14 +66,14 @@ def main() -> None:
         ("  Retained Corpus:      present (3 sources, SHA-256 verified)", FG, False),
         ("  Draft Brief & Study:  present (study_fingerprint=matched)", GREEN, False),
         ("  Draft Evidence Graph: present (2 positions -> 2 findings -> 3 sources)", BLUE, True),
-        ("  Canonical TKG:        populated (2 beliefs, 3 edges: contradicts/supports)", GREEN, True),
+        ("  Canonical TKG:        existing state is preserved; new legacy promotion held", YELLOW, True),
         ("", FG, False),
         ('$ deepr expert promote-beliefs "Rust Systems Programming" --apply', FG, False),
-        ("  Promoted canonical TKG ($0.00): beliefs_added=2, edges_added=3, skipped=0", GREEN, False),
+        ("  Canonical promotion held: exact claim-level review is required.", YELLOW, False),
         ("", FG, False),
         ('$ deepr expert reflect-outcomes "Rust Systems Programming" --stage-playbooks', FG, False),
-        ("  Outcome reflection ($0.00): active=2 (failed=1, succeeded=1), alerts=1", BLUE, True),
-        ("  Staged draft playbooks: 1 (Incident RS-204 counterexample; review-gated)", GREEN, False),
+        ("  Outcome reflection: fixture outcomes illustrated; no link to unreviewed beliefs.", BLUE, True),
+        ("  Draft playbooks remain a separate review-gated workflow.", BLUE, False),
         ("", FG, False),
         ("$ deepr budget status", FG, False),
         ("  === Budget Status ===", CYAN, True),
