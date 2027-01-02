@@ -299,6 +299,8 @@ def _build_profile_prompt_for_run(
     if not gate["eligible"]:
         raise ValueError(f"Milestone prompt skipped ({gate['state']}): {gate['reason']}")
     packet = build_milestone_context_packet(stored_name, directory=directory)
+    if packet["tkg_status"] == "corrupt":
+        raise ValueError("Milestone prompt skipped (blocked_corrupt_tkg): Temporal belief store is unreadable.")
     prompt = build_milestone_reflection_prompt(
         stored_name, packet=packet, prior=prior, taken_names=_names_already_taken(stored_name)
     )
@@ -317,6 +319,8 @@ def _record_milestone_entry(profile: ExpertProfile, parsed: dict[str, Any], pack
         "uncertainties": list(profile.open_questions[:4]),
         "name_retained": profile.chosen_name,
     }
+    if packet.get("tkg_revision_token"):
+        entry["tkg_revision_token"] = str(packet["tkg_revision_token"])
     profile.milestone_reflections = [*profile.milestone_reflections, entry]
 
 
